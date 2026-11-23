@@ -1,0 +1,7 @@
+# Normalize to LF: bash scripts (Spec Kit, Docker entrypoints) break with CRLF,
+# and all services run in Linux containers.
+* text=auto eol=lf
+
+*.pdf binary
+*.png binary
+*.jpg binary

@@ -1,0 +1,33 @@
+1. Public GitHub Repo – Source code with commits.
+
+ 
+
+2. Architecture Overview – README.md with system design and microservice interactions (including Recommendation Microservice).
+
+ 
+
+3. Setup Guide – Step-by-step instructions to run the app locally with Docker Compose.
+
+ 
+
+4. API Documentation – OpenAPI/Swagger specs or Postman collection (including Recommendation Microservice endpoints).
+
+ 
+
+5. User Walkthrough – A sample scenario describing the end-to-end flow (e.g., user registers → creates Activity → marks it missed/done/completed → views analytics → visits the Recommendations page → sees and accepts a personalized timing recommendation).
+
+ 
+
+6. Network Architecture Diagram (draw.io/ppt/any other).
+
+ 
+
+7. Cloud Deployment Documentation (Screenshots).
+
+ 
+
+8. Demo Recording (~5-10 min) (Cloud Services Deployed)
+Important:
+   o Walk through all the important components with their critical configurations in the AWS console.
+   o Recording should cover your running application. For e.g., show the user login with dashboard details and the flow to add a new activity.
+   o Recording should include how you have configured different services. Go to different services in your Cloud Management console and show their configurations.
