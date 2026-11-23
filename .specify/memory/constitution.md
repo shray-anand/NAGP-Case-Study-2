@@ -97,18 +97,22 @@ which only work if services emit the right signals.
 
 ## Platform & Technology Constraints
 
-- **Frontend**: SvelteKit using Svelte 5 runes only. No legacy stores-based reactivity and no
-  `export let` props.
-  - The frontend MUST build to static assets for S3 hosting, for example with
-    `adapter-static`.
-  - Leaderboard tables, progress rings, progress cards and trend charts MUST be reusable
-    web components.
-  - Design tokens are defined in one shared location.
+- **Frontend**: a SvelteKit app using Svelte 5 runes only. No legacy stores-based reactivity
+  and no `export let` props.
+  - The app MUST build to static assets for S3 hosting, for example with `adapter-static`.
+  - Reusable UI lives in a separate web component library built with Stencil.js, which the
+    SvelteKit app consumes. Leaderboard tables, progress rings, progress cards and trend
+    charts MUST be components in that library.
+  - Design tokens MUST be defined once, in the Stencil library, and used by both the
+    components and the app.
   - Role-based navigation is a usability feature only. Security is enforced server-side
     (Principle I).
-- **Backend**: All six services MUST use a single language and framework. The first feature's
-  plan chooses it and records it in CLAUDE.md, and later features MUST NOT introduce a
-  second backend stack without an amendment.
+- **Backend services**: all six services MUST use .NET (C#), with ASP.NET Core for their
+  HTTP APIs.
+- **Event consumers**: AWS Lambda functions MUST use Node.js.
+- No other backend language may be introduced without an amendment. Exact versions and
+  supporting libraries are chosen in the first feature plan that needs them and recorded in
+  CLAUDE.md.
 - **AWS target**: S3 (frontend), ALB, ECS with Auto Scaling, ECR, RDS, DynamoDB, EventBridge,
   Lambda, Secrets Manager, IAM, CloudWatch, and a VPC with public, application and data
   tiers.
@@ -143,4 +147,4 @@ which only work if services emit the right signals.
 - Runtime development guidance (commands, stack and conventions) lives in `CLAUDE.md`. If it
   conflicts with this constitution, this constitution wins.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23
+**Version**: 1.1.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23

@@ -4,7 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository status
 
-This is a greenfield project with no application code yet. No backend stack has been chosen. The constitution requires a single stack, picked in the first feature's `/speckit-plan` and then recorded here. When code is added, update this file with the real build, test and run commands instead of guessing them.
+This is a greenfield project with no application code yet. When code is added, update this file with the real build, test and run commands instead of guessing them.
+
+Chosen stack (constitution v1.1.0):
+- **Backend services:** .NET (C#) with ASP.NET Core for all six services. Installed SDKs: .NET 10.0.401 and 9.0.312.
+- **Lambda functions:** Node.js. Installed locally: Node v26.13.1 and npm 11.9.0. Before pinning a version, check which Node.js runtimes AWS Lambda currently supports.
+- **UI:** a SvelteKit app (Svelte 5 runes) that consumes a separate Stencil.js web component library.
+- Exact framework versions and libraries are chosen in the first `/speckit-plan` that needs them and recorded here.
 
 The authoritative inputs are:
 - `docs/requirements/Case Study 2 - TeamPulse.pdf`: the functional and architectural spec
@@ -66,7 +72,7 @@ Data store split: RDS holds transactional data, and DynamoDB holds high-throughp
 
 - **SvelteKit using Svelte 5 runes** (`$state`, `$derived`, `$effect`, `$props`). Don't use legacy Svelte 4 stores or `export let` syntax.
 - File-based routes for challenges, personal habits, analytics and admin views, with role-based navigation for employees and managers.
-- Reusable **web components** for leaderboard tables, progress rings, progress cards and trend charts. Govern design tokens centrally, since the PDF lists this as a trade-off.
+- Reusable **web components** for leaderboard tables, progress rings, progress cards and trend charts, built with **Stencil.js** in a separate component library that the SvelteKit app consumes. Design tokens are defined once in that library, because the PDF calls out central governance of tokens as a trade-off.
 - Reactive search and filter controls for activity type, challenge status and date range.
 - Deployed as static assets to **S3**, so the frontend must build to a static output (for example `adapter-static`).
 
