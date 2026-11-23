@@ -16,6 +16,7 @@ The authoritative inputs are:
 - `docs/requirements/Case Study 2 - TeamPulse.pdf`: the functional and architectural spec
 - `docs/requirements/submission.txt`: the list of deliverables to be graded
 - `.specify/memory/constitution.md`: non-negotiable project principles. Read it before planning or implementing anything. It overrides this file when they conflict.
+- `docs/architecture/system-design.md`: the system-wide architecture, covering service and data ownership, the event catalog, routing, security, observability, the local and AWS mappings, repo layout and the decision log. Every feature spec and plan must be consistent with it. Change its decision log before deviating from it.
 
 ## Spec-driven workflow (GitHub Spec Kit v1.4.3)
 
@@ -26,14 +27,7 @@ Development follows Spec Kit. The skills live in `.claude/skills/speckit-*` and 
 - **Scripts run in bash** (`--script sh`; Git Bash on Windows). PowerShell 7 isn't installed, so don't switch to the `ps` variants.
 - **Git:** the `before_specify` hook creates a numbered feature branch (`NNN-<slug>`) through the git extension. Auto-commit is disabled in `.specify/extensions/git/git-config.yml`. Commit only when the user asks.
 
-Planned slice order (one `/speckit-specify` per slice):
-1. Foundation: Docker Compose skeleton, Identity service (login, roles, JWT) and the SvelteKit shell with role-based navigation
-2. Habits and activity tracking (Habit plus Event Tracking, writing to RDS)
-3. Event pipeline: publish to the event bus, Lambda consumers for streaks and badges, and local stand-ins
-4. Challenges and leaderboards
-5. Insights: individual and aggregated team analytics in DynamoDB, plus the manager view
-6. Notifications
-7. AWS infrastructure and deployment (VPC tiers, ALB, ECS/ECR, S3, Secrets Manager, IAM, CloudWatch)
+The slice order (one `/speckit-specify` per slice) is in section 11 of `docs/architecture/system-design.md`. Canonical API and event contracts live in `contracts/`. Feature plans update those files rather than keeping private copies under `specs/`.
 
 ## What is being built: TeamPulse
 
@@ -93,4 +87,4 @@ From `submission.txt`, with the Recommendation items dropped, the repo must even
 - A user walkthrough: register → create Activity → mark missed/done/completed → view analytics
 - A network architecture diagram, cloud deployment screenshots and a demo recording
 
-Local Docker Compose has to stand in for the AWS-managed pieces (EventBridge, Lambda, DynamoDB, RDS). Choose local equivalents, such as a local DynamoDB, Postgres or MySQL, and a local event bus or LocalStack, so that the end-to-end flow above can be run without AWS.
+Local Docker Compose stands in for the AWS-managed pieces. The mapping is in section 9.1 of the system design. Don't use LocalStack: since 2026.03 it requires an account auth token, which every grader would need (decision D4).

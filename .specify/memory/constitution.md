@@ -13,8 +13,14 @@
   Hiding data in the UI is not a control.
 - Team aggregates MUST be suppressed below a minimum group size so that a small team's
   aggregate cannot reveal an individual. The Insight Service spec sets the threshold.
-- Logs, metrics, event payloads and error messages MUST NOT contain wellness details or
-  credentials. Opaque identifiers are permitted.
+- Logs, metrics and error messages MUST NOT contain wellness details or credentials. Opaque
+  identifiers are permitted.
+- Event payloads MAY carry identifiers and the categorical fields their consumers need, such
+  as activity type, status, dates and counts. They MUST NOT carry free text such as habit
+  names or notes.
+- Notification delivery entries are the one exception for logs, because notifications are
+  delivered as structured logs. They MUST be keyed by opaque user ID, contain only
+  categorical content, and be written to a dedicated log group or label.
 
 Rationale: The business goal is engagement without broad exposure of personal data. A leak
 through any single endpoint defeats the product.
@@ -28,6 +34,10 @@ through any single endpoint defeats the product.
 - Services interact only through their published HTTP APIs (synchronous) or published events
   (asynchronous).
 - Each service MUST build into its own container image and be deployable independently.
+- Each Lambda function belongs to exactly one service's boundary and MUST access only that
+  service's data stores.
+- Infrastructure containers are not services. These include the gateway proxy, the local
+  event dispatcher and the telemetry collector.
 
 Rationale: Clear ownership keeps the permission boundary from Principle I enforceable in
 exactly one place per data type.
@@ -113,6 +123,10 @@ which only work if services emit the right signals.
 - No other backend language may be introduced without an amendment. Exact versions and
   supporting libraries are chosen in the first feature plan that needs them and recorded in
   CLAUDE.md.
+- **Infrastructure as code**: AWS infrastructure MUST be defined with AWS CDK (TypeScript).
+- **System design**: `docs/architecture/system-design.md` is the binding system-level design.
+  Feature specs and plans MUST follow it. A deviation requires updating its decision log
+  first. Where it conflicts with this constitution, this constitution wins.
 - **AWS target**: S3 (frontend), ALB, ECS with Auto Scaling, ECR, RDS, DynamoDB, EventBridge,
   Lambda, Secrets Manager, IAM, CloudWatch, and a VPC with public, application and data
   tiers.
@@ -147,4 +161,4 @@ which only work if services emit the right signals.
 - Runtime development guidance (commands, stack and conventions) lives in `CLAUDE.md`. If it
   conflicts with this constitution, this constitution wins.
 
-**Version**: 1.1.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23
+**Version**: 1.2.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23
