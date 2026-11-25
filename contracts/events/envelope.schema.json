@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:teampulse:contracts:events:envelope",
+  "title": "TeamPulse event envelope",
+  "description": "The EventBridge `detail` of every TeamPulse event (system design section 4.3). Event-specific schemas constrain `data`. `data` carries identifiers and categorical fields only, never free text (constitution Principle I).",
+  "type": "object",
+  "required": ["eventId", "schemaVersion", "occurredAt", "correlationId", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "eventId": {
+      "description": "Unique per event. Consumers record it to stay idempotent.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "schemaVersion": {
+      "description": "Version of the event-specific `data` schema.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "occurredAt": {
+      "description": "When the change was committed, in UTC.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlationId": {
+      "description": "Correlation ID of the request that caused the event.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "traceparent": {
+      "description": "W3C trace context of the publishing span, when a trace was active.",
+      "type": "string",
+      "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+    },
+    "data": {
+      "description": "Event-specific payload.",
+      "type": "object"
+    }
+  }
+}

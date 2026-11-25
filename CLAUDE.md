@@ -6,11 +6,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a greenfield project with no application code yet. When code is added, update this file with the real build, test and run commands instead of guessing them.
 
-Chosen stack (constitution v1.1.0):
-- **Backend services:** .NET (C#) with ASP.NET Core for all six services. Installed SDKs: .NET 10.0.401 and 9.0.312.
-- **Lambda functions:** Node.js. Installed locally: Node v26.13.1 and npm 11.9.0. Before pinning a version, check which Node.js runtimes AWS Lambda currently supports.
-- **UI:** a SvelteKit app (Svelte 5 runes) that consumes a separate Stencil.js web component library.
-- Exact framework versions and libraries are chosen in the first `/speckit-plan` that needs them and recorded here.
+Chosen stack (constitution v1.3.0). The versions were pinned in `specs/001-platform-foundation/research.md` (R1); the full list and the reasons are there.
+- **Backend services:** .NET 10 LTS (SDK 10.0.404, runtime 10.0.15) with ASP.NET Core 10, on `aspnet:10.0.15-alpine3.24` images.
+  - `global.json` pins `10.0.400` with `rollForward: latestFeature`, so the installed SDK 10.0.401 works.
+  - Tests use xUnit v3 (4.0.3) on Microsoft.Testing.Platform.
+  - OpenTelemetry .NET 1.20.x and Microsoft.OpenApi 2.13.0. Stay on 2.x: ASP.NET Core 10 requires a version below 3.0.
+- **Node.js:** 26 LTS (26.13.1, installed locally with npm 11.9.0) for the infrastructure containers and the Lambdas.
+  - The Lambda runtime is `nodejs26.x`, with `nodejs24.x` as the fallback.
+  - TypeScript runs through Node's built-in type stripping. Only erasable syntax works: no enums, explicit `.ts` import extensions.
+- **UI:** SvelteKit **3** (3.1.1), Svelte 5.57 with runes, and Vite 8.
+  - SvelteKit 3 no longer reads `svelte.config.js`. Its configuration goes in `vite.config.ts` through `sveltekit({...})`.
+  - The SPA fallback page is `200.html`.
+  - The app consumes a Stencil 4.45 library built with `dist-custom-elements`. The library's tests use `@stencil/vitest`, because the Jest runner is deprecated.
+  - **Use TypeScript 6.0.x, not 7:** the Svelte toolchain needs TypeScript 6's programmatic API.
+- **Local infrastructure images:** nginx 1.30.8 (`-otel`), postgres 18.6, DynamoDB Local 3.3.2, ElasticMQ 1.7.1, OTel Collector contrib 0.165.0, Jaeger 2.23.0, Loki 3.7.9 and Grafana 13.3.1.
 
 The authoritative inputs are:
 - `docs/requirements/Case Study 2 - TeamPulse.pdf`: the functional and architectural spec
@@ -72,7 +81,12 @@ Data store split: RDS holds transactional data, and DynamoDB holds high-throughp
 
 ### AWS target architecture
 
-- Three VPC tiers: public (ALB), private application subnets (ECS services) and private data subnets (RDS, plus DynamoDB access).
+- Three VPC tiers: public (ALB), application subnets (ECS services) and private data subnets (RDS, plus DynamoDB access).
+- The application tier has two variants, switched by one CDK context value (system design D13):
+  - **Production target:** the tier is private and reaches AWS through a NAT Gateway.
+  - **Assignment deployment (the one actually deployed):** the tier routes straight to the Internet Gateway and tasks get public IPs. This avoids the NAT Gateway's cost.
+  - Security groups are identical in both, so tasks only ever accept traffic from the ALB.
+- No Lambda runs inside the VPC (D14).
 - ECS with Auto Scaling, and images stored in ECR.
 - Secrets in Secrets Manager. Configuration is injected through environment variables, never baked into images.
 - Least-privilege IAM role per service, plus Security Groups, NACLs and HTTPS/TLS.

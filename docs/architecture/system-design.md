@@ -1,6 +1,6 @@
 # TeamPulse System Design
 
-**Status:** Accepted v1.0 · **Date:** 2026-11-23 · **Governed by:** [constitution](../../.specify/memory/constitution.md)
+**Status:** Accepted v1.1 · **Date:** 2026-11-24 · **Governed by:** [constitution](../../.specify/memory/constitution.md)
 
 This document fixes the system-wide architecture before feature work starts. Feature specs and
 plans under `specs/` build on it and must not contradict it. To change a decision, update the
@@ -17,7 +17,7 @@ flowchart LR
   cf -->|"/*"| s3[("S3: SvelteKit static build")]
   cf -->|"/api/*"| alb["ALB (path routing)"]
 
-  subgraph ecs["ECS Fargate (private app subnets)"]
+  subgraph ecs["ECS Fargate (app subnets)"]
     identity["Identity"]
     habit["Habit"]
     tracking["Event Tracking"]
@@ -44,7 +44,6 @@ flowchart LR
   ddb[("DynamoDB: streaks, progress, badges, analytics")]
   streak & chproc & agg --> ddb
   tracking & challenge & insight & notification --> ddb
-  chproc -->|"read rules + enrollments"| rds
 ```
 
 The design rests on four ideas:
@@ -101,13 +100,15 @@ credentials. No service reads another's database (Principle II).
 | Identity | Registration, login, users, teams, roles. Issues JWTs | `identity` | – | – | `/api/identity/*` |
 | Habit | Private and team-shared habits | `habit` (+ outbox) | – | – | `/api/habits/*` |
 | Event Tracking | Activity logging, activity history, streak reads | `tracking` (+ outbox) | `tracking-streaks` | `streak-processor` | `/api/tracking/*` |
-| Challenge | Challenges, enrollment, leaderboards, badge rules | `challenge` (+ outbox) | `challenge-progress`, `challenge-badges` | `challenge-processor` | `/api/challenges/*` |
+| Challenge | Challenges, enrollment, leaderboards, badge rules | `challenge` (+ outbox) | `challenge-enrollments`, `challenge-progress`, `challenge-badges` | `challenge-processor` | `/api/challenges/*` |
 | Insight | Individual analytics, team aggregates | – | `insight-user-daily`, `insight-team-daily` | `analytics-aggregator` | `/api/insights/*` |
 | Notification | Reminders and milestone messages, delivered as structured log entries | – | `notification-reminders` | – | none (no public API) |
 
-The `challenge-processor` Lambda reads challenge definitions and enrollments from the
-`challenge` database through a **read-only** DB user, so it runs inside the VPC. The other two
-Lambdas touch only DynamoDB and EventBridge, so they run outside the VPC.
+**No Lambda runs inside the VPC.** All three Lambdas touch only DynamoDB and EventBridge.
+- `challenge-processor` doesn't read the `challenge` database.
+- Instead it keeps its own projection of enrollments in `challenge-enrollments`. It builds the
+  projection from `ChallengeJoined` events, which carry the challenge fields that scoring needs
+  (D14).
 
 ## 4. Communication
 
@@ -115,13 +116,14 @@ Lambdas touch only DynamoDB and EventBridge, so they run outside the VPC.
 
 | Path | CloudFront behavior | Target |
 |---|---|---|
-| `/*` | S3 origin (private bucket, Origin Access Control). A CloudFront Function rewrites SPA routes to `index.html` | SvelteKit static build |
+| `/*` | S3 origin (private bucket, Origin Access Control). A CloudFront Function rewrites SPA routes to the fallback page `200.html` | SvelteKit static build |
 | `/api/<service>/*` | ALB origin, caching disabled, forwards `Authorization` and the query string | ALB listener rule → service target group |
 
 - **Same origin:** the browser sees one origin (`https://<id>.cloudfront.net`), so CORS isn't
   needed.
-- **Path prefixes:** the ALB doesn't strip them. Each service serves under its own prefix,
-  set through configuration by BuildingBlocks.
+- **Path prefixes:** the ALB doesn't strip them. Each service declares its prefix once in
+  code, and BuildingBlocks applies it. The prefix is the same in every environment, so it
+  isn't configuration.
 - **Health checks:** each target group checks `/health` on the container directly.
 
 ### 4.2 Service to service (east-west)
@@ -163,7 +165,7 @@ Lambdas touch only DynamoDB and EventBridge, so they run outside the VPC.
 | `HabitCompleted` | habit | habitId, userId, teamId, activityType | challenge-processor (badges), analytics-aggregator, Notification |
 | `ActivityLogged` | tracking | activityId, habitId, userId, teamId, activityType, status (`done` / `missed`), previousStatus, activityDate | streak-processor, challenge-processor, analytics-aggregator, Notification |
 | `StreakUpdated` | tracking (Lambda) | userId, teamId, habitId, currentStreak, longestStreak | challenge-processor, analytics-aggregator, Notification |
-| `ChallengeJoined` | challenge | challengeId, userId, teamId | Notification |
+| `ChallengeJoined` | challenge | challengeId, userId, teamId, activityType, startDate, endDate, target | challenge-processor (enrollment projection, D14), Notification |
 | `ChallengeProgressUpdated` | challenge (Lambda) | challengeId, teamId, score, percentComplete | Notification |
 | `BadgeAwarded` | challenge (Lambda) | userId, badgeId | Notification |
 | `ReminderDue` | scheduled rule | date | Notification |
@@ -241,12 +243,15 @@ sequenceDiagram
 | Notification log entries | Operators only | A dedicated log group (AWS) or Loki label (local). Entries are keyed by opaque user ID and contain only categorical content |
 
 **Secrets and config:**
-- **Secrets Manager** holds per-service DB credentials, the challenge read-only DB user and
-  the JWT private key.
+- **Secrets Manager** holds per-service DB credentials and the JWT private key.
 - **Plain environment variables** hold non-secret config, including the JWT public key and
   service URLs.
-- **Locally**, an uncommitted `.env` takes the place of Secrets Manager. A `.env.example` is
-  committed.
+- **Locally**, a `secrets-init` container takes the place of Secrets Manager (D15).
+  - On first start it generates the secrets into Docker volumes.
+  - Each consumer mounts only its own volume, and services read the files through
+    configuration.
+  - An optional, uncommitted `.env` holds non-secret overrides, such as ports. A
+    `.env.example` is committed.
 
 **In transit:**
 - Browser to CloudFront uses TLS.
@@ -286,8 +291,10 @@ There is one dashboard covering all of these.
 ## 7. Shared building blocks (DRY without coupling)
 
 **`TeamPulse.BuildingBlocks`** is a .NET class library referenced as a project by every
-service. A service wires everything with `builder.AddTeamPulseDefaults()` and
-`app.UseTeamPulseDefaults()`. It contains:
+service. A service wires everything with
+`builder.AddTeamPulseDefaults(new TeamPulseServiceDescriptor(name, pathPrefix))` and
+`app.UseTeamPulseDefaults()`. The descriptor holds the service's name and its path prefix,
+which is null for Notification. It contains:
 - JWT bearer validation and authorization policies (`employee`, `manager`, `admin`)
 - Correlation-ID and `traceparent` middleware
 - Global exception handling that returns ProblemDetails
@@ -342,7 +349,7 @@ defined here once.
 | DynamoDB | `amazon/dynamodb-local` |
 | EventBridge rules + Lambda + scheduled rule | `event-dispatcher` (Node, D4) |
 | SQS | ElasticMQ (SQS-compatible) |
-| Secrets Manager | `.env` |
+| Secrets Manager | `secrets-init`: generated, uncommitted secret files in per-consumer Docker volumes (D15) |
 | CloudWatch Logs / tracing | OTel Collector → Loki and Jaeger, viewed in Grafana |
 
 **How `event-dispatcher` works:**
@@ -356,18 +363,29 @@ configuration.
 
 ### 9.2 AWS
 
+The network comes in two variants, built from the same CDK app. One context value switches
+between them (D13):
+- **Production target (`egress=nat-gateway`):** app subnets are private and reach AWS APIs
+  through a NAT Gateway.
+- **Assignment deployment (`egress=public`, the default):** this is what is deployed for the
+  assignment and what the deployment screenshots show. It drops the NAT Gateway to save cost.
+  App subnets route straight to the Internet Gateway, and each task gets a public IPv4
+  address.
+
+**Production target:**
+
 ```mermaid
 flowchart TB
   internet(("Internet")) -->|HTTPS| cf["CloudFront (*.cloudfront.net certificate)"]
   cf --> s3[("S3 bucket: private, OAC")]
   subgraph vpc["VPC 10.0.0.0/16, 2 AZs"]
+    igw["Internet Gateway"]
     subgraph pub["Public subnets"]
       alb["ALB :80"]
-      nat["NAT gateway (1 AZ)"]
+      nat["NAT Gateway (1 AZ)"]
     end
     subgraph appnet["Private app subnets"]
       svc["ECS Fargate services + Service Connect"]
-      vl["λ challenge-processor"]
     end
     subgraph datanet["Private data subnets (no internet route)"]
       rds[("RDS PostgreSQL")]
@@ -377,10 +395,47 @@ flowchart TB
   cf -->|"HTTP + X-Origin-Verify header"| alb
   alb --> svc
   svc --> rds
-  vl --> rds
   svc -->|"ECR, Secrets Manager, EventBridge, CloudWatch"| nat
+  nat --> igw
   svc --> gwe
 ```
+
+**Assignment deployment (deployed):**
+
+```mermaid
+flowchart TB
+  internet(("Internet")) -->|HTTPS| cf["CloudFront (*.cloudfront.net certificate)"]
+  cf --> s3[("S3 bucket: private, OAC")]
+  subgraph vpc["VPC 10.0.0.0/16, 2 AZs"]
+    igw["Internet Gateway"]
+    subgraph pub["Public subnets"]
+      alb["ALB :80"]
+    end
+    subgraph appnet["App subnets (IGW route, public IPv4 per task, inbound only from ALB)"]
+      svc["ECS Fargate services + Service Connect"]
+    end
+    subgraph datanet["Private data subnets (no internet route)"]
+      rds[("RDS PostgreSQL")]
+    end
+    gwe["Gateway endpoints: S3, DynamoDB"]
+  end
+  cf -->|"HTTP + X-Origin-Verify header"| alb
+  alb --> svc
+  svc --> rds
+  svc -->|"ECR, Secrets Manager, EventBridge, CloudWatch"| igw
+  svc --> gwe
+```
+
+| Aspect | Production target | Assignment deployment |
+|---|---|---|
+| App subnet egress | NAT Gateway in a public subnet | Direct route to the Internet Gateway |
+| Task addresses | Private only | Private, plus one public IPv4 per task |
+| Inbound to tasks | `svc-sg` only: 8080 from `alb-sg` and `svc-sg` | The same `svc-sg` rules |
+| App subnet NACL | Default | 8080 only from the public and app subnet CIDRs. Otherwise only ephemeral return traffic |
+| Data subnets | No internet route | No internet route |
+
+The security groups are identical in both variants, so the tasks accept no inbound traffic
+from the internet even when they have public addresses (constitution Principle VI).
 
 **Security groups:**
 
@@ -388,12 +443,15 @@ flowchart TB
 |---|---|---|
 | `alb-sg` | TCP 80 from the CloudFront origin-facing managed prefix list | ALB |
 | `svc-sg` | TCP 8080 from `alb-sg`, and from `svc-sg` (Service Connect) | ECS tasks |
-| `lambda-sg` | none | `challenge-processor` |
-| `db-sg` | TCP 5432 from `svc-sg` and `lambda-sg` | RDS |
+| `db-sg` | TCP 5432 from `svc-sg` | RDS |
 
-**Network ACLs:** the data subnets' NACL allows only 5432 inbound from the app subnet CIDRs,
-plus ephemeral return traffic. The public and app subnets keep default NACLs, and security
-groups do the fine-grained work there.
+**Network ACLs:**
+- **Data subnets:** allow only 5432 inbound from the app subnet CIDRs, plus ephemeral return
+  traffic.
+- **App subnets, assignment deployment:** allow 8080 only from the public and app subnet
+  CIDRs. An explicit deny for 8080 from anywhere else comes before the rule that allows
+  ephemeral return traffic.
+- **Everywhere else:** default NACLs. Security groups do the fine-grained work there.
 
 **IAM (least privilege):**
 - Each ECS service has its own **execution role**: pull from ECR, write logs, read *its own*
@@ -409,12 +467,12 @@ groups do the fine-grained work there.
 | Insight | Read `insight-*` |
 | Notification | Consume its SQS queue + read/write `notification-reminders` |
 
-- Each Lambda has its own role covering only its tables, `events:PutEvents`, and (for
-  `challenge-processor`) VPC access plus its read-only DB secret.
+- Each Lambda has its own role covering only its tables and `events:PutEvents`.
 
 **Compute and data:**
 - **ECS Fargate:** desired count 1 per service, with target-tracking auto scaling up to a
-  maximum of 2 on CPU and ALB requests per target.
+  maximum of 2 on CPU and ALB requests per target. Tasks get a public IPv4 address only in the
+  assignment deployment.
 - **ECR:** one repository per service, scan on push, and a lifecycle policy that keeps the last
   3 images.
 - **RDS:** PostgreSQL `db.t4g.micro`, single-AZ, encrypted.
@@ -427,11 +485,12 @@ Several required pieces are **not free**, even on the free tier. Approximate us-
 
 | Resource | Approx. cost |
 |---|---|
-| NAT gateway | ~$0.045/h + data |
 | ALB | ~$0.0225/h + LCUs |
 | 6 Fargate tasks (0.25 vCPU / 0.5 GB) | ~$0.075/h |
-| Public IPv4 addresses | $0.005/h each |
-| **Total running 24/7** | **~$4–5/day** |
+| Public IPv4: 2 for the ALB + 1 per task (assignment deployment) | $0.005/h each, ~$0.04/h for 8 |
+| RDS `db.t4g.micro` | ~$0.016/h |
+| **Total running 24/7, assignment deployment** | **~$3.5–4/day** |
+| Production target instead | About +$0.5/day: the NAT Gateway (~$0.045/h + data, plus its IPv4) minus the six task IPv4 addresses |
 
 - **Credit-based Free Plan** (accounts created on or after 15 July 2025): this comes out of
   the $100–200 credits.
@@ -443,27 +502,43 @@ the main reason for IaC (D6).
 ## 10. Repository layout
 
 ```text
+TeamPulse.slnx                solution containing every .NET project
+Directory.Build.props         shared .NET build settings
+Directory.Packages.props      central NuGet package versions
+global.json                   .NET SDK pin
+package.json                  npm workspaces root (web, ui-components, local tools; later
+                              lambdas and infra)
+.editorconfig                 shared editor and analyzer settings
+.github/workflows/            CI
 compose.yaml                  local stack entry point
 contracts/
   openapi/<service>.yaml      canonical API contracts (API docs deliverable)
   events/*.schema.json        event schemas
   events/routing.json         rules shared by CDK and event-dispatcher
 src/
-  building-blocks/            TeamPulse.BuildingBlocks (.NET)
-  services/<service>/         one ASP.NET Core service each (+ tests)
+  building-blocks/            TeamPulse.BuildingBlocks/, TeamPulse.BuildingBlocks.Testing/
+                              (shared test helpers), TeamPulse.BuildingBlocks.Tests/
+  services/<service>/         TeamPulse.<Service>.Api/, TeamPulse.<Service>.Tests/,
+                              Dockerfile (Notification: TeamPulse.Notification.Worker,
+                              because it has no public API)
   lambdas/                    Node.js: streak-processor, challenge-processor,
                               analytics-aggregator, shared/
   web/                        SvelteKit app
   ui-components/              Stencil library + design tokens
-local/                        nginx, postgres init, event-dispatcher,
-                              otel-collector, grafana provisioning
+local/                        local-only containers and config: gateway (nginx),
+                              secrets-init, postgres init, event-dispatcher,
+                              otel-collector, loki, grafana provisioning, smoke
 infra/                        AWS CDK app (TypeScript)
 docs/                         requirements, architecture
 specs/                        Spec Kit feature specs
 ```
 
-Feature plans update the canonical files in `contracts/`. A `specs/NNN-*/contracts/` folder
-can reference those files instead of copying them.
+- **Self-contained services:** each service folder is one deployable unit containing its API
+  project, its test project and its Dockerfile (Principle II).
+- **Shared settings once:** build settings, package versions and toolchain versions are set
+  once at the root (D12).
+- **Contracts:** feature plans update the canonical files in `contracts/`. A
+  `specs/NNN-*/contracts/` folder can reference those files instead of copying them.
 
 ## 11. Delivery slices
 
@@ -494,13 +569,19 @@ can reference those files instead of copying them.
 | D6 | **IaC = AWS CDK (TypeScript)**, split into stacks: network, data, eventing, services, frontend. Lets the stack be deployed for testing and the demo, then destroyed to save free-tier credits | Accepted | Console only: slow and error-prone to rebuild about 50 resources after every teardown, and IAM least privilege is hard to get right by hand. Terraform: a new language with no extra benefit here |
 | D7 | **Notifications are delivered as structured log entries** (CloudWatch in AWS, Loki locally) | Accepted | SES email and in-app inbox: not needed for the assignment |
 | D8 | **Observability = OpenTelemetry → Jaeger + Loki + Grafana locally, CloudWatch in AWS.** Jaeger is not deployed to AWS | Accepted | X-Ray / ADOT sidecars: extra cost and setup that the case study doesn't require |
-| D9 | **Lambdas belong to one service** and touch only its stores. Only `challenge-processor` runs in the VPC | Accepted | Lambdas as shared workers: breaks data ownership (Principle II) |
+| D9 | **Lambdas belong to one service** and touch only its stores. No Lambda runs in the VPC (D14) | Accepted | Lambdas as shared workers: breaks data ownership (Principle II) |
 | D10 | **Transactional outbox** for every event publisher, implemented in BuildingBlocks | Accepted | Publishing after commit: an event is lost if the process dies in between |
 | D11 | **Shared `BuildingBlocks` library** for cross-cutting plumbing only | Accepted | NuGet package: unnecessary in a single repo |
+| D12 | **Repository layout = self-contained service folders** (API project, tests and Dockerfile together), with a root solution, shared build props, central package versions, an SDK pin and npm workspaces (section 10) | Accepted | Flat `src/` + separate `tests/` (eShop style): splits each service across two trees. `apps/` + `packages/` (Nx/Turborepo style): a JavaScript convention, unusual for .NET services |
+| D13 | **Egress via the Internet Gateway for the assignment deployment.** App subnets get a direct IGW route and tasks get public IPv4 addresses. `svc-sg` and the app subnet NACL still admit inbound traffic only from the ALB and other services. The NAT Gateway variant stays the production target, selected by one CDK context value (section 9.2). Constitution v1.3.0 (Principle VI) allows this | Accepted | Managed NAT Gateway always: about $0.5/day more. NAT instance (~$0.22/day, keeps tasks private): an EC2 instance to patch and a single point of failure. VPC interface endpoints instead of NAT: about $0.24/day each per AZ, and at least six are needed |
+| D14 | **`challenge-processor` keeps its own enrollment projection** in `challenge-enrollments` (DynamoDB). It builds it from `ChallengeJoined` events, which carry the challenge's activity type, dates and target. No Lambda runs in the VPC | Accepted | Reading the `challenge` database through a read-only user: needs VPC placement, plus, with D13, paid Secrets Manager and EventBridge interface endpoints (~$0.48/day). **Trade-off:** the projection is eventually consistent, so an activity logged in the same instant as joining can be missed |
+| D15 | **Local secrets are generated, not hand-written.** A `secrets-init` container generates them on first start (all-or-nothing) and copies each consumer's files into that consumer's own volume. Services read them with the key-per-file configuration provider, which is absent in ECS, so local and cloud differ only in configuration | Accepted | `.env` with hand-picked or committed example passwords: commits secrets or adds a manual step. One shared volume: every container could read Identity's signing key. Compose volume `subpath` and one-shot init containers: known Docker problems (feature 001 research R7) |
 
 The constitution was amended to v1.2.0 to match this design: event payload and notification
 log rules in Principle I, Lambda ownership in Principle II, and CDK in the platform
-constraints.
+constraints. It was amended to v1.3.0 for D13: Principle VI now allows Internet Gateway egress
+for the assignment deployment, as long as services accept inbound traffic only from the load
+balancer.
 
 ## 13. Resolved questions
 
@@ -513,3 +594,6 @@ constraints.
 | Q5 | Team model? | One team per user, chosen at registration. Admins create teams and challenges. Employees join challenges themselves |
 | Q6 | Leaderboard granularity? | Team-level scores only |
 | Q7 | Minimum contributors for team aggregates? | k = 3 |
+| Q8 | Is the repository layout standard? | Mostly. It now uses self-contained service folders plus the standard root build files (D12) |
+| Q9 | NAT Gateway cost? | The assignment deployment uses Internet Gateway egress. The NAT Gateway stays as the production target (D13) |
+| Q10 | How does `challenge-processor` get enrollments without VPC access? | From its own projection built from `ChallengeJoined` events (D14) |

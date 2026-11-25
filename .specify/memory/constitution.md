@@ -1,3 +1,26 @@
+<!--
+Sync Impact Report
+- Version change: 1.2.0 → 1.3.0 (MINOR)
+- Modified principles: VI. Secure by Default (title unchanged). The single network bullet is
+  split into four rules:
+  - inbound traffic only from the load balancer or other services
+  - data subnets with no internet route
+  - the application tier's egress: a NAT Gateway in the production target, or a direct
+    Internet Gateway route allowed for the assignment deployment
+  - all public traffic stays on HTTPS/TLS
+- Also in this unreleased amendment (2026-11-25, wording only): the secrets bullet in VI
+  now allows locally generated, uncommitted secret files besides env files. This matches
+  system design D15.
+- Added sections: none
+- Removed sections: none
+- Templates requiring updates: none. The plan, spec and tasks templates read the
+  constitution at runtime.
+- Dependent docs:
+  - ⚠ docs/architecture/system-design.md: sections 5, 9.1, 9.2 and 9.3 and the decision log
+    (D9, new D13, D14 and D15), updated in the same change
+  - ⚠ CLAUDE.md: AWS target architecture section, updated in the same change
+- Deferred TODOs: none
+-->
 # TeamPulse Constitution
 
 ## Core Principles
@@ -81,18 +104,29 @@ locally is what gets deployed.
 
 ### VI. Secure by Default
 
-- Secrets MUST come from AWS Secrets Manager in the cloud and from uncommitted env files
-  locally. Secrets MUST never be in source code, container images or committed config.
+- Secrets MUST come from AWS Secrets Manager in the cloud. Locally, they come from
+  uncommitted env files or from secret files generated on the developer's machine. Secrets
+  MUST never be in source code, container images or committed config.
 - Non-secret configuration MUST be injected through environment variables.
 - The Identity Service issues authentication tokens. Every other service MUST validate the
   token and enforce role-based authorization on every non-public endpoint.
 - Each service and each Lambda function MUST run under its own least-privilege IAM role.
 - In AWS, only the Application Load Balancer and the S3-hosted frontend are publicly
-  reachable. Services run in private application subnets, data stores in private data
-  subnets, and all public traffic uses HTTPS/TLS.
+  reachable, and all public traffic uses HTTPS/TLS.
+- Services MUST accept inbound traffic only from the load balancer and, for
+  service-to-service calls, from other services.
+- Data stores MUST run in private data subnets with no route to or from the internet.
+- Services run in a dedicated application subnet tier.
+  - In the production target that tier is private and reaches the internet through a NAT
+    Gateway.
+  - To avoid the NAT Gateway's cost, the assignment deployment MAY instead give the tier a
+    direct Internet Gateway route and public addresses.
+  - The system design records which variant is deployed.
 
 Rationale: These are the case study's security requirements. Building them in from the
-first slice is cheaper than retrofitting them.
+first slice is cheaper than retrofitting them. Where services sit in the network is a cost
+trade-off. What keeps them private is that they accept inbound traffic only from the load
+balancer.
 
 ### VII. Observable Services
 
@@ -161,4 +195,4 @@ which only work if services emit the right signals.
 - Runtime development guidance (commands, stack and conventions) lives in `CLAUDE.md`. If it
   conflicts with this constitution, this constitution wins.
 
-**Version**: 1.2.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-23
+**Version**: 1.3.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-25

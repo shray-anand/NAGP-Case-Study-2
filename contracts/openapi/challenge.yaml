@@ -1,0 +1,93 @@
+openapi: 3.1.1
+info:
+  title: TeamPulse Challenge API
+  version: 0.1.0
+  description: |
+    Team challenges, enrollment, team leaderboards and badges.
+
+    - Every path is served under `/api/challenges`.
+    - Business operations are added by slice 6 (Challenges).
+    - Outside this contract: `GET /health` (on the container only) and this
+      document itself, served at `/api/challenges/openapi/v1.json`.
+servers:
+  - url: /
+    description: The gateway (http://localhost:8080 locally, the CloudFront URL in AWS)
+security:
+  - bearerAuth: []
+paths: {}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: RS256 access token issued by the Identity service.
+  headers:
+    X-Correlation-ID:
+      description: Correlation ID of the request. Echoed from the request when well-formed.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._-]{1,64}$'
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details, returned by every error response.
+      required: [type, title, status, correlationId]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+          description: Safe, user-facing detail. Never internal information.
+        instance:
+          type: string
+        correlationId:
+          type: string
+          pattern: '^[A-Za-z0-9._-]{1,64}$'
+        traceId:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+  responses:
+    Unauthorized:
+      description: Missing or invalid access token.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Valid token, but the caller's role is not allowed.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: No such resource or route.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InternalServerError:
+      description: Unexpected failure. Details are logged, never returned.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
