@@ -335,8 +335,9 @@ stand-in. Check the per-event results and the logged routing outcomes.
 - **FR-022**: Each service MUST serve its endpoints under its own public path prefix, so the
   same paths work locally and in the cloud without the gateway rewriting them.
 - **FR-023**: The shared library MUST contain cross-cutting behaviour only. It MUST NOT contain
-  domain types, shared entities or shared request and response models (system design
-  section 7).
+  domain types, shared entities or shared business request and response models. Generic
+  contract primitives that carry no business data (the event envelope and the paged-list shape)
+  are allowed (system design section 7, D17).
 
 **Service skeletons**
 

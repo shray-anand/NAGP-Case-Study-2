@@ -1,26 +1,3 @@
-<!--
-Sync Impact Report
-- Version change: 1.2.0 → 1.3.0 (MINOR)
-- Modified principles: VI. Secure by Default (title unchanged). The single network bullet is
-  split into four rules:
-  - inbound traffic only from the load balancer or other services
-  - data subnets with no internet route
-  - the application tier's egress: a NAT Gateway in the production target, or a direct
-    Internet Gateway route allowed for the assignment deployment
-  - all public traffic stays on HTTPS/TLS
-- Also in this unreleased amendment (2026-11-25, wording only): the secrets bullet in VI
-  now allows locally generated, uncommitted secret files besides env files. This matches
-  system design D15.
-- Added sections: none
-- Removed sections: none
-- Templates requiring updates: none. The plan, spec and tasks templates read the
-  constitution at runtime.
-- Dependent docs:
-  - ⚠ docs/architecture/system-design.md: sections 5, 9.1, 9.2 and 9.3 and the decision log
-    (D9, new D13, D14 and D15), updated in the same change
-  - ⚠ CLAUDE.md: AWS target architecture section, updated in the same change
-- Deferred TODOs: none
--->
 # TeamPulse Constitution
 
 ## Core Principles
