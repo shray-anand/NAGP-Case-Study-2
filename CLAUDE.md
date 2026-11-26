@@ -60,6 +60,11 @@ Chosen stack (constitution v1.3.0). The versions were pinned in `specs/001-platf
   - The SPA fallback page is `200.html`.
   - The app consumes a Stencil 4.45 library built with `dist-custom-elements`. The library's tests use `@stencil/vitest`, because the Jest runner is deprecated.
   - **Use TypeScript 6.0.x, not 7:** the Svelte toolchain needs TypeScript 6's programmatic API.
+- **Identity slice additions** (planned in `specs/002-identity/research.md`, R1):
+  - EF Core 10.0.15 with `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.3. Migrations live in each service and are applied at startup.
+  - ASP.NET Core Identity's `PasswordHasher<T>` from the shared framework, set to 210,000 iterations.
+  - `Testcontainers.PostgreSql` 4.16.0 for the integration tests. On this machine `dotnet test` needs `DOCKER_HOST=tcp://localhost:2375`, with the WSL daemon also listening there (`specs/002-identity/quickstart.md`, prerequisites).
+  - `openapi-typescript` 7.13.0 generates the app's API types from `contracts/openapi/*.yaml`. Don't add `openapi-fetch`: its maintainers are deprecating it.
 - **Local infrastructure images:** nginx 1.30.8 (`-otel`), postgres 18.6, DynamoDB Local 3.3.2, ElasticMQ 1.7.1, OTel Collector contrib 0.165.0, Jaeger 2.23.0, Loki 3.7.9 and Grafana 13.3.1.
 
 The authoritative inputs are:
