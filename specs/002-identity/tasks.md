@@ -16,9 +16,15 @@ constitution's quality gates need unit, contract and authorization tests. Within
 the test tasks first and confirm they fail until the implementation lands.
 
 **Contract test**: `ConformanceTests.Api_description_matches_the_contract` compares the whole
-contract with the served document. It stays red until the last of the nine operations exists, at
-the end of US4. At each earlier checkpoint, its differences must list only operations that later
-stories add.
+contract with the served document, so it can't pass until the last of the nine operations exists
+(T072). Until then it is marked `[Fact(Explicit = true)]` (T026), so `dotnet test` and CI stay
+green. At each earlier checkpoint, run it on its own with
+`dotnet test --project services/identity/TeamPulse.Identity.Tests --filter-method "*Api_description_matches_the_contract" --explicit only`.
+Its differences must list only operations that later stories add. T072 removes `Explicit`.
+
+**Response shapes**: every integration test that checks a response body also checks it against
+the contract with `IdentityFactory.AssertMatchesContract` (T016, T026), which covers what the
+comparer doesn't (FR-037, Principle III).
 
 **Organization**: tasks are grouped by user story (US1–US5 in spec.md), so each story can be built
 and checked on its own. Versions come from research R1. Pin them only in
@@ -101,20 +107,28 @@ the database, hashing, token issuing, validation, logging and the integration te
 - [ ] T006 [P] Write `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/OpenApi/AnonymousSecurityTests.cs`.
   On a `TestApp` with one `AllowAnonymous` endpoint and one protected endpoint, the served document
   gives the anonymous operation `security: []` and leaves the protected one under the
-  document-level `bearerAuth` (research R9).
+  document-level `bearerAuth` (research R9). Assert on the raw served JSON (a `security` property
+  holding an empty array), not on the parsed model: the comparer parses both documents with the
+  same reader, so if that reader turned `[]` into null, the comparison would pass without proving
+  anything.
 - [ ] T007 [P] Write `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Authentication/AuthFailureWriterTests.cs`.
   `AuthFailureLogging.Write(logger, AuthFailureReasons.InvalidCredentials)` and
   `Write(logger, AuthFailureReasons.Throttled)` each produce exactly one entry with
-  `eventName = auth_failed` and the given `reason` (research R14).
+  `eventName = auth_failed` and the given `reason` (research R14). With an `attemptKey`, the
+  entry carries `data-model.md` §6 `LogEvent.attemptKey` unchanged. Without one, the entry has no
+  `attemptKey` property.
 - [ ] T008 [P] Add a case to `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Configuration/StartupValidationTests.cs`.
   A host whose hosted service throws in `StartAsync` makes `RunTeamPulse()` return 1, not crash
   (research R5).
 - [ ] T009 [P] Write `Tests/Unit/FieldValidationTests.cs`. Cover every rule in `data-model.md` §5:
   - `FieldRule.email`, including trimming, case and length 254
   - `FieldRule.password` for registration (12 and 128 characters counted as runes, not trimmed)
-    and for sign-in (non-empty only)
-  - `FieldRule.displayName`, `FieldRule.name`, `FieldRule.teamId`, `FieldRule.role`,
-    `FieldRule.managedTeamId`, `FieldRule.status`, `FieldRule.page` and `FieldRule.pageSize`
+    and for sign-in (empty fails, 1024 runes passes, 1025 fails)
+  - `FieldRule.displayName`, `FieldRule.name`, `FieldRule.teamId` (registration and user-list
+    filter), `FieldRule.role`, `FieldRule.managedTeamId`, `FieldRule.status`, `FieldRule.page`
+    and `FieldRule.pageSize`
+  - the string parsing of query values from §5 "Binding": `page=abc` and `teamId=x` give field
+    errors, not exceptions
   - that `errors` keys are the camelCase request field names
 - [ ] T010 [P] Write `Tests/Unit/SigningOptionsTests.cs` and `Tests/Unit/TokenIssuerTests.cs`.
   - **Options:** fail with the setting name and no key material when `Auth__PrivateKeyPem` is
@@ -140,9 +154,11 @@ the database, hashing, token issuing, validation, logging and the integration te
 - [ ] T014 In `backend/building-blocks/TeamPulse.BuildingBlocks/Authentication/AuthFailureLogging.cs`,
   make T007 pass:
   - Add `AuthFailureReasons.InvalidCredentials = "invalid_credentials"` and
-    `AuthFailureReasons.Throttled = "throttled"`.
+    `AuthFailureReasons.Throttled = "throttled"`, the sign-in values of `data-model.md` §6
+    `LogEvent.reason`.
   - Add a public `AuthFailureLogging.Write(ILogger logger, string reason, string? attemptKey = null)`
-    that uses the same `LoggerMessage` (event 1001, `auth_failed`).
+    that uses the same `LoggerMessage` (event 1001, `auth_failed`). The `attemptKey` parameter
+    carries `data-model.md` §6 `LogEvent.attemptKey`, and is omitted from the entry when null.
 - [ ] T015 In `backend/building-blocks/TeamPulse.BuildingBlocks/TeamPulseDefaults.cs`, make
   `RunTeamPulse` return 1 for any exception thrown while the host starts, not only
   `OptionsValidationException`. The host has already logged it. Makes T008 pass.
@@ -155,12 +171,28 @@ the database, hashing, token issuing, validation, logging and the integration te
     `backend/building-blocks/TeamPulse.BuildingBlocks.Testing/TeamPulseTestHost.cs`, as a public
     class. Add `Microsoft.AspNetCore.TestHost` if the Testing project lacks it, and update every
     `TestApp` usage in `TeamPulse.BuildingBlocks.Tests`.
+  - Add `backend/building-blocks/TeamPulse.BuildingBlocks.Testing/ContractSchema.cs` (research
+    R13). `ContractSchema.Load(serviceName)` reads `contracts/openapi/<service>.yaml` the way
+    `OpenApiContractComparer` does. `Check(operationId, statusCode, JsonElement body)` returns
+    every difference between the body and that response's schema:
+    - missing required properties, and properties the schema doesn't declare (unless it allows
+      `additionalProperties`)
+    - wrong JSON types, `null` where the schema doesn't allow it, values outside an `enum`
+    - malformed `uuid` and `date-time` strings
+    - It resolves `$ref`, `allOf`, `oneOf` with `null`, type lists and `items`. Any other
+      construct fails with "unsupported", so a gap can't pass silently.
+  - Write `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Testing/ContractSchemaTests.cs`
+    first, against a small inline YAML: one passing body, plus one failing case for each rule
+    above.
 - [ ] T017 [P] Create `Api/Validation/EmailAddress.cs` (normalise and check format) and
   `Api/Validation/FieldValidation.cs` (collect errors, build `TypedResults.ValidationProblem`).
   - **Rules:** implement every field rule in `data-model.md` §5, with the messages given there:
-    `FieldRule.email`, `FieldRule.password`, `FieldRule.displayName`, `FieldRule.teamId` (format
-    only here; existence is checked by the endpoint), `FieldRule.name`, `FieldRule.role`,
+    `FieldRule.email`, `FieldRule.password` (registration, and sign-in with its 1024 maximum),
+    `FieldRule.displayName`, `FieldRule.teamId` (registration and user-list filter; format only
+    here, existence is checked by the endpoint), `FieldRule.name`, `FieldRule.role`,
     `FieldRule.managedTeamId`, `FieldRule.status`, `FieldRule.page` and `FieldRule.pageSize`.
+  - **Query values:** parse functions that take the raw query strings, per §5 "Binding", so
+    endpoints bind `string?` and never rely on framework binding for query parameters.
   - **Correlation ID:** confirm that a `ValidationProblem` response carries `correlationId`. If it
     doesn't, route it through `IProblemDetailsService`, and record the outcome in research.md R15.
   - Makes T009 pass.
@@ -203,7 +235,9 @@ the database, hashing, token issuing, validation, logging and the integration te
 - [ ] T024 [P] Create `Api/IdentityLog.cs` with a `LoggerMessage` definition for each event in
   `data-model.md` §6 `LogEvent.eventName`, except `auth_failed`, which uses T014's writer:
   `signed_in`, `user_registered`, `team_created`, `role_changed`, `status_changed` and
-  `initial_admin_created`. Each takes only the ID fields listed there.
+  `initial_admin_created`. Each uses the `LogEvent.level` given there and takes exactly the
+  `LogEvent.fields` listed there: opaque IDs, plus the categorical `role` for `role_changed`
+  and `status` for `status_changed`. Nothing else.
 - [ ] T025 Wire up `Api/Program.cs`:
   - the options from T019 and T020, with `ValidateOnStart`
   - `IdentityDbContext` with Npgsql
@@ -218,11 +252,30 @@ the database, hashing, token issuing, validation, logging and the integration te
     `CreateDatabaseAsync()`, which returns a fresh `identity_<guid>` database per test class.
   - **`Tests/Integration/IdentityFactory.cs`:** a subclass of `TeamPulseFactory<Program>` that
     adds `TestTokens.Instance.IdentitySettings`, the `Database:*` settings for that database
-    (`SslMode=Disable`) and a test `InitialAdmin:Password`. It also exposes helpers to sign in, to
-    read users from the database, and to set a user's role or status directly for tests that
-    precede US4.
+    (`SslMode=Disable`) and a test `InitialAdmin:Password`. Its helpers:
+    - `SeedUserAsync(email, displayName, password, role, teamId, managedTeamId?)` and
+      `SeedTeamAsync(name)`, which insert directly through `IdentityDbContext` with
+      `PasswordHashing`. Tests that precede US3 and US4 use these to create employees and
+      managers.
+    - Sign-in, reading users from the database, and setting a user's role or status directly.
+    - `AssertMatchesContract(response, operationId)`, which reads the status and body and fails
+      with every difference from `ContractSchema.Check` (T016).
+    - **Log scan (research R13, SC-007):** the factory captures every log entry: the rendered
+      message, every structured property and any exception text. Every helper above records the
+      sensitive values it touches: email addresses, passwords, tokens and their signature
+      segments, display names, team names and `X-Forwarded-For` addresses. Tests record any
+      others with `Sensitive(value)`. On dispose, the factory fails if any captured entry
+      contains a recorded value, compared ordinally and ignoring case (which also covers both
+      email spellings).
+    - **Distinctive test values:** helpers generate email addresses, display names and team
+      names with a random suffix (for example `Ana 3f9c2a`), and test client addresses come from
+      the documentation ranges `203.0.113.0/24` and `2001:db8::/32`. That way a match can only
+      be a real leak, never ordinary framework text. The defaults `Administration` and
+      `Administrator` aren't recorded. The same code paths log every team and user, so the
+      generated values give the same coverage.
   - **Existing tests:** switch `Tests/ConformanceTests.cs` and `Tests/HealthTests.cs` to
-    `IdentityFactory`.
+    `IdentityFactory`. Mark `Api_description_matches_the_contract` `[Fact(Explicit = true)]`
+    until T072 (see **Contract test** at the top).
 - [ ] T027 Write `Tests/Integration/SchemaTests.cs`:
   - The migration creates the three tables.
   - Inserting a manager without `managed_team_id`, or an employee with one, is rejected by the
@@ -234,8 +287,8 @@ the database, hashing, token issuing, validation, logging and the integration te
   - Add `depends_on.postgres.condition: service_healthy` alongside `secrets-init`.
 
 **Checkpoint**:
-- `dotnet build` and `dotnet test` pass. The Identity contract test fails only on the nine
-  operations not yet mapped.
+- `dotnet build` and `dotnet test` pass. The explicit contract test, run on its own, fails only
+  on the nine operations not yet mapped.
 - `docker compose up -d --wait --build` brings `identity` up healthy, with its schema migrated.
 
 ---
@@ -262,7 +315,7 @@ Identity stopped, and signing out returns to sign-in (quickstart steps 2, 6, 7 a
   - `data-model.md` §3 `SignInThrottle.throttle_key` is 64 lowercase hex characters.
   - Two spellings of the same email address with the same client address give the same key.
   - Another client address gives a different key.
-  - `attemptKey` is the first 16 characters of the key (`data-model.md` §6).
+  - `data-model.md` §6 `LogEvent.attemptKey` is the first 16 characters of the key.
 - [ ] T031 [P] [US1] Write `Tests/Integration/InitialAdminTests.cs` (FR-028, FR-030):
   - The first start creates the team `Administration` and one active `admin`, logging
     `initial_admin_created` with no email address.
@@ -272,38 +325,46 @@ Identity stopped, and signing out returns to sign-in (quickstart steps 2, 6, 7 a
   - A missing or 11-character `InitialAdmin:Password` fails startup, naming the setting.
 - [ ] T032 [P] [US1] Write `Tests/Integration/SignInTests.cs`:
   - **Success:** returns `200` `Session`, with the claims checked as in T010. ` Admin@TeamPulse.local `
-    works (the email edge case).
+    works (the email edge case). Every response here, including the `400` and `401` problems, is
+    checked with `AssertMatchesContract`.
   - **Generic failure:** an unknown email address, a wrong password and a deactivated account
     (set through the factory helper) each return `401` with identical `type`, `title`, `status`
     and `detail` (FR-012).
   - **Signals:** each failure produces exactly one `auth_failed` with
     `reason = invalid_credentials` (SC-008). No log entry contains the email address or the
     password.
-  - **Validation:** a missing email address or password returns `400` with field errors.
+  - **Validation:** a missing email address or password, or a 1025-character password, returns
+    `400` with field errors, and writes no `auth_failed` and no throttle row.
   - **Rehash:** a stored hash with fewer iterations is replaced after a successful sign-in.
 - [ ] T033 [P] [US1] Write `Tests/Integration/ThrottleTests.cs` (FR-014, `data-model.md` §3):
   - 5 failures from one client address make the 6th attempt `throttled`, even with the correct
     password. The 6th logs `reason = throttled`.
   - The same email address from another `X-Forwarded-For` address still signs in.
-  - Throttled attempts don't move `SignInThrottle.locked_until`.
+  - Throttled attempts leave the row unchanged: neither `SignInThrottle.failure_count` nor
+    `SignInThrottle.locked_until` moves.
   - A success deletes the row.
   - Failures spread over more than 15 minutes don't lock. Age `SignInThrottle.window_started_at`
     in the database to test this.
   - The lock ends when `SignInThrottle.locked_until` passes.
-- [ ] T034 [P] [US1] Write `Tests/Integration/TimingTests.cs` (SC-006). Run 21 unknown-email and
-  21 wrong-password failures, interleaved, each from its own `X-Forwarded-For` address. Assert that
-  the medians differ by less than 20%.
+- [ ] T034 [P] [US1] Write `Tests/Integration/TimingTests.cs` (SC-006, FR-012):
+  - Run 21 unknown-email and 21 wrong-password failures, interleaved, each from its own
+    `X-Forwarded-For` address. Assert that the medians differ by less than 20%.
+  - Lock one email and client address pair, then run 21 throttled attempts against it,
+    interleaved with the others. Assert that their median is also within 20% of the
+    wrong-password median, which shows the dummy hash runs on the throttled path.
 - [ ] T035 [P] [US1] Write `Tests/Integration/MeTests.cs`:
   - `GET /api/identity/me` returns the caller's `Account`, with the team name, and `managedTeam`
-    null for a non-manager (FR-026).
+    null for a non-manager (FR-026). The body passes `AssertMatchesContract`.
   - No token returns `401`, with one `auth_failed` of reason `missing_token`.
 - [ ] T036 [P] [US1] Write `Tests/Integration/CrossServiceAcceptanceTests.cs` (SC-004, research
   R13):
-  - Sign in as the administrator, and as a manager seeded through the factory helper.
+  - Sign in as the administrator, and as a manager seeded with `SeedUserAsync`.
   - Dispose the `IdentityFactory`.
   - Start a `TeamPulseTestHost` with only `TestTokens.Instance.AuthSettings`, and a protected
     endpoint that returns `CallerContext`.
   - Each token is accepted, and the `UserId`, `Role`, `TeamId` and `ManagedTeamId` match.
+  - **Tampered session** (spec edge case): the manager's token with `role` changed to `admin`
+    in its payload, and the original signature kept, gets `401`.
 - [ ] T037 [P] [US1] Write the app tests in `frontend/web/src/tests/`:
   - **`session.test.ts`:** stores and restores from `sessionStorage`, and discards corrupt or
     expired entries. Covers `data-model.md` §9 `AppSession.accessToken`, `AppSession.expiresAt`,
@@ -317,6 +378,10 @@ Identity stopped, and signing out returns to sign-in (quickstart steps 2, 6, 7 a
     `errors` from a problem.
   - **`guards.test.ts`:** the `(app)` guard redirects with no session or an expired one. The
     `(public)` guard redirects a signed-in user.
+  - **`signin.test.ts`:** a `400` shows each field error under its field and in the summary
+    (FR-036). A `401` shows the generic failure message, never the problem body, and stores no
+    session. Success stores the session, loads `/me`, and goes to a safe `returnTo`, or to `/`
+    when `returnTo` is missing or unsafe.
   - **`layout.test.ts` (update):** the header shows the display name, role, team and Sign out
     when signed in, and only the product name when signed out.
 
@@ -324,32 +389,42 @@ Identity stopped, and signing out returns to sign-in (quickstart steps 2, 6, 7 a
 
 - [ ] T038 [P] [US1] Create `Api/Security/ClientAddress.cs` (the pure resolver) and
   `Api/Security/SignInOptions.cs`, which binds `data-model.md` §7 `ConfigurationSetting.name` =
-  `SignIn__TrustedProxyHops` with a range of 1–5. Makes T029 pass.
+  `SignIn__TrustedProxyHops` with a range of 1–5 and a default of 1. Register it in
+  `Api/Program.cs` with `ValidateOnStart`. Makes T029 pass.
 - [ ] T039 [US1] Create `Api/Startup/InitialAdminOptions.cs`, binding `data-model.md` §7
   `ConfigurationSetting.name` for `InitialAdmin__Email`, `InitialAdmin__TeamName` and
   `InitialAdmin__Password`. The password is required and checked with `FieldRule.password`
-  (registration rule, `data-model.md` §5). Then extend `Api/Startup/DatabaseInitializer.cs` with
-  the bootstrap step from research R5: one transaction, find or create the team, create the
-  administrator, treat a unique violation as already done, and log `initial_admin_created`. Makes
-  T031 pass.
+  (registration rule, `data-model.md` §5). Register it in `Api/Program.cs` with
+  `ValidateOnStart`. Then extend `Api/Startup/DatabaseInitializer.cs` with the bootstrap step from
+  research R5: one transaction, find or create the team, create the administrator with the
+  display name constant `Administrator` (`data-model.md` §7), treat a unique violation as already
+  done, and log `initial_admin_created`. Makes T031 pass.
 - [ ] T040 [US1] Create `Api/Security/SignInThrottle.cs` (research R6):
   - `IsLockedAsync(key)`.
   - `RecordFailureAsync(key)`: the atomic raw SQL `INSERT … ON CONFLICT … DO UPDATE` over
     `data-model.md` §3 `SignInThrottle.failure_count`, `SignInThrottle.window_started_at` and
     `SignInThrottle.locked_until`, plus the bounded cleanup of expired rows.
   - `ClearAsync(key)`.
-  - Key derivation for `SignInThrottle.throttle_key`, and `attemptKey`.
+  - Key derivation for `SignInThrottle.throttle_key`, and for `data-model.md` §6
+    `LogEvent.attemptKey`.
 
   The constants are 5 failures, a 15-minute window and a 15-minute lock. Makes T030 pass.
 - [ ] T041 [US1] Create `Api/Accounts/SignInEndpoint.cs`: `POST /api/identity/sessions`,
-  anonymous. Follow the order in research R6:
-  1. Validate with `data-model.md` §5 `FieldRule.email` and `FieldRule.password` (sign-in rule).
-  2. Normalise the email address and resolve the client address.
-  3. Check the lock.
-  4. Load the user, then verify the password, or the dummy hash.
-  5. Reject a deactivated `User.status`.
-  6. On failure, record it, write `auth_failed`, and return the generic `401` problem from the
-     contract.
+  anonymous. Follow the order in research R6 and the lifecycle in `data-model.md` §3:
+  1. Validate with `data-model.md` §5 `FieldRule.email` and `FieldRule.password` (sign-in rule,
+     at most 1024 characters). A validation failure is `400`. It isn't a failed sign-in, so it
+     records nothing and writes no `auth_failed`.
+  2. Normalise the email address, resolve the client address, and derive
+     `SignInThrottle.throttle_key` and `LogEvent.attemptKey`.
+  3. **Locked** (`SignInThrottle.locked_until > now`): run `VerifyDummy` so the attempt takes
+     as long as any other failure (FR-012), write `auth_failed` with `data-model.md` §6
+     `LogEvent.reason` = `throttled`, and return the generic `401`. Don't call `RecordFailureAsync`: the row stays unchanged.
+  4. Load the user, then verify the password, or run `VerifyDummy` when there's no such user.
+  5. Treat a deactivated `User.status` as a failure. The password has already been verified, so
+     the timing matches.
+  6. **Invalid credentials** (unknown user, wrong password or deactivated): call
+     `RecordFailureAsync`, write `auth_failed` with `LogEvent.reason` = `invalid_credentials`,
+     and return the generic `401` problem from the contract.
   7. On success, rehash if needed, clear the throttle row, issue the token and log `signed_in`.
 
   Declare `.Produces`/`.ProducesProblem` for exactly the contract's responses (200, 400, 401).
@@ -357,17 +432,20 @@ Identity stopped, and signing out returns to sign-in (quickstart steps 2, 6, 7 a
 - [ ] T042 [US1] Create `Api/Accounts/MeEndpoint.cs`: `GET /api/identity/me` returns the
   contract's `Account` for `CallerContext.UserId`, joining both team names. The responses are 200
   and 401. Makes T035 and T036 pass.
-- [ ] T043 [US1] Update `infra/local/secrets-init/secrets-init.sh` (research R10, `data-model.md`
-  §8 `LocalSecretSet`):
-  - Generate `InitialAdmin__Password` into the `identity` folder.
-  - Add the `smoke` consumer with `superuser_password`, the four `<service>_db_password` files and
-    `InitialAdmin__Password`.
+- [ ] T043 [US1] Update `infra/local/secrets-init/secrets-init.sh` (research R10):
+  - Generate `InitialAdmin__Password` into the `identity` folder, as `data-model.md` §8
+    `LocalSecretSet.files` gives it for `secrets-identity`: 32 random bytes, base64url, 43
+    characters. Never print its value.
+  - Add the `smoke` consumer with the files that `LocalSecretSet.files` lists for
+    `secrets-smoke`: `superuser_password`, the four `<service>_db_password` files and the same
+    `InitialAdmin__Password` value.
   - Add the top-up step: write each missing file to a temporary name and rename it, never changing
     an existing file, and log one line for each file added.
 - [ ] T044 [US1] Update the Compose and settings files:
-  - **`compose.yaml`:** add the `secrets-smoke` volume, mounted into `secrets-init` at
-    `/out/smoke`. Change the `smoke` service to mount `secrets-smoke` instead of
-    `secrets-postgres`.
+  - **`compose.yaml`:** add the `secrets-smoke` volume, mounted as `data-model.md` §8
+    `LocalSecretSet.mountedInto` gives it: into `secrets-init` at `/out/smoke`, and into the
+    `smoke` service at `/run/secrets/teampulse:ro` instead of `secrets-postgres`. Keep the path,
+    because `db-isolation` and `health` read from it.
   - **`.env.example`:** document every new setting in `data-model.md` §7
     `ConfigurationSetting.name`, with the secrets only as "generated" comments.
 - [ ] T045 [P] [US1] Create `frontend/web/src/lib/session.svelte.ts`, a `Session` class with
@@ -393,9 +471,13 @@ Identity stopped, and signing out returns to sign-in (quickstart steps 2, 6, 7 a
     The dashboard shows the display name, role and team from the session.
   - Add `frontend/web/src/routes/(app)/+layout.ts` (the guard, with `returnTo`) and
     `frontend/web/src/routes/(public)/+layout.ts` (redirects signed-in users to `/`).
-- [ ] T050 [US1] Create `frontend/web/src/routes/(public)/signin/+page.svelte`. It has email and
-  password fields and the generic failure message, signs in through `POST /sessions`, loads
-  `GET /me`, then goes to a safe `returnTo` or `/`.
+- [ ] T050 [US1] Create `frontend/web/src/routes/(public)/signin/+page.svelte`:
+  - Email and password fields through `FormField`, with `ErrorSummary` for a `400`'s field
+    errors (FR-036).
+  - A `401` shows the generic failure message.
+  - Signs in through `POST /sessions`, loads `GET /me`, then goes to a safe `returnTo` or `/`.
+
+  Makes `signin.test.ts` (T037) pass.
 - [ ] T051 [US1] Update `frontend/web/src/routes/+layout.svelte`:
   - The header shows the display name, the role and the team name, plus a Sign out button.
   - Sign out runs `session.signOut()`, then `goto('/signin', { replaceState: true })`.
@@ -420,7 +502,7 @@ Identity stopped, and signing out returns to sign-in (quickstart steps 2, 6, 7 a
 **Checkpoint**:
 - Quickstart steps 1, 2, 6, 7 and 10 pass.
 - `docker compose run --rm smoke identity` and `smoke signin-load` pass.
-- The US1 tests pass.
+- The US1 tests pass. The explicit contract test lists only the operations US2 to US4 add.
 
 ---
 
@@ -439,7 +521,8 @@ operations (quickstart step 3).
   - Enumerate `EndpointDataSource` for every route under `/api/identity/admin`, and assert the set
     isn't empty.
   - For each route, with a placeholder UUID in `{userId}` and a minimal JSON body, an employee
-    token and a manager token get `403` and no token gets `401`.
+    token and a manager token get `403` and no token gets `401`. The employee and manager are
+    created with `SeedUserAsync`.
   - The set grows automatically when US4 adds its endpoints.
 - [ ] T055 [P] [US2] Write `Tests/Integration/TeamTests.cs`:
   - **Create:** `POST /admin/teams` returns `201` `AdminTeam` with `memberCount` 0, and logs
@@ -451,7 +534,9 @@ operations (quickstart step 3).
   - **Admin list:** `GET /admin/teams` is ordered by name, and the initial team shows 1 member.
     `memberCount` counts only active users (`data-model.md` §1).
   - **Public list:** `GET /teams` works without a token and returns only `id` and `name`, paged
-    per `data-model.md` §5 `FieldRule.page` and `FieldRule.pageSize`. `pageSize=101` returns `400`.
+    per `data-model.md` §5 `FieldRule.page` and `FieldRule.pageSize`. `pageSize=101` and
+    `page=abc` each return a `400` `ValidationProblem` with the field name.
+  - **Shapes:** every response above passes `AssertMatchesContract`.
 - [ ] T056 [P] [US2] Write `frontend/web/src/tests/admin-teams.test.ts`:
   - The team table renders.
   - Creating a team adds a row.
@@ -467,10 +552,11 @@ operations (quickstart step 3).
   - `POST /admin/teams` (validated with `data-model.md` §5 `FieldRule.name`, unique through
     `data-model.md` §1 `Team.normalized_name`, `409` on conflict, `201`, logs `team_created`)
 
-  Declare exactly the contract's responses. Makes T054 and T055 (admin part) pass.
+  Bind `page` and `pageSize` as strings and parse them with T017's functions (`data-model.md` §5
+  "Binding"). Declare exactly the contract's responses. Makes T054 and T055 (admin part) pass.
 - [ ] T058 [US2] Create `Api/Teams/TeamListEndpoint.cs`: `GET /api/identity/teams`, anonymous,
-  ordered by name, `PagedResponse<TeamRef>`, with responses 200 and 400. Makes the rest of T055
-  pass.
+  ordered by name, `PagedResponse<TeamRef>`, with responses 200 and 400. Bind `page` and
+  `pageSize` as strings, as in T057. Makes the rest of T055 pass.
 - [ ] T059 [US2] Create the admin area shell:
   - **`frontend/web/src/routes/(app)/admin/+layout.ts`:** non-admins go to `/`.
   - **`frontend/web/src/routes/(app)/admin/+page.svelte`:** links to Teams and Users, plus a note
@@ -486,7 +572,8 @@ operations (quickstart step 3).
 **Checkpoint**:
 - Quickstart step 3 passes.
 - The authorization matrix covers both team endpoints.
-- The contract test's remaining differences are only the registration and user-admin operations.
+- The explicit contract test's remaining differences are only the registration and user-admin
+  operations.
 
 ---
 
@@ -511,6 +598,7 @@ employee of that team, and signing out and back in works (quickstart step 4).
     `FieldRule.teamId` (a malformed ID, and an unknown team). Nothing is stored.
   - **Elevated roles:** a body with `"role":"admin"` and `"managedTeamId"` still creates an
     employee with no managed team (FR-002).
+  - **Shapes:** the `201`, `400` and `409` responses pass `AssertMatchesContract`.
 - [ ] T063 [P] [US3] Write `frontend/web/src/tests/register.test.ts`:
   - The team choices come from every page of `/teams`.
   - Field errors from a 400 appear under the matching fields.
@@ -542,8 +630,8 @@ employee of that team, and signing out and back in works (quickstart step 4).
 - [ ] T067 [US3] Add a **Registering** section to `README.md`: the steps, the password rule, and
   that a team must exist first.
 
-**Checkpoint**: quickstart step 4 passes, and the contract test's remaining differences are only
-the three user-admin operations.
+**Checkpoint**: quickstart step 4 passes, and the explicit contract test's remaining differences
+are only the three user-admin operations.
 
 ---
 
@@ -578,7 +666,11 @@ carries `role=manager` and `managed_team_id`. A non-administrator can't list use
   - **Last administrator:** demoting or deactivating the only active administrator returns `409`.
   - **Race:** with two administrators, two parallel requests in which each demotes the other end
     with at least one active administrator.
-  - **Unknown user:** an unknown `userId` returns `404`.
+  - **Unknown user:** an unknown `userId` returns `404`, and so does a malformed one.
+  - **Malformed filters:** `teamId=x`, `role=boss` and `page=abc` each return a `400`
+    `ValidationProblem` naming the field. An unknown but well-formed `teamId` returns an empty
+    page.
+  - **Shapes:** every response passes `AssertMatchesContract`.
   - **No-op:** returns `200` with no audit event.
   - **Audit:** `role_changed` and `status_changed` are logged with `actorId`.
 - [ ] T070 [P] [US4] Write `frontend/web/src/tests/admin-users.test.ts`:
@@ -593,9 +685,11 @@ carries `role=manager` and `managed_team_id`. A non-administrator can't list use
   §2 `User.role`, `User.managed_team_id` and `User.status`, plus the administrator invariant.
   Makes T068 pass.
 - [ ] T072 [US4] Create `Api/Admin/UserAdminEndpoints.cs` in the `/admin` group:
-  - **`GET /admin/users`:** filters validated with `data-model.md` §5 `FieldRule.role`,
+  - **`GET /admin/users`:** every query parameter is bound as a string and validated with
+    `data-model.md` §5 `FieldRule.teamId` (user-list filter), `FieldRule.role`,
     `FieldRule.status`, `FieldRule.page` and `FieldRule.pageSize`. Returns
     `PagedResponse<AdminUser>`.
+  - **Routes:** `{userId:guid}`, so a malformed ID is `404` (`data-model.md` §5 "Binding").
   - **`PUT /admin/users/{userId}/role`:** validated with `FieldRule.role` and
     `FieldRule.managedTeamId`.
   - **`PUT /admin/users/{userId}/status`:** validated with `FieldRule.status`.
@@ -605,6 +699,8 @@ carries `role=manager` and `managed_team_id`. A non-administrator can't list use
     changed.
   - Declare exactly the contract's responses. Makes T069 pass, and completes the contract test
     and the authorization matrix.
+  - Remove `Explicit = true` from `ConformanceTests.Api_description_matches_the_contract`, so it
+    runs in every `dotnet test` from now on.
 - [ ] T073 [US4] Create `frontend/web/src/routes/(app)/admin/users/+page.svelte`:
   - The user table (display name, email, role, team, managed team, status), paged.
   - The team, role and status filters, reflected in the URL query.
@@ -622,7 +718,8 @@ carries `role=manager` and `managed_team_id`. A non-administrator can't list use
 
 **Checkpoint**:
 - Quickstart steps 3–5 pass.
-- `ConformanceTests` passes in full, including `Api_description_matches_the_contract`.
+- `ConformanceTests` passes in full, including `Api_description_matches_the_contract`, which is
+  no longer explicit.
 - The authorization matrix covers all five admin operations (SC-005).
 
 ---
@@ -637,7 +734,7 @@ operation available to an employee returns another person's account (quickstart 
 ### Tests for User Story 5
 
 - [ ] T076 [P] [US5] Write `Tests/Integration/OwnAccountPrivacyTests.cs` (FR-027, US5-2, US5-3):
-  - Seed a second user.
+  - Seed a second user with `SeedUserAsync`.
   - For every endpoint outside `/api/identity/admin`, enumerated from `EndpointDataSource`, call
     it with an employee token and a manager token, and assert that no response body contains the
     second user's ID or email address.
@@ -663,15 +760,19 @@ operation available to an employee returns another person's account (quickstart 
 - [ ] T078 [P] Write `Tests/Integration/LogPrivacyTests.cs` (SC-007, FR-039):
   - Run a full flow: register, sign in, a failed sign-in, a throttled sign-in, team creation, and
     role and status changes.
-  - Scan every captured log entry for the email addresses, the passwords, each token and its
-    signature segment, and the `AQAAAA` hash prefix. Expect zero hits.
+  - Scan every captured log entry, explicitly in this test, for each value `data-model.md` §6
+    forbids: the email addresses in both spellings, the passwords, each token and its signature
+    segment, the `AQAAAA` hash prefix, the display names, the team names and the
+    `X-Forwarded-For` client addresses. Expect zero hits.
   - Assert exactly one `auth_failed` per failed sign-in (SC-008).
+  - Every other test class is covered by `IdentityFactory`'s scan on dispose (T026). This test
+    proves the full flow in one place.
 - [ ] T079 Extend `infra/local/smoke/src/checks/identity.ts` with the last step:
   - Query Loki (`http://loki:3100/loki/api/v1/query_range`, the last 10 minutes) for this run's
     email address, password and access token, retrying for up to 15 s for ingestion.
   - Expect zero matches.
 - [ ] T080 [P] Update `docs/architecture/system-design.md` section 8: list `/signin`, `/register`,
-  `/admin/teams` and `/admin/users` among the routes (plan, re-check after Phase 1).
+  `/admin`, `/admin/teams` and `/admin/users` among the routes (plan, re-check after Phase 1).
 - [ ] T081 [P] Update `CLAUDE.md`:
   - **Repository status:** slice 3 is built.
   - **Commands:** the new smoke checks `identity` and `signin-load`, the `generate` step inside

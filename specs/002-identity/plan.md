@@ -39,7 +39,10 @@ by EF Core migrations, applied at startup.
 - **.NET:** xUnit v3. Unit tests cover the rules: passwords, email normalisation, client address,
   role changes, token claims. Integration tests run `WebApplicationFactory` against a throwaway
   PostgreSQL 18.6 container (Testcontainers), with one container per test assembly and one
-  database per test class. Contract tests use the slice 2 comparer.
+  database per test class. Contract tests use the slice 2 comparer for paths, operations,
+  status codes and security, plus a new `ContractSchema` helper that checks every response body
+  the integration tests receive against the contract's schema (R13). `IdentityFactory` scans
+  each test class's captured logs for the sensitive values the class used (R13, SC-007).
 - **App:** Vitest with `@testing-library/svelte`. Covers the session module, the return-path
   check, the route guards, the navigation filter and the form error mapping.
 - **Stack:** the new `identity` smoke check, which also runs in `all`, and the `signin-load`
@@ -78,9 +81,9 @@ constitution v1.3.0.
 
 | Principle / gate | Status | Evidence in this plan |
 |---|---|---|
-| **I. Privacy by Aggregation** | PASS | Identity holds account data, not wellness data. Employees and managers can read only their own account. Every operation that returns someone else's account sits in the `/admin` route group under the `admin` policy, and an authorization matrix test enumerates that group (R9, R13). Logs carry only opaque user IDs and an attempt hash. Email addresses, passwords, hashes, tokens and client addresses are never logged, and a log scan checks this (R14, SC-007) |
+| **I. Privacy by Aggregation** | PASS | Identity holds account data, not wellness data. Employees and managers can read only their own account. Every operation that returns someone else's account sits in the `/admin` route group under the `admin` policy, and an authorization matrix test enumerates that group (R9, R13). Logs carry only opaque user IDs and an attempt hash. Email addresses, display names, team names, passwords, hashes, tokens and client addresses are never logged, and a log scan over every integration test class checks this (R13, R14, SC-007) |
 | **II. Service Autonomy** | PASS | No new service. Identity uses only its own `identity` database and its own user. Other services get identity data from token claims, never from Identity's tables (FR-040). Nothing domain-specific goes into BuildingBlocks. `DatabaseOptions` stays in Identity until slice 4, when a second service needs it (system design section 7) |
-| **III. Contract-First** | PASS | `contracts/openapi/identity.yaml` is written in this phase, before any code. The contract test compares paths, operations, status codes and per-operation security, including `security: []` on the anonymous operations (R9). The app's types are generated from the same file (R12) |
+| **III. Contract-First** | PASS | `contracts/openapi/identity.yaml` is written in this phase, before any code. The contract test compares paths, operations, status codes and per-operation security, including `security: []` on the anonymous operations (R9). `ContractSchema` checks the response bodies against the same file, so the shapes are verified too (R13). The app's types are generated from the same file (R12) |
 | **IV. Event-Driven Processing** | PASS (not exercised) | Identity publishes no events (FR-040), so it needs no outbox |
 | **V. Local–Cloud Parity** | PASS | One image. Locally, secrets come from `secrets-init` files. In AWS they come from Secrets Manager. TLS to the database and the proxy hop count are set through configuration. Migrations and the initial administrator run in the service itself, so there's no extra job to deploy |
 | **VI. Secure by Default** | PASS | The private key is mounted only into Identity, and startup checks that it matches the public key (R3). Passwords are hashed with PBKDF2-HMAC-SHA512 at 210,000 iterations (R2). The initial administrator's password is generated per environment (R10). Every endpoint is protected by default, and the anonymous ones are listed in the contract. A sign-in throttle protects accounts. `Database__SslMode` defaults to `Require` |
@@ -135,6 +138,7 @@ backend/
 │   │   └── TeamPulseDefaults.cs                  # RunTeamPulse: exit 1 on any startup failure
 │   └── TeamPulse.BuildingBlocks.Testing/
 │       ├── TestTokens.cs                         # + PrivateKeyPem
+│       ├── ContractSchema.cs                     # NEW: response bodies vs contract schemas
 │       └── TeamPulseTestHost.cs                  # moved from BuildingBlocks.Tests/TestApp.cs
 └── services/identity/
     ├── Dockerfile                                # unchanged shape
@@ -210,4 +214,5 @@ constitution's quality gates require.
 | Transaction-scoped advisory lock for role and status changes (R8) | FR-023: two admins demoting each other at the same moment must not leave zero admins | A count check without a lock passes for both requests |
 | `secrets-init` top-up and a `smoke` consumer volume (R10) | The new `InitialAdmin__Password` must reach existing local installations without a reset. The smoke check needs that password without mounting Identity's signing key | Asking every developer to run `down -v` loses their data. Mounting `secrets-identity` into smoke exposes the private key |
 | Configurable proxy hop count for the client address (R7) | FR-014 needs the address as seen at the public entry point. That is one proxy hop locally (nginx) and two in AWS (CloudFront, then the ALB) | The connection's remote address is the proxy, so every user would share one throttle. Trusting the leftmost `X-Forwarded-For` entry lets a caller pick any address |
+| `ContractSchema` test helper (R13) | Principle III and FR-037 require the implementation to match the contract, and the slice 2 comparer doesn't look at bodies. This slice adds the first real response shapes | A JSON Schema validator package is a new dependency for what Microsoft.OpenApi's parser already provides. Comparing generated schemas with the contract gives noisy diffs, because ASP.NET Core names and encodes nullability differently |
 | `security: []` operation transformer in BuildingBlocks (R9) | The contract test compares per-operation security, and anonymous operations must say they need no token | Leaving the anonymous operations under document-level bearer security misdocuments the API |

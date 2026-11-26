@@ -106,7 +106,7 @@ nothing and logs no audit event.
 |---|---|
 | Failure, no row or window older than 15 min | Upsert: `failure_count = 1`, `window_started_at = now`, `locked_until = null` |
 | Failure inside the window | `failure_count + 1`. When the new count reaches 5, `locked_until = now + 15 min` |
-| Attempt while `locked_until > now` | Refused as `throttled`. The row is unchanged: the count doesn't grow and the lock isn't extended |
+| Attempt while `locked_until > now` | Refused as `throttled`. The password is checked against the dummy hash, so the attempt takes as long as any other failure (FR-012). The row is unchanged: no upsert runs, the count doesn't grow and the lock isn't extended |
 | Success | Row deleted |
 | Window and lock both expired | Deleted opportunistically by the next failure upsert (bounded batch) |
 
@@ -144,14 +144,20 @@ Validation trims first, except for passwords. A failure returns `400` `Validatio
 |---|---|---|
 | `email` | Trimmed, 3–254 characters, matches `^[^@\s]+@[^@\s]+\.[^@\s]+$` | "Enter a valid email address." |
 | `password` (registration) | 12–128 characters, counted as Unicode scalar values. Not trimmed | "Use 12 to 128 characters." |
-| `password` (sign-in) | Not empty. No length rule, so the rule can't help anyone guess passwords | "Enter your password." |
+| `password` (sign-in) | Not empty, at most 1024 characters, counted as Unicode scalar values. Not trimmed. No minimum beyond that, so the rule can't help anyone guess passwords. The maximum bounds the hashing input | "Enter your password." |
 | `displayName` | Trimmed, 1–100 characters | "Use 1 to 100 characters." |
 | `teamId` (registration) | A UUID of an existing team | "Choose a team." |
+| `teamId` (user-list filter) | Optional. A UUID. An unknown team gives an empty page, not an error | "Choose a team." |
 | `name` (team) | Trimmed, 1–60 characters | "Use 1 to 60 characters." |
 | `role` | `employee`, `manager` or `admin` | "Choose a role." |
 | `managedTeamId` | Required, and must be an existing team, when `role = manager`. Ignored otherwise | "Choose the team this manager views." |
 | `status` | `active` or `deactivated` | "Choose a status." |
 | `page`, `pageSize` | `page ≥ 1`. `1 ≤ pageSize ≤ 100`, default 20 | "Out of range." |
+
+**Binding:** query parameters (`teamId`, `role`, `status`, `page`, `pageSize`) are bound as
+strings and checked by these rules. A malformed value, such as `page=abc` or `teamId=x`, gets
+the `400` `ValidationProblem` above, never a framework binding error. The path parameter
+`{userId}` uses a `guid` route constraint, so a malformed ID is `404`, like an unknown one.
 
 **Normalisation:**
 - An email address is compared and stored as `Trim().ToLowerInvariant()`. Sign-in normalises the
@@ -170,15 +176,24 @@ These extend slice 2's catalog (data model section 4). Every entry identifies us
 opaque ID. None carries an email address, a display name, a team name, a password, a hash, a
 token or a client address (FR-039).
 
-| `eventName` | Level | Extra fields | When |
+| `eventName` | `level` | `fields` | `when` |
 |---|---|---|---|
-| `auth_failed` | Warning | `reason` = `invalid_credentials` \| `throttled`, `attemptKey` (16 hex characters) | Each failed sign-in, exactly once (FR-013, SC-008) |
+| `auth_failed` | Warning | `reason` = `invalid_credentials` \| `throttled`, `attemptKey` | Each failed sign-in, exactly once (FR-013, SC-008) |
 | `signed_in` | Information | `userId` | Successful sign-in |
 | `user_registered` | Information | `userId`, `teamId` | Registration |
 | `team_created` | Information | `teamId`, `actorId` | Team created |
 | `role_changed` | Information | `userId`, `actorId`, `role` | Role or managed team changed |
 | `status_changed` | Information | `userId`, `actorId`, `status` | Deactivated or reactivated |
 | `initial_admin_created` | Information | `userId`, `teamId` | First start only |
+
+**Field rules:**
+- **`LogEvent.attemptKey`:** the first 16 characters of `SignInThrottle.throttle_key`, so
+  16 lowercase hex characters. Present only on the `auth_failed` entries this slice writes for
+  sign-in. It links repeated attempts without revealing the email address or the client
+  address.
+- **`LogEvent.reason`:** for sign-in, `invalid_credentials` (unknown email address, wrong
+  password, deactivated account) or `throttled`. The entry never says which of the
+  `invalid_credentials` causes applied.
 
 Slice 2's `auth_failed` reasons (`missing_token`, `expired` and so on) still apply to sessions
 sent to `/me` and `/admin`.
@@ -205,16 +220,19 @@ locally also from files through the key-per-file provider.
 Startup fails with exit code 1 when a required setting is missing or invalid. The message names
 the setting and never its value.
 
+The initial administrator's display name isn't a setting. It is the code constant
+`Administrator`.
+
 `DatabaseOptions` moves to BuildingBlocks in slice 4, when the Habit service needs it.
 
 ## 8. Local secret set (`LocalSecretSet`)
 
 These extend slice 2's data model section 10.
 
-| Consumer volume | Files | Mounted into |
+| `consumerVolume` | `files` | `mountedInto` |
 |---|---|---|
-| `secrets-identity` | + `InitialAdmin__Password` (32 random bytes, base64url) | identity |
-| `secrets-smoke` (new) | `superuser_password`, `<service>_db_password` for identity, habit, tracking and challenge, `InitialAdmin__Password` | smoke (replaces its `secrets-postgres` mount) |
+| `secrets-identity` | + `InitialAdmin__Password` (32 random bytes, base64url, 43 characters) | identity, at `/run/secrets/teampulse` |
+| `secrets-smoke` (new) | `superuser_password`, `<service>_db_password` for identity, habit, tracking and challenge, `InitialAdmin__Password` (the same value as in `secrets-identity`) | smoke, at `/run/secrets/teampulse` (replaces its `secrets-postgres` mount); `secrets-init` writes it at `/out/smoke` |
 
 **Top-up:**
 - **The initial set:** still all-or-nothing.

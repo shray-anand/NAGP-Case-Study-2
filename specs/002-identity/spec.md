@@ -92,8 +92,8 @@ signing out returns to the sign-in page.
 ### User Story 2 - Administrator sets up teams (Priority: P1)
 
 An administrator opens the administration area and creates the teams that employees will join,
-for example "Platform Engineering" or "Finance". They can see every team and how many members
-it has.
+for example "Platform Engineering" or "Finance". They can see every team and how many active
+members it has.
 
 **Why this priority**: Every user belongs to exactly one team, chosen at registration, so
 registration can't happen until teams exist. Team-shared habits, challenges and team analytics
@@ -299,8 +299,8 @@ account details.
   ignoring letter case and surrounding spaces.
 - **FR-017**: The list of teams (identifier and name) MUST be readable without signing in, so the
   registration page can offer it, and by any signed-in user.
-- **FR-018**: Administrators MUST be able to see each team's member count. Other roles MUST
-  NOT get member counts or member lists.
+- **FR-018**: Administrators MUST be able to see each team's member count, which counts active
+  accounts only. Other roles MUST NOT get member counts or member lists.
 
 **User administration**
 
@@ -394,12 +394,13 @@ account details.
 - **SC-002**: An evaluator with a fresh installation can sign in as the initial administrator,
   create a team and make a registered user a manager of it in under 5 minutes by following the
   README.
-- **SC-003**: 95% of sign-ins complete in under 2 seconds with 50 users signing in at once on
+- **SC-003**: 95% of sign-ins complete in under 2 seconds with 50 sign-ins running at once on
   the local platform.
-- **SC-004**: A session issued by Identity passes the session check of each of the four other
-  services with a public API (Habit, Event Tracking, Challenge and Insight) using only the
-  public key, while the Identity service is stopped. Notification has no public API and
-  doesn't check sessions.
+- **SC-004**: A session issued by Identity passes the shared session check that each of the
+  four other services with a public API (Habit, Event Tracking, Challenge and Insight) uses,
+  using only the public key, while the Identity service is stopped. Notification has no public
+  API and doesn't check sessions. A call to a real protected operation of another service is
+  first verified in slice 4.
 - **SC-005**: 100% of administrator operations and other-account reads are rejected for
   employee and manager sessions in the automated authorization tests.
 - **SC-006**: Sign-in attempts with an unknown email address and with a wrong password are

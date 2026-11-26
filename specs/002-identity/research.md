@@ -268,6 +268,9 @@ still applies: a pin must be a stable release at least two weeks old.
   keyed by the request's camelCase field names so the app can show field-level messages (FR-036).
   The DataAnnotations validation built into .NET 10 is not used, because it would check lengths
   before trimming.
+  - **Binding:** query parameters are bound as strings and parsed by those functions, because a
+    framework binding failure (`page=abc`) returns a bare `400` without `errors`. `{userId}` has
+    a `guid` route constraint, so a malformed ID is `404`, like an unknown one.
 - **Unknown properties:** ignored, which is the System.Text.Json default. A `role` sent to
   `/registrations` has no effect (FR-002), and a test asserts that.
 - **Status codes:**
@@ -399,9 +402,24 @@ still applies: a pin must be a stable release at least two weeks old.
   - **Timing (SC-006):** 21 failures with unknown email addresses and 21 with wrong passwords,
     interleaved and each from its own client address, so the throttle doesn't trigger. The test
     asserts that the medians differ by less than 20%.
-  - **Log privacy (SC-007):** after each integration test class, the captured logs are searched
-    for every email address, password and token that class used. The `identity` smoke check runs
-    the same search in Loki for its own values.
+  - **Response shapes (FR-037, Principle III):** slice 2's comparer checks paths, operations,
+    status codes and security, but not bodies. A `ContractSchema` helper in
+    `BuildingBlocks.Testing` loads the same YAML with Microsoft.OpenApi and checks a response
+    body against the schema of its operation and status: required properties, no undocumented
+    properties, JSON types, `null` only where allowed, enums, and the `uuid` and `date-time`
+    formats. It supports only the constructs the contracts use (`$ref`, `allOf`, `oneOf` with
+    `null`, type lists, `items`, `additionalProperties`). Every integration test that checks a
+    response also checks its shape, so a DTO that drifts from the contract fails a test.
+    - **Rejected:** a JSON Schema validator package (a new dependency for what the comparer's
+      parser already gives us), and extending the comparer to compare the generated schemas
+      (ASP.NET Core's schema names and nullability encoding differ from the hand-written
+      contract, so the diff would be noise).
+  - **Log privacy (SC-007):** `IdentityFactory` captures every log entry. Its helpers record
+    every sensitive value a test uses: email addresses, passwords, tokens and their signature
+    segments, display names, team names and `X-Forwarded-For` addresses. When the factory is
+    disposed, it fails the test class if any captured entry contains one of them, so the whole
+    suite is covered. `LogPrivacyTests` adds one full flow with explicit assertions. The
+    `identity` smoke check runs the same search in Loki for its own values.
   - **Auth-failure count (SC-008):** each failed sign-in in the tests produces exactly one
     captured `auth_failed` entry.
 - **Docker on this machine:** Docker runs in WSL, and Windows has no Docker CLI. The daemon
@@ -430,14 +448,16 @@ still applies: a pin must be a stable release at least two weeks old.
 - **Decision:**
   - **`auth_failed`:** reasons `invalid_credentials` (an unknown email address, a wrong password,
     or a deactivated account) and `throttled` are added to `AuthFailureReasons` in
-    BuildingBlocks. `AuthFailureLogging` gets a public `Write(ILogger, string reason)`, so the
-    alarm's one log metric filter keeps counting one event name.
+    BuildingBlocks. `AuthFailureLogging` gets a public
+    `Write(ILogger, string reason, string? attemptKey = null)`, so the alarm's one log metric
+    filter keeps counting one event name.
   - **`attemptKey`:** each sign-in failure entry also carries `attemptKey`, the first 16 hex
     characters of the throttle key. Operators can link repeated attempts with it without seeing
     the email address or the client address.
   - **Audit events:** `IdentityLog` defines `user_registered` (`userId`, `teamId`), `signed_in`
-    (`userId`), `team_created` (`teamId`), `role_changed` (`userId`, `actorId`, `role`),
-    `status_changed` (`userId`, `actorId`, `status`) and `initial_admin_created` (`userId`).
+    (`userId`), `team_created` (`teamId`, `actorId`), `role_changed` (`userId`, `actorId`,
+    `role`), `status_changed` (`userId`, `actorId`, `status`) and `initial_admin_created`
+    (`userId`, `teamId`), as in data model section 6.
     They carry no email address, no display name and no team name.
   - **Never logged:** client addresses. They are personal data, and the throttle doesn't need
     them in logs.

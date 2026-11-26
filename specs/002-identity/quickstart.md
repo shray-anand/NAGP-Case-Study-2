@@ -135,7 +135,7 @@ done
   five with `reason=invalid_credentials` and one with `reason=throttled`, all with the same
   `attemptKey`. None contains the email address or the password (SC-008, FR-039).
 
-## 8. Smoke checks (SC-003, SC-004 end-to-end part, SC-007)
+## 8. Smoke checks (SC-003, SC-007)
 
 ```bash
 docker compose run --rm smoke identity
@@ -163,14 +163,16 @@ cd .. && npm run build && npm run lint && npm test
 
 **Expected:** every suite passes. The Identity project runs:
 - **Contract:** `ConformanceTests` against the new `identity.yaml`, including `security: []` on
-  the three anonymous operations.
+  the three anonymous operations. Every response body the integration tests receive is also
+  checked against its schema in the contract (`ContractSchema`).
 - **Authorization:** `AdminAuthorizationMatrixTests` over every `/admin` endpoint, with employee
   and manager tokens (SC-005).
 - **Cross-service acceptance:** `CrossServiceAcceptanceTests`, which checks a token issued by
   Identity on a host that has only the public key, with Identity stopped (SC-004).
 - **Timing:** `TimingTests`, where the unknown-email and wrong-password medians differ by less
   than 20% (SC-006).
-- **Log privacy and signal counts:** `LogPrivacyTests` and the auth-failure count assertions
+- **Log privacy and signal counts:** every test class's captured logs are scanned for the
+  sensitive values it used, plus `LogPrivacyTests` and the auth-failure count assertions
   (SC-007, SC-008).
 - **The rest:** throttle, initial administrator, last administrator and validation tests.
 

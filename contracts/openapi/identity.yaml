@@ -369,10 +369,13 @@ components:
       properties:
         email:
           type: string
-          description: Compared ignoring letter case and surrounding spaces.
-          maxLength: 254
+          description: |
+            Compared ignoring letter case and surrounding spaces. 3 to 254 characters after
+            trimming.
         password:
           type: string
+          description: Not empty, at most 1024 characters. Not trimmed.
+          minLength: 1
           maxLength: 1024
     RegistrationRequest:
       type: object
@@ -381,12 +384,12 @@ components:
         email:
           type: string
           format: email
-          description: Trimmed and lower-cased. Must not belong to an existing account.
-          maxLength: 254
+          description: |
+            Trimmed and lower-cased, then 3 to 254 characters. Must not belong to an existing
+            account.
         displayName:
           type: string
           description: 1 to 100 characters after trimming.
-          maxLength: 100
         password:
           type: string
           description: 12 to 128 characters. No other composition rule.
@@ -462,7 +465,6 @@ components:
         name:
           type: string
           description: 1 to 60 characters after trimming. Unique, ignoring case.
-          maxLength: 60
     AdminTeam:
       type: object
       required: [id, name, memberCount, createdAt]
