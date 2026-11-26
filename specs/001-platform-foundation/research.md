@@ -356,7 +356,7 @@ Versions were checked against official sources on 2026-11-24.
     target serves the preview page on port 3333.
   - **Svelte typings:** the library ships a small Svelte typings file (`svelteHTML`
     IntrinsicElements) next to Stencil's generated `components.d.ts`.
-  - **Tokens:** `src/ui-components/src/tokens/tokens.css` is the single source. It is exported
+  - **Tokens:** `frontend/ui-components/src/tokens/tokens.css` is the single source. It is exported
     as `@teampulse/ui-components/tokens.css` and imported once in the app's root layout.
     Components read the tokens through CSS custom properties, which inherit through the
     shadow DOM.
@@ -385,14 +385,16 @@ Versions were checked against official sources on 2026-11-24.
 
 ## R14. Repository tooling
 
-- **Decision:** the root holds:
-  - **.NET:** `TeamPulse.slnx`, `Directory.Build.props` (`net10.0`, nullable, implicit usings,
-    warnings as errors, analyzers), `Directory.Packages.props` (central package management),
-    and `global.json` (SDK pin with `rollForward: latestFeature`).
-  - **Node:** `package.json` (npm workspaces: `src/web`, `src/ui-components`,
-    `local/event-dispatcher`, `local/smoke`, plus `engines`), `.nvmrc`, and
+- **Decision:** the toolchain files sit at the top of the part they configure (system design
+  section 10, D12):
+  - **.NET, in `backend/`:** `TeamPulse.slnx`, `Directory.Build.props` (`net10.0`, nullable,
+    implicit usings, warnings as errors, analyzers), `Directory.Packages.props` (central package
+    management), and `global.json` (SDK pin with `rollForward: latestFeature`). `dotnet`
+    commands run from `backend/`, because `global.json` is found from the working directory.
+  - **Node, at the repository root:** `package.json` (npm workspaces: `frontend/web`, `frontend/ui-components`,
+    `infra/local/event-dispatcher`, `infra/local/smoke`, plus `engines`), `.nvmrc`, and
     `tsconfig.base.json`, which each workspace extends.
-  - **Shared:** `.editorconfig`, `.dockerignore` and `.env.example`.
+  - **Shared, at the repository root:** `.editorconfig`, `.dockerignore` and `.env.example`.
   - **CI:** `.github/workflows/ci.yml` runs four jobs:
     - `dotnet build` and `dotnet test`
     - `npm ci`, lint, type-check, test and build
@@ -406,12 +408,12 @@ Versions were checked against official sources on 2026-11-24.
 ## R15. Service images
 
 - **Decision:**
-  - **Dockerfile:** one per service folder, using the repository root as the build context
-    because it needs the root props files and BuildingBlocks. It is a multi-stage build: an SDK
+  - **Dockerfile:** one per service folder, using `backend/` as the build context because it
+    needs the props files in `backend/` and BuildingBlocks. It is a multi-stage build: an SDK
     Alpine image builds, an ASP.NET Alpine image runs.
   - **Runtime:** a non-root user (`$APP_UID`) on port 8080, the image default.
   - **Healthcheck:** `wget -qO- http://localhost:8080/health`, using busybox.
-  - **Build cache:** `.dockerignore` excludes `bin/`, `obj/`, `node_modules/` and `.git/`.
+  - **Build cache:** `backend/.dockerignore` excludes `bin/`, `obj/` and the test projects.
 - **Rationale:**
   - Alpine includes a healthcheck client.
   - The same image runs in ECS (FR-025).
@@ -456,3 +458,70 @@ Versions were checked against official sources on 2026-11-24.
 - **Alternatives considered:**
   - **Generic Host with no HTTP:** would need a separate health mechanism.
   - **Naming it `.Api`:** misleading.
+
+## R18. Implementation findings (T030, T075)
+
+Recorded during implementation on 2026-11-25. Each entry is either a fact the plan left
+unconfirmed, or a deviation from the decisions above with its reason.
+
+**Confirmed (research R1 and R9):**
+- Every pinned image exists, including `node:26.13.1-alpine` and `ghcr.io/gitleaks/gitleaks:v8.30.1`.
+  No fallback tag was needed.
+- DynamoDB Local 3.3.2 ships `curl` (`/usr/bin/curl`), so its healthcheck and the quickstart
+  step 8 commands work as written.
+- The ElasticMQ `ListQueues` probe works with the image's busybox `wget`.
+- Alpine 3.24 has `postgresql18-client`, which the smoke image installs.
+
+**Deviations, each with its reason:**
+
+| Area | What changed | Why |
+|---|---|---|
+| Repository layout | `backend/`, `frontend/` and `infra/local/` replace `src/` and `local/`. The .NET solution, props files and `global.json` live in `backend/` | The owner asked for a clear separation of backend, frontend, docs and the rest. System design D12 and section 10 were revised first |
+| Service image build context | `backend/` instead of the repository root, with its own `backend/.dockerignore` | Follows from the layout: everything a service image needs is under `backend/` |
+| DynamoDB Local | Runs as `user: "0:0"` | The image has no `/home/dynamodblocal/data` folder, so Docker creates the named volume owned by root and the image's user (uid 1000) can't write to it. A custom image was rejected in R9 |
+| Container healthchecks | `127.0.0.1` instead of `localhost` for the gateway and Grafana | busybox `wget` tries `::1` first and nginx listens on IPv4 only |
+| Grafana | Adds a `grafana-data` volume, `GF_DATABASE_WAL`, `GF_PLUGINS_PREINSTALL_DISABLED` and a list of disabled plugins, and raises `start_period` to 300 s | Grafana 13 runs about two minutes of database and unified-storage migrations on a fresh volume, and loaded 54 plugins in about 50 s, some of them downloaded from grafana.com. With these settings a restart with the volume takes 15–20 s and needs no network. The anonymous `Editor` role still works but is logged as deprecated in Grafana 13; recheck Explore access when upgrading |
+| Collector exporters | `otlp_grpc` and `otlp_http` instead of `otlp` and `otlphttp` | Collector 0.165 logs the old names as deprecated aliases |
+| Gateway errors | The problem locations use an empty `types {}` block | nginx otherwise derives the content type from the URI's extension, so `/api/habits/openapi/v1.json` got `application/json` on a 503 |
+| Unmatched routes | BuildingBlocks maps an anonymous catch-all endpoint that returns 404 | ASP.NET Core applies the fallback authorization policy even when no endpoint matches, so an unknown path would be a 401 |
+| Request logging | `Microsoft.AspNetCore` logs at `Warning`; CorrelationMiddleware writes one request line (method, path, status, duration) | The framework's request logs include the query string, which is never logged |
+| `eventName` | Written only for snake_case catalog names such as `auth_failed` | Framework logs carry PascalCase event names, which would otherwise pollute the field CloudWatch metric filters count |
+| Signing key | Each `RsaSecurityKey` gets its own `CryptoProviderFactory` | The default factory caches signature providers process-wide by key thumbprint. Two hosts with the same public key (as in tests) could get a provider whose RSA instance was already disposed |
+| Startup failure | Services end with `return app.RunTeamPulse();`, which exits with code 1 on invalid configuration | An unhandled `OptionsValidationException` crashed the runtime with exit code 139 |
+| Data protection log | `Microsoft.AspNetCore.DataProtection` logs at `Error` | Services are stateless, so the "keys not persisted" warning doesn't apply |
+| xUnit v3 4.x | `Directory.Build.props` adds `using Xunit` to test projects | xUnit 4 no longer adds the global using |
+| Test-only package | `OpenTelemetry.Exporter.InMemory` 1.20.1 | The telemetry tests assert on exported spans and log records |
+| npm pins | `jsdom` 31.0.0, `@types/node` 26.6.6, `ajv-formats` 3.0.1 (for the envelope's `uuid` and `date-time` formats), and a root `overrides` entry pinning `vite` to 8.3.7 | The newest `jsdom` and `@types/node` were under two weeks old. Vitest pulled Vite 8.3.8, and two Vite copies break SvelteKit's plugin |
+| SvelteKit 3 | `tsconfig.json` extends `$app/tsconfig`; `ClientInit` comes from `@sveltejs/kit/hooks` | SvelteKit 3 API changes |
+| App tests on Windows | The `test` script runs Vitest through `frontend/web/scripts/vitest.mjs`, and Vitest uses `pool: 'threads'` | A lower-case drive letter in the working directory makes Node load Vite twice, because ES module URLs are case-sensitive. Forked workers also timed out on startup while the Compose stack was running |
+| Stencil | The library tsconfig has no `noEmit` and excludes tests; `lint` uses `tsconfig.lint.json`; the `dist-custom-elements` copy destination is relative to the package root; specs run with `stencil-test --prod` | Stencil compiles through the TypeScript emit, so `noEmit` produced no components |
+| secrets-init | A 32 MB memory limit | It isn't in the R16 table; it only runs a shell script and sleeps |
+
+**Measurements (T075).** The work wasn't committed yet, so a clean clone was simulated:
+- **Setup:** exactly the files git would include (233 files: no `node_modules`, `bin`, `obj` or
+  build outputs) were copied to the WSL filesystem.
+- **Machine:** Docker Engine in WSL 2 on Windows 11. The base images were already pulled, so the
+  figures exclude downloads.
+
+| Measurement | Result | Target |
+|---|---|---|
+| `docker compose build --no-cache` (every image from source) | 518 s | – |
+| First `up -d --wait` on fresh volumes | 234 s, of which about 2 minutes is Grafana's one-time migrations | First start under 15 minutes including downloads (SC-001): 12.5 minutes plus image pulls |
+| Later start (`down`, then `up -d --wait`) | 51 s | Under 3 minutes (SC-001) |
+| Smoke checks on the clean copy | 32 of 32 `PASS` | All pass (SC-002) |
+| Memory in use after first start (`docker stats`) | 725 MiB in total. Grafana used 204 of 256 MiB after its migrations, so its limit was raised to 384 MiB. Every other container stayed under 55% of its limit | Fits in 4 GB (R16); the limits now total about 3.4 GB |
+
+Every other quickstart step was also run on the working stack:
+- **Steps 4–7:** gateway routing, the 503 for a stopped service, the `demo-123` search in Loki
+  linked to its Jaeger trace, and a telemetry outage with no failed requests.
+- **Step 8:** restart, secret reuse, loopback-only ports, Postgres and DynamoDB persistence, and
+  reset.
+- **Step 9:** fail-fast exits with code 1 and names `Auth__Issuer`.
+- **Step 10:** the dispatcher batch and its logs.
+- **Step 11:** every test suite.
+- **Step 12:** one token edit changes both the app and the preview.
+- **Step 13:** gitleaks finds nothing in the history or the working tree.
+
+CI (`.github/workflows/ci.yml`) has not run on GitHub yet. Each of its steps was run locally:
+- the image check found no `appsettings*.json` and no gitleaks findings in any service image
+- the 503 check gave the expected result

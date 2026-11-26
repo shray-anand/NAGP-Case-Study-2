@@ -1,0 +1,35 @@
+{
+  "name": "@teampulse/ui-components",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TeamPulse web component library and the single source of the design tokens.",
+  "type": "module",
+  "files": [
+    "dist/",
+    "src/svelte-elements.d.ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/components/index.d.ts",
+      "import": "./dist/components/index.js"
+    },
+    "./components/*.js": {
+      "types": "./dist/components/*.d.ts",
+      "import": "./dist/components/*.js"
+    },
+    "./tokens.css": "./dist/tokens.css",
+    "./svelte": {
+      "types": "./src/svelte-elements.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "stencil build",
+    "start": "stencil build --dev --watch --serve",
+    "test": "stencil-test --prod",
+    "lint": "tsc -p tsconfig.lint.json"
+  },
+  "devDependencies": {
+    "@stencil/core": "4.45.2",
+    "@stencil/vitest": "1.16.1"
+  }
+}

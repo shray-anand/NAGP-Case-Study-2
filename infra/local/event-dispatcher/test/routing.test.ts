@@ -1,0 +1,106 @@
+// Routing file and envelope schema (data-model.md sections 5 and 6).
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RoutingFileError, loadEnvelopeValidator, loadRouting } from '../src/routing.ts';
+
+const contractsDir = fileURLToPath(new URL('../../../../contracts/events/', import.meta.url));
+const shippedRouting = join(contractsDir, 'routing.json');
+
+/** Writes a routing file next to a copy of the real schema, and returns its path. */
+function routingFile(content: unknown): string {
+  const dir = mkdtempSync(join(tmpdir(), 'routing-'));
+  copyFileSync(join(contractsDir, 'routing.schema.json'), join(dir, 'routing.schema.json'));
+  const file = join(dir, 'routing.json');
+  writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
+  return file;
+}
+
+const rule = (name: string, source = 'teampulse.tracking', detailType = 'ActivityLogged') => ({
+  name,
+  source,
+  detailType,
+  targets: [{ type: 'lambda', function: 'streak-processor' }],
+});
+
+describe('routing file', () => {
+  it('loads the shipped contracts/events/routing.json', () => {
+    const router = loadRouting(shippedRouting);
+    assert.deepEqual(router.rules, []);
+  });
+
+  it('rejects a schema violation and lists every problem', () => {
+    const file = routingFile({ bus: 'other', rules: [{ name: 'Bad Name!', source: 'tracking', detailType: 'x', targets: [] }] });
+    assert.throws(() => loadRouting(file), (error: unknown) => {
+      assert.ok(error instanceof RoutingFileError);
+      assert.ok(error.problems.length >= 4, `expected several problems, got: ${error.problems.join('; ')}`);
+      assert.ok(error.problems.some((p) => p.includes('/bus')));
+      assert.ok(error.problems.some((p) => p.includes('/rules/0/name')));
+      assert.ok(error.problems.some((p) => p.includes('/rules/0/targets')));
+      return true;
+    });
+  });
+
+  it('rejects duplicate rule names, which the schema cannot express', () => {
+    const file = routingFile({ bus: 'teampulse', rules: [rule('streaks'), rule('streaks', 'teampulse.habit')] });
+    assert.throws(() => loadRouting(file), (error: unknown) => {
+      assert.ok(error instanceof RoutingFileError);
+      assert.deepEqual(error.problems, ['duplicate rule name "streaks"']);
+      return true;
+    });
+  });
+
+  it('rejects a file that is not JSON', () => {
+    assert.throws(() => loadRouting(routingFile('{ not json')), RoutingFileError);
+  });
+
+  it('matches on Source and DetailType only', () => {
+    const router = loadRouting(
+      routingFile({
+        bus: 'teampulse',
+        rules: [rule('streaks'), rule('challenges'), rule('habits', 'teampulse.habit', 'HabitCompleted')],
+      }),
+    );
+
+    assert.deepEqual(router.match('teampulse.tracking', 'ActivityLogged').map((r) => r.name), ['streaks', 'challenges']);
+    assert.deepEqual(router.match('teampulse.habit', 'HabitCompleted').map((r) => r.name), ['habits']);
+    assert.deepEqual(router.match('teampulse.habit', 'ActivityLogged'), []);
+    assert.deepEqual(router.match('teampulse.tracking', 'activitylogged'), []);
+  });
+});
+
+describe('event envelope schema', () => {
+  const validate = loadEnvelopeValidator(join(contractsDir, 'envelope.schema.json'));
+  const sample = () => ({
+    eventId: '5f0c3c4e-0b52-4b8e-9a51-1f6f2b0e4a11',
+    schemaVersion: 1,
+    occurredAt: '2026-11-24T10:15:00Z',
+    correlationId: 'demo-123',
+    traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+    data: { activityType: 'walk', status: 'done' },
+  });
+
+  it('accepts a well-formed envelope', () => {
+    assert.deepEqual(validate(sample()), []);
+  });
+
+  it('rejects an envelope with no eventId', () => {
+    const { eventId: _, ...envelope } = sample();
+    assert.ok(validate(envelope).some((p) => p.includes('eventId')));
+  });
+
+  it('rejects a malformed correlationId', () => {
+    assert.ok(validate({ ...sample(), correlationId: 'bad id!' }).some((p) => p.includes('/correlationId')));
+  });
+
+  it('rejects an extra top-level field', () => {
+    assert.ok(validate({ ...sample(), note: 'free text' }).some((p) => p.includes('note')));
+  });
+
+  it('rejects an eventId that is not a UUID', () => {
+    assert.ok(validate({ ...sample(), eventId: 'not-a-uuid' }).some((p) => p.includes('/eventId')));
+  });
+});

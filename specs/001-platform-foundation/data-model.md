@@ -208,7 +208,7 @@ A request with no entries or more than 10 entries is rejected as a whole with
 ## 8. Design token (`DesignToken`)
 
 - **Source:** tokens are CSS custom properties defined once in
-  `src/ui-components/src/tokens/tokens.css`, on `:root`.
+  `frontend/ui-components/src/tokens/tokens.css`, on `:root`.
 - **Name pattern:** `--tp-<category>-<name>`.
 
 This table is the complete token list.

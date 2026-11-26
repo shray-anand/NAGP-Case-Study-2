@@ -16,7 +16,7 @@ On **Windows PowerShell**, type `curl.exe` instead of `curl`, because `curl` is 
 - **Ports:** `8080` and `3000` free on the host. To use other ports, set `GATEWAY_PORT` and
   `GRAFANA_PORT` in a `.env` file copied from `.env.example`.
 
-**Developers** also need the .NET SDK pinned in `global.json` and the Node.js version pinned in
+**Developers** also need the .NET SDK pinned in `backend/global.json` and the Node.js version pinned in
 `.nvmrc`.
 
 ## 1. Start everything (US1, FR-001, SC-001, SC-002)
@@ -166,10 +166,11 @@ docker compose logs event-dispatcher
 ## 11. Developer test suites (FR-035, FR-036, SC-004, SC-009)
 
 ```bash
-dotnet test
+(cd backend && dotnet test)
 npm ci
-npm test --workspaces
-npm run lint --workspaces
+npm run build   # the app's type check and tests use the component library's build output
+npm test
+npm run lint
 ```
 
 **Expected:** every suite passes. In particular:
@@ -181,7 +182,7 @@ npm run lint --workspaces
 
 ## 12. One token edit changes both UI parts (US4-1, SC-005)
 
-1. Change `--tp-color-primary` in `src/ui-components/src/tokens/tokens.css`.
+1. Change `--tp-color-primary` in `frontend/ui-components/src/tokens/tokens.css`.
 2. Run `docker compose up -d --build gateway`, then reload `http://localhost:8080`.
 3. Run `npm run start -w @teampulse/ui-components` and open `http://localhost:3333`.
 

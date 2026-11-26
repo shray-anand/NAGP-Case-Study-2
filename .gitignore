@@ -8,3 +8,23 @@
 
 # Dependencies
 node_modules/
+
+# Build outputs
+**/bin/
+**/obj/
+**/.svelte-kit/
+**/build/
+**/dist/
+**/www/
+**/loader/
+**/coverage/
+*.log
+*.user
+*.suo
+.vs/
+.idea/
+TestResults/
+
+# OS files
+.DS_Store
+Thumbs.db

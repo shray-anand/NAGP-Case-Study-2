@@ -1,0 +1,290 @@
+# TeamPulse local stack. Start everything with:  docker compose up -d --wait
+# Image versions are pinned per specs/001-platform-foundation/research.md (R1).
+# Only the gateway and Grafana are published, and only on 127.0.0.1 (FR-006).
+
+name: teampulse
+
+x-service-env: &service-env
+  Logging__LogLevel__Default: ${LOG_LEVEL:-Information}
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+
+x-public-service-env: &public-service-env
+  <<: *service-env
+  Auth__Issuer: teampulse-identity
+  Auth__Audience: teampulse-api
+
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    secrets-init:
+      condition: service_healthy
+  deploy:
+    resources:
+      limits:
+        memory: 192M
+
+services:
+  # --- Secrets ---------------------------------------------------------------------------------
+  secrets-init:
+    build: ./infra/local/secrets-init
+    image: teampulse-secrets-init:local
+    restart: unless-stopped
+    volumes:
+      - secrets-master:/master
+      - secrets-postgres:/out/postgres
+      - secrets-identity:/out/identity
+      - secrets-habit:/out/habit
+      - secrets-tracking:/out/tracking
+      - secrets-challenge:/out/challenge
+      - secrets-insight:/out/insight
+    deploy:
+      resources:
+        limits:
+          memory: 32M
+
+  # --- Services ---------------------------------------------------------------------------------
+  identity:
+    <<: *service
+    build:
+      context: ./backend
+      dockerfile: services/identity/Dockerfile
+    image: teampulse-identity:local
+    environment: *public-service-env
+    volumes:
+      - secrets-identity:/run/secrets/teampulse:ro
+
+  habit:
+    <<: *service
+    build:
+      context: ./backend
+      dockerfile: services/habit/Dockerfile
+    image: teampulse-habit:local
+    environment: *public-service-env
+    volumes:
+      - secrets-habit:/run/secrets/teampulse:ro
+
+  tracking:
+    <<: *service
+    build:
+      context: ./backend
+      dockerfile: services/tracking/Dockerfile
+    image: teampulse-tracking:local
+    environment: *public-service-env
+    volumes:
+      - secrets-tracking:/run/secrets/teampulse:ro
+
+  challenge:
+    <<: *service
+    build:
+      context: ./backend
+      dockerfile: services/challenge/Dockerfile
+    image: teampulse-challenge:local
+    environment: *public-service-env
+    volumes:
+      - secrets-challenge:/run/secrets/teampulse:ro
+
+  insight:
+    <<: *service
+    build:
+      context: ./backend
+      dockerfile: services/insight/Dockerfile
+    image: teampulse-insight:local
+    environment: *public-service-env
+    volumes:
+      - secrets-insight:/run/secrets/teampulse:ro
+
+  notification:
+    <<: *service
+    build:
+      context: ./backend
+      dockerfile: services/notification/Dockerfile
+    image: teampulse-notification:local
+    environment: *service-env
+
+  # --- Gateway (the only entry point) -----------------------------------------------------------
+  gateway:
+    build:
+      context: .
+      dockerfile: infra/local/gateway/Dockerfile
+    image: teampulse-gateway:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:80"
+    depends_on:
+      # nginx resolves its syslog target when it loads its configuration (tasks T052).
+      otel-collector:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  # --- Data and messaging stand-ins -------------------------------------------------------------
+  postgres:
+    image: postgres:18.6-alpine3.24
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/teampulse/superuser_password
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - secrets-postgres:/run/secrets/teampulse:ro
+      - ./infra/local/postgres/init:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      secrets-init:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  dynamodb-local:
+    image: amazon/dynamodb-local:3.3.2
+    restart: unless-stopped
+    # The image default is in-memory, which loses data on restart (FR-007).
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/home/dynamodblocal/data"]
+    # The image has no data folder, so Docker creates the named volume owned by root and the
+    # image's user (uid 1000) can't write to it. This local-only stand-in runs as root instead of
+    # needing a custom image (research R9).
+    user: "0:0"
+    volumes:
+      - dynamodb-data:/home/dynamodblocal/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:8000 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      start_period: 20s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  elasticmq:
+    image: softwaremill/elasticmq-native:1.7.1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- 'http://localhost:9324/?Action=ListQueues' >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  event-dispatcher:
+    build:
+      context: .
+      dockerfile: infra/local/event-dispatcher/Dockerfile
+    image: teampulse-event-dispatcher:local
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-Information}
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  # --- Telemetry -----------------------------------------------------------------------------------
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./infra/local/otel-collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  loki:
+    image: grafana/loki:3.7.9
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./infra/local/loki/config.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  grafana:
+    image: grafana/grafana:13.3.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    environment:
+      # Anonymous Editor, because Explore needs Editor rights. Safe only because Grafana is bound
+      # to 127.0.0.1 (FR-006). Grafana 13 logs this setting as deprecated but still applies it;
+      # recheck Explore access when upgrading Grafana (research R11).
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Editor
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # WAL mode makes the SQLite migrations on first start much faster.
+      GF_DATABASE_WAL: "true"
+      # Start fast and offline: don't download app plugins from grafana.com on first start, and
+      # load only the Loki and Jaeger data sources this stack uses (54 plugins took ~50 s).
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_DISABLE_PLUGINS: cloudwatch,elasticsearch,grafana-advisor-app,grafana-exploretraces-app,grafana-lokiexplore-app,grafana-metricsdrilldown-app,grafana-postgresql-datasource,grafana-pyroscope-app,grafana-pyroscope-datasource,influxdb,mssql,mysql,opentsdb,stackdriver,tempo,zipkin,grafana-azure-monitor-datasource,graphite,grafana-testdata-datasource,parca
+    volumes:
+      - ./infra/local/grafana/provisioning:/etc/grafana/provisioning:ro
+      # Keeps Grafana's database between restarts, so later starts skip the migrations (SC-001).
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - loki
+      - jaeger
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      # A fresh grafana-data volume runs Grafana's database and unified-storage migrations, about
+      # two minutes here and longer on slow disks. Later starts skip them.
+      start_period: 300s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          # Grafana used ~205 MiB after its first-start migrations (research R18).
+          memory: 384M
+
+  # --- Tools (not started by `up`) ----------------------------------------------------------------
+  smoke:
+    profiles: [tools]
+    build:
+      context: .
+      dockerfile: infra/local/smoke/Dockerfile
+    image: teampulse-smoke:local
+    volumes:
+      - secrets-postgres:/run/secrets/teampulse:ro
+
+volumes:
+  secrets-master:
+  secrets-postgres:
+  secrets-identity:
+  secrets-habit:
+  secrets-tracking:
+  secrets-challenge:
+  secrets-insight:
+  pgdata:
+  dynamodb-data:
+  loki-data:
+  grafana-data:

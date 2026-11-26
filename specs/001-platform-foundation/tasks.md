@@ -23,11 +23,16 @@ own. Versions come from research R1. Do not repeat them in code comments; pin th
 
 ## Path conventions
 
-The repository layout is in [plan.md](plan.md) under Project Structure (system design D12):
-- **.NET:** `src/building-blocks/` and `src/services/<service>/`
-- **UI:** `src/web/` and `src/ui-components/`
-- **Local infrastructure:** `local/`
+The repository layout is in [plan.md](plan.md) under Project Structure (system design D12,
+revised 2026-11-25 to separate backend, frontend, infrastructure and docs at the top level):
+- **Backend (.NET):** `backend/` holds the solution, the props files and `global.json`, plus
+  `backend/building-blocks/` and `backend/services/<service>/`. Run `dotnet` commands from
+  `backend/`.
+- **Frontend:** `frontend/web/` and `frontend/ui-components/`
+- **Local infrastructure:** `infra/local/`
 - **Contracts:** `contracts/`
+- **Repository root:** the npm workspaces, `tsconfig.base.json`, `compose.yaml` and the shared
+  dotfiles
 
 **Docker on this machine runs inside WSL (Ubuntu-24.04).** Run every `docker` command as
 `wsl -d Ubuntu-24.04 -- docker …` from the repository folder, or from a WSL shell in
@@ -39,7 +44,7 @@ The repository layout is in [plan.md](plan.md) under Project Structure (system d
 
 **Purpose**: create the root files that set each toolchain and version once (FR-038, R14).
 
-- [ ] T001 Create the root .NET files:
+- [X] T001 Create the .NET files in `backend/`:
   - `TeamPulse.slnx`, with no projects yet.
   - `Directory.Build.props`: `net10.0`, nullable, implicit usings, `TreatWarningsAsErrors`,
     analyzers.
@@ -47,18 +52,18 @@ The repository layout is in [plan.md](plan.md) under Project Structure (system d
     R1.
   - `global.json`: SDK `10.0.400`, `rollForward: latestFeature`,
     `test.runner: Microsoft.Testing.Platform`.
-- [ ] T002 [P] Create the npm workspace root:
-  - `package.json`: private; workspaces `src/web`, `src/ui-components`,
-    `local/event-dispatcher` and `local/smoke`; `engines.node` `>=26.13.1 <27`; shared dev
+- [X] T002 [P] Create the npm workspace root:
+  - `package.json`: private; workspaces `frontend/web`, `frontend/ui-components`,
+    `infra/local/event-dispatcher` and `infra/local/smoke`; `engines.node` `>=26.13.1 <27`; shared dev
     dependency pins (`typescript` 6.0.3, `vitest` 5.1.0) from research R1.
   - `.nvmrc` (`26`).
   - `tsconfig.base.json`: strict, `erasableSyntaxOnly`, `verbatimModuleSyntax`,
     `allowImportingTsExtensions`, `noEmit`.
-- [ ] T003 [P] Create `.editorconfig` (LF, UTF-8, 4 spaces for C#, 2 for TS, Svelte, JSON and
+- [X] T003 [P] Create `.editorconfig` (LF, UTF-8, 4 spaces for C#, 2 for TS, Svelte, JSON and
   YAML) and a `.dockerignore` that excludes `**/bin`, `**/obj`, `**/node_modules`, `.git`,
   `**/.svelte-kit`, `**/build`, `**/dist` and `**/www`. Extend `.gitignore` with those build
   outputs.
-- [ ] T004 [P] Create `.env.example`. It names every setting in `data-model.md` §9
+- [X] T004 [P] Create `.env.example`. It names every setting in `data-model.md` §9
   `ConfigurationSetting.name`:
   - non-secret defaults for `GATEWAY_PORT`, `GRAFANA_PORT` and `LOG_LEVEL`
   - the generated secrets only as comments saying they are created automatically
@@ -75,7 +80,7 @@ The repository layout is in [plan.md](plan.md) under Project Structure (system d
 
 **⚠️ CRITICAL**: no user story can start until this phase is complete.
 
-- [ ] T005 Create the `src/building-blocks/TeamPulse.BuildingBlocks/` class library (framework
+- [X] T005 Create the `backend/building-blocks/TeamPulse.BuildingBlocks/` class library (framework
   reference `Microsoft.AspNetCore.App`) with:
   - `TeamPulseServiceDescriptor.cs`: the service's `Name`, plus a `PathPrefix` that is null for
     services with no public API.
@@ -87,60 +92,60 @@ The repository layout is in [plan.md](plan.md) under Project Structure (system d
       (contracts have `paths: {}`).
     - It clears the default configuration sources except environment variables, so services
       have no `appsettings.json`.
-- [ ] T006 [P] Create the `src/building-blocks/TeamPulse.BuildingBlocks.Testing/` library.
+- [X] T006 [P] Create the `backend/building-blocks/TeamPulse.BuildingBlocks.Testing/` library.
   - **References:** BuildingBlocks, `Microsoft.AspNetCore.Mvc.Testing`,
     `xunit.v3.extensibility.core` and `xunit.v3.assert`, pinned to the `xunit.v3` release in
     `Directory.Packages.props`. It must not reference `xunit.v3` itself, which would make it an
     executable test project.
-  - **Contents:** `RepositoryPaths.cs`, which finds the repository root by walking up to
-    `TeamPulse.slnx`.
-- [ ] T007 [P] Create the `src/building-blocks/TeamPulse.BuildingBlocks.Tests/` xUnit v3 project
+  - **Contents:** `RepositoryPaths.cs`, which finds the repository root by walking up to the
+    folder that holds `backend/TeamPulse.slnx`.
+- [X] T007 [P] Create the `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/` xUnit v3 project
   with `HealthTests.cs`: `GET /health` returns 200 with no token, on a minimal test host.
-- [ ] T008 [P] Create the Identity service skeleton:
-  - `src/services/identity/TeamPulse.Identity.Api/Program.cs` calls the defaults with
+- [X] T008 [P] Create the Identity service skeleton:
+  - `backend/services/identity/TeamPulse.Identity.Api/Program.cs` calls the defaults with
     `("identity", "/api/identity")` and ends with `public partial class Program;`.
-  - `src/services/identity/TeamPulse.Identity.Tests/` is an xUnit v3 project referencing the
+  - `backend/services/identity/TeamPulse.Identity.Tests/` is an xUnit v3 project referencing the
     API and BuildingBlocks.Testing, with `HealthTests.cs`: a `WebApplicationFactory<Program>`
     `GET /health` returns 200. Every test project needs at least one test, because
     Microsoft.Testing.Platform fails a run that finds none.
   - T009–T013 follow this same shape, including `HealthTests.cs`.
-- [ ] T009 [P] Create the Habit service skeleton in `src/services/habit/TeamPulse.Habit.Api/`
-  and `src/services/habit/TeamPulse.Habit.Tests/`, with prefix `/api/habits`.
-- [ ] T010 [P] Create the Event Tracking service skeleton in
-  `src/services/tracking/TeamPulse.Tracking.Api/` and
-  `src/services/tracking/TeamPulse.Tracking.Tests/`, with prefix `/api/tracking`.
-- [ ] T011 [P] Create the Challenge service skeleton in
-  `src/services/challenge/TeamPulse.Challenge.Api/` and
-  `src/services/challenge/TeamPulse.Challenge.Tests/`, with prefix `/api/challenges`.
-- [ ] T012 [P] Create the Insight service skeleton in
-  `src/services/insight/TeamPulse.Insight.Api/` and
-  `src/services/insight/TeamPulse.Insight.Tests/`, with prefix `/api/insights`.
-- [ ] T013 [P] Create the Notification service skeleton in
-  `src/services/notification/TeamPulse.Notification.Worker/` (name `notification`, no prefix;
-  research R17) and `src/services/notification/TeamPulse.Notification.Tests/`.
-- [ ] T014 Add one Dockerfile per service folder, in `src/services/{identity,habit,tracking,
+- [X] T009 [P] Create the Habit service skeleton in `backend/services/habit/TeamPulse.Habit.Api/`
+  and `backend/services/habit/TeamPulse.Habit.Tests/`, with prefix `/api/habits`.
+- [X] T010 [P] Create the Event Tracking service skeleton in
+  `backend/services/tracking/TeamPulse.Tracking.Api/` and
+  `backend/services/tracking/TeamPulse.Tracking.Tests/`, with prefix `/api/tracking`.
+- [X] T011 [P] Create the Challenge service skeleton in
+  `backend/services/challenge/TeamPulse.Challenge.Api/` and
+  `backend/services/challenge/TeamPulse.Challenge.Tests/`, with prefix `/api/challenges`.
+- [X] T012 [P] Create the Insight service skeleton in
+  `backend/services/insight/TeamPulse.Insight.Api/` and
+  `backend/services/insight/TeamPulse.Insight.Tests/`, with prefix `/api/insights`.
+- [X] T013 [P] Create the Notification service skeleton in
+  `backend/services/notification/TeamPulse.Notification.Worker/` (name `notification`, no prefix;
+  research R17) and `backend/services/notification/TeamPulse.Notification.Tests/`.
+- [X] T014 Add one Dockerfile per service folder, in `backend/services/{identity,habit,tracking,
   challenge,insight,notification}/Dockerfile`, following research R15:
-  - build context is the repository root
+  - build context is `backend/`, with a `backend/.dockerignore`
   - build stage `sdk:10.0.404-alpine3.24`, runtime stage `aspnet:10.0.15-alpine3.24`
   - runs as `$APP_UID` on port 8080
   - `HEALTHCHECK` with `wget -qO- http://localhost:8080/health`
-- [ ] T015 Add every .NET project to `TeamPulse.slnx` and confirm that `dotnet build` and
-  `dotnet test` pass from the root.
-- [ ] T016 [P] Scaffold the Stencil library `@teampulse/ui-components` in `src/ui-components/`:
+- [X] T015 Add every .NET project to `backend/TeamPulse.slnx` and confirm that `dotnet build`
+  and `dotnet test` pass from `backend/`.
+- [X] T016 [P] Scaffold the Stencil library `@teampulse/ui-components` in `frontend/ui-components/`:
   - `package.json` with `@stencil/core` 4.45.2.
   - `stencil.config.ts`, with the `dist-custom-elements` output target
     (`customElementsExportBehavior: 'bundle'`) and a `www` output for the preview (research
     R13).
   - `tsconfig.json`.
-- [ ] T017 [P] Scaffold the SvelteKit app `@teampulse/web` in `src/web/`:
+- [X] T017 [P] Scaffold the SvelteKit app `@teampulse/web` in `frontend/web/`:
   - `package.json` with the kit, svelte, vite, adapter and `svelte-check` pins.
   - `vite.config.ts` with `sveltekit({ adapter: adapter({ fallback: '200.html' }) })`. Don't
     create `svelte.config.js`.
   - `src/app.html`.
   - `src/routes/+layout.ts` with `export const ssr = false`.
   - A placeholder `src/routes/+page.svelte`.
-  - `npm run build` writes to `src/web/build/`.
-- [ ] T018 [P] Create the event-dispatcher skeleton in `local/event-dispatcher/`:
+  - `npm run build` writes to `frontend/web/build/`.
+- [X] T018 [P] Create the event-dispatcher skeleton in `infra/local/event-dispatcher/`:
   - `package.json` (`@teampulse/event-dispatcher`).
   - `src/server.ts`: `node:http` on port 8080, with only `GET /health` returning
     `{"status":"ok"}`.
@@ -149,7 +154,7 @@ The repository layout is in [plan.md](plan.md) under Project Structure (system d
     `.message`, and `.eventName` and `.correlationId` when given.
   - `Dockerfile`: `node:26.13.1-alpine`, runs `node src/server.ts` through type stripping, with a
     `wget` healthcheck.
-- [ ] T019 Run `npm install` at the root to create `package-lock.json`. Confirm that
+- [X] T019 Run `npm install` at the root to create `package-lock.json`. Confirm that
   `npm run build -w @teampulse/ui-components` and `npm run build -w @teampulse/web` succeed.
 
 **Checkpoint**: the .NET solution, both UI workspaces and the dispatcher all build. Every
@@ -170,7 +175,7 @@ service answers `/health`.
 
 ### Tests for User Story 1
 
-- [ ] T020 [P] [US1] Create the smoke-check workspace in `local/smoke/`:
+- [X] T020 [P] [US1] Create the smoke-check workspace in `infra/local/smoke/`:
   - `package.json` (`@teampulse/smoke`).
   - `Dockerfile`: `node:26.13.1-alpine` plus the PostgreSQL 18 client from `apk`.
   - `src/main.ts`: subcommands `all` (the default), `health`, `gateway`, `db-isolation`,
@@ -179,23 +184,23 @@ service answers `/health`.
   - Checks register themselves. `all` runs only the checks that exist, and a subcommand whose
     check doesn't exist yet prints `SKIP`. The `api`, `correlation` and `dispatcher` checks
     arrive in T048, T050 and T070.
-- [ ] T021 [P] [US1] Implement `local/smoke/src/checks/health.ts`. It probes every component in
+- [X] T021 [P] [US1] Implement `infra/local/smoke/src/checks/health.ts`. It probes every component in
   `data-model.md` §11 `Health`, including the endpoints of the images without a healthcheck
   (`otel-collector:13133`, `jaeger:16686`, `loki:3100/ready`), and retries for up to 180 seconds.
-- [ ] T022 [P] [US1] Implement `local/smoke/src/checks/gateway.ts`, checking that:
+- [X] T022 [P] [US1] Implement `infra/local/smoke/src/checks/gateway.ts`, checking that:
   - `/` returns the shell
   - `/does-not-exist` returns the SPA fallback with 200
   - `/api/unknown` returns 404 `application/problem+json` with `correlationId`
     (`data-model.md` §3 `StandardError.correlationId`)
-- [ ] T023 [P] [US1] Implement `local/smoke/src/checks/db-isolation.ts` using
+- [X] T023 [P] [US1] Implement `infra/local/smoke/src/checks/db-isolation.ts` using
   `/run/secrets/teampulse/habit_db_password`, from the `secrets-postgres` volume mounted
   read-only. `psql` as `habit_svc` into `habit` must succeed, and into `identity` must fail with
   `permission denied` (FR-003).
 
 ### Implementation for User Story 1
 
-- [ ] T024 [US1] Create `local/secrets-init/Dockerfile` (`alpine:3.24.4` plus `openssl`) and
-  `local/secrets-init/secrets-init.sh`, following research R7 and `data-model.md` §10
+- [X] T024 [US1] Create `infra/local/secrets-init/Dockerfile` (`alpine:3.24.4` plus `openssl`) and
+  `infra/local/secrets-init/secrets-init.sh`, following research R7 and `data-model.md` §10
   `LocalSecretSet`:
   - **Generation:** writes `/master/.staging-<random>/` and renames it to `/master/current/`
     in one step, or reuses `current/` if it exists. Deletes stale `.staging-*` folders.
@@ -205,41 +210,41 @@ service answers `/health`.
   - **Done:** writes `/run/teampulse/done`, then sleeps.
   - **Logs:** `generated new local secret set` or `reusing existing local secret set`. It never
     logs a value.
-- [ ] T025 [P] [US1] Create `local/postgres/init/01-service-databases.sh`. It creates the
+- [X] T025 [P] [US1] Create `infra/local/postgres/init/01-service-databases.sh`. It creates the
   `identity`, `habit`, `tracking` and `challenge` databases, plus owner users `<service>_svc`
   whose passwords come from `/run/secrets/teampulse/<service>_db_password`. It runs
   `REVOKE CONNECT ON DATABASE … FROM PUBLIC` and grants `CONNECT` only to the owner.
-- [ ] T026 [P] [US1] Create the gateway, following `contracts/gateway-routing.md` (routes and
+- [X] T026 [P] [US1] Create the gateway, following `contracts/gateway-routing.md` (routes and
   the parts of its Behaviour section that don't involve correlation or tracing, which are
   T052):
-  - **`local/gateway/nginx.conf`:**
+  - **`infra/local/gateway/nginx.conf`:**
     - `resolver 127.0.0.11`, with variable `proxy_pass` for the five prefixes and the path
       forwarded unchanged
     - `location /healthz`
     - `try_files $uri $uri/ /200.html`
     - asset caching
     - `error_page` 404/502/504 mapped to problem JSON, with 502/504 turned into 503
-  - **`local/gateway/errors/`:** the problem+json bodies, with `data-model.md` §3
+  - **`infra/local/gateway/errors/`:** the problem+json bodies, with `data-model.md` §3
     `StandardError.type`, `.title`, `.status` and `.correlationId`. `.correlationId` is
     `$request_id` until T052.
   - **503 check:** the smoke container can't stop services, so it can't check the 503
     response. CI automates it (T071), and quickstart.md step 5 covers it by hand.
-  - **`local/gateway/Dockerfile`:** a multi-stage build. A `node:26.13.1-alpine` stage builds
+  - **`infra/local/gateway/Dockerfile`:** a multi-stage build. A `node:26.13.1-alpine` stage builds
     `@teampulse/ui-components` and `@teampulse/web`, and an `nginx:1.30.8-alpine-otel` stage
-    serves `src/web/build`.
-- [ ] T027 [P] [US1] Create `local/otel-collector/config.yaml`:
+    serves `frontend/web/build`.
+- [X] T027 [P] [US1] Create `infra/local/otel-collector/config.yaml`:
   - receiver: `otlp` (gRPC 4317, HTTP 4318)
   - processors: `memory_limiter`, `batch`
   - exporters: `otlp` to `jaeger:4317`, and `otlphttp` to `http://loki:3100/otlp`
   - extension: `health_check` on 13133
 
-  Create `local/loki/config.yaml`: single binary, filesystem storage, structured metadata
+  Create `infra/local/loki/config.yaml`: single binary, filesystem storage, structured metadata
   allowed.
-- [ ] T028 [P] [US1] Create `local/grafana/provisioning/datasources/datasources.yaml` with a
+- [X] T028 [P] [US1] Create `infra/local/grafana/provisioning/datasources/datasources.yaml` with a
   Loki datasource (uid `loki`) and a Jaeger datasource (uid `jaeger`). Grafana runs with
   anonymous access as `Editor`, because Explore needs Editor rights. This is safe only
   because Grafana is bound to loopback (FR-006). The links between them are added in T054.
-- [ ] T029 [US1] Create `compose.yaml` with the 17 entries from plan.md (16 services plus
+- [X] T029 [US1] Create `compose.yaml` with the 17 entries from plan.md (16 services plus
   `smoke`):
   - **Images:** every image pinned per research R1.
   - **Volumes:** `secrets-master`, `secrets-postgres`, `secrets-identity`, `secrets-habit`,
@@ -260,7 +265,7 @@ service answers `/health`.
     would lose data on restart (FR-007).
   - **grafana:** `GF_AUTH_ANONYMOUS_ENABLED=true` and `GF_AUTH_ANONYMOUS_ORG_ROLE=Editor`.
   - **smoke:** in the `tools` profile, with `secrets-postgres` mounted read-only.
-- [ ] T030 [US1] Run `docker compose up -d --wait` and `docker compose run --rm smoke` in WSL,
+- [X] T030 [US1] Run `docker compose up -d --wait` and `docker compose run --rm smoke` in WSL,
   and fix any failures.
   - **Confirm:** `http://localhost:8080` opens in a Windows browser through WSL port
     forwarding, and stop, start and `down -v` behave as quickstart.md step 8 describes.
@@ -270,7 +275,7 @@ service answers `/health`.
   - **Verify the unconfirmed facts from research R1 and R9:** the `node:26.13.1-alpine` tag,
     `curl` in DynamoDB Local, and the ElasticMQ `ListQueues` probe. Record any fallback used in
     research.md.
-- [ ] T031 [US1] Write the setup section of `README.md` (FR-008):
+- [X] T031 [US1] Write the setup section of `README.md` (FR-008):
   - **Prerequisites:** Docker Desktop, or Docker Engine in WSL (run `docker compose` from a WSL
     shell in the repository folder), and 4 GB of memory. Keep the README generic: no
     machine-specific distro names. Those go in CLAUDE.md (T076).
@@ -304,7 +309,7 @@ error, correlation and configuration case, plus each service's conformance and c
 
 ### Tests for User Story 2
 
-- [ ] T032 [P] [US2] Create `src/building-blocks/TeamPulse.BuildingBlocks.Testing/TestTokens.cs`:
+- [X] T032 [P] [US2] Create `backend/building-blocks/TeamPulse.BuildingBlocks.Testing/TestTokens.cs`:
   - It generates an RSA 2048 key pair per run.
   - It builds valid tokens and one token per defect:
     - **Unparseable:** a garbage string, giving `malformed`.
@@ -327,8 +332,8 @@ error, correlation and configuration case, plus each service's conformance and c
     - tampered signature: `invalid_signature`
     - `alg: none`, HS256 or RS512: `invalid_algorithm` (T041 reads the header first)
     - any missing claim: `missing_claim`
-- [ ] T033 [P] [US2] Create
-  `src/building-blocks/TeamPulse.BuildingBlocks.Tests/Authentication/TokenValidationTests.cs`.
+- [X] T033 [P] [US2] Create
+  `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Authentication/TokenValidationTests.cs`.
   - **Rejections:** each defect from T032 returns 401 `application/problem+json` and produces
     exactly one `auth_failed` log entry with the matching `reason` (`data-model.md` §1 rejection
     reasons; SC-004).
@@ -336,28 +341,28 @@ error, correlation and configuration case, plus each service's conformance and c
   - **Valid token:** proceeds, and `CallerContext` exposes `UserId`, `Role`, `TeamId` and
     `ManagedTeamId`.
   - **Log content:** no log entry contains the token.
-- [ ] T034 [P] [US2] Create
-  `src/building-blocks/TeamPulse.BuildingBlocks.Tests/Authentication/AuthorizationPolicyTests.cs`:
+- [X] T034 [P] [US2] Create
+  `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Authentication/AuthorizationPolicyTests.cs`:
   - the `employee`, `manager` and `admin` policies allow the matching role and return 403
     otherwise
   - an endpoint not marked public rejects anonymous calls (fallback policy)
   - an endpoint marked public allows them
-- [ ] T035 [P] [US2] Create
-  `src/building-blocks/TeamPulse.BuildingBlocks.Tests/Errors/ErrorHandlingTests.cs`:
+- [X] T035 [P] [US2] Create
+  `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Errors/ErrorHandlingTests.cs`:
   - an unhandled exception returns 500 with no stack trace or message in the body, and logs one
     `unhandled_exception`
   - an unmatched route returns 404
   - every error body has `data-model.md` §3 `StandardError.type`, `.title`, `.status` and
     `.correlationId`, with `.correlationId` equal to the `X-Correlation-ID` header
-- [ ] T036 [P] [US2] Create
-  `src/building-blocks/TeamPulse.BuildingBlocks.Tests/Correlation/CorrelationTests.cs`, checking
+- [X] T036 [P] [US2] Create
+  `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Correlation/CorrelationTests.cs`, checking
   `data-model.md` §2 `CorrelationContext.correlationId`:
   - a valid inbound ID is kept
   - a malformed or 65-character ID is replaced with 32 lowercase hex characters
   - the response carries exactly one header
   - an `HttpClient` from `IHttpClientFactory` forwards the ID
-- [ ] T037 [P] [US2] Create
-  `src/building-blocks/TeamPulse.BuildingBlocks.Tests/Logging/JsonFormatterTests.cs`:
+- [X] T037 [P] [US2] Create
+  `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Logging/JsonFormatterTests.cs`:
   - each line is one JSON object with `data-model.md` §4 `LogEntry.timestamp`, `.level`,
     `.service`, `.category` and `.message`
   - an entry written inside a request has `.correlationId`, and an entry written inside an
@@ -365,13 +370,13 @@ error, correlation and configuration case, plus each service's conformance and c
   - a startup entry outside any request has neither, and is still valid
   - `.eventName` comes from `EventId.Name`
   - no `Authorization` header value or request body appears
-- [ ] T038 [P] [US2] Create
-  `src/building-blocks/TeamPulse.BuildingBlocks.Tests/Configuration/StartupValidationTests.cs`:
+- [X] T038 [P] [US2] Create
+  `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Configuration/StartupValidationTests.cs`:
   - a missing `Auth__Issuer`, `Auth__Audience` or `Auth__PublicKeyPem`, a non-RSA key, or a key
     under 2048 bits fails startup
   - the message names the setting and never contains its value (`data-model.md` §9
     `ConfigurationSetting`; FR-021)
-- [ ] T039 [P] [US2] Create `TeamPulse.BuildingBlocks.Testing/OpenApiContractComparer.cs` and
+- [X] T039 [P] [US2] Create `TeamPulse.BuildingBlocks.Testing/OpenApiContractComparer.cs` and
   `TeamPulse.BuildingBlocks.Testing/ServiceConformanceTests.cs` (research R6):
   - **The comparer** loads `contracts/openapi/<service>.yaml` through `Microsoft.OpenApi` with
     `AddYamlReader()`, and compares it with the served `<prefix>/openapi/v1.json`: path set,
@@ -391,8 +396,8 @@ error, correlation and configuration case, plus each service's conformance and c
 
 ### Implementation for User Story 2
 
-- [ ] T040 [P] [US2] Create the configuration code in
-  `src/building-blocks/TeamPulse.BuildingBlocks/Configuration/`:
+- [X] T040 [P] [US2] Create the configuration code in
+  `backend/building-blocks/TeamPulse.BuildingBlocks/Configuration/`:
   - `AuthOptions.cs`: binds the `data-model.md` §9 `ConfigurationSetting.name` values
     `Auth__Issuer`, `Auth__Audience` and `Auth__PublicKeyPem`, each with
     `ConfigurationSetting.required` = yes. Data annotations plus a validator check that the
@@ -401,8 +406,8 @@ error, correlation and configuration case, plus each service's conformance and c
     public services now refuse to start without Auth settings.
   - `ConfigurationSetup.cs`: environment variables, plus an optional key-per-file provider for
     `/run/secrets/teampulse` (research R7).
-- [ ] T041 [US2] Create the authentication code in
-  `src/building-blocks/TeamPulse.BuildingBlocks/Authentication/`, following research R3 and
+- [X] T041 [US2] Create the authentication code in
+  `backend/building-blocks/TeamPulse.BuildingBlocks/Authentication/`, following research R3 and
   `data-model.md` §1 `AccessTokenClaims`:
   - **`JwtSetup.cs`:** `MapInboundClaims=false`, `RoleClaimType="role"`,
     `ValidAlgorithms=[RS256]` for header `alg`, issuer and audience validation of
@@ -420,46 +425,46 @@ error, correlation and configuration case, plus each service's conformance and c
     It reads the token header first: if the header parses and `alg` isn't `RS256`, the reason
     is `invalid_algorithm`. This check is needed because JwtBearer itself reports `none` and
     HS256 as signature or key failures.
-- [ ] T042 [P] [US2] Create `src/building-blocks/TeamPulse.BuildingBlocks/Errors/ProblemDetailsSetup.cs`
+- [X] T042 [P] [US2] Create `backend/building-blocks/TeamPulse.BuildingBlocks/Errors/ProblemDetailsSetup.cs`
   (research R4). It sets up `AddProblemDetails` with a `CustomizeProblemDetails` that ensures
   `data-model.md` §3 `StandardError.type`, `.title`, `.status` and `.correlationId` are always
   present, adds `.traceId`, and strips anything internal from `.detail`. It also sets up the
   exception handler and status-code pages, and logs `unhandled_exception`.
-- [ ] T043 [P] [US2] Create `src/building-blocks/TeamPulse.BuildingBlocks/Correlation/CorrelationMiddleware.cs`
+- [X] T043 [P] [US2] Create `backend/building-blocks/TeamPulse.BuildingBlocks/Correlation/CorrelationMiddleware.cs`
   and `Correlation/CorrelationHandler.cs` (research R5). The format comes from `data-model.md` §2
   `CorrelationContext.correlationId`. They handle the logging scope, whose key is exactly `correlationId` because Loki queries
   depend on that name, the `Activity` tag, the
   response header, and registration through `ConfigureHttpClientDefaults`.
-- [ ] T044 [P] [US2] Create
-  `src/building-blocks/TeamPulse.BuildingBlocks/Logging/TeamPulseJsonFormatter.cs` and
+- [X] T044 [P] [US2] Create
+  `backend/building-blocks/TeamPulse.BuildingBlocks/Logging/TeamPulseJsonFormatter.cs` and
   `Logging/LoggingSetup.cs` (research R2).
   - **Fields:** the formatter writes `data-model.md` §4 `LogEntry.timestamp`, `.level`,
     `.service`, `.category`, `.message` and `.exception`, plus `.correlationId`, `.traceId`,
     `.spanId` and `.eventName` when present. All fields are flat, with no nested scopes array.
   - **Level:** `Logging__LogLevel__Default` sets the log level.
-- [ ] T045 [P] [US2] Create `src/building-blocks/TeamPulse.BuildingBlocks/OpenApi/OpenApiSetup.cs`.
+- [X] T045 [P] [US2] Create `backend/building-blocks/TeamPulse.BuildingBlocks/OpenApi/OpenApiSetup.cs`.
   It maps the document at `<prefix>/openapi/v1.json` with anonymous access, and a transformer
   adds the `bearerAuth` scheme to match `contracts/openapi/*.yaml`.
-- [ ] T046 [US2] Wire T040–T045 into `src/building-blocks/TeamPulse.BuildingBlocks/TeamPulseDefaults.cs`:
+- [X] T046 [US2] Wire T040–T045 into `backend/building-blocks/TeamPulse.BuildingBlocks/TeamPulseDefaults.cs`:
   - **Middleware order:** correlation, exception handler, status-code pages, authentication,
     authorization.
   - **Endpoints:** endpoints go on a route group under `PathPrefix`. `/health` and the OpenAPI
     document are anonymous.
   - **No prefix:** when `PathPrefix` is null (Notification), skip auth, OpenAPI and the group.
-- [ ] T047 [P] [US2] Add a conformance class subclassing T039's base in each service test
+- [X] T047 [P] [US2] Add a conformance class subclassing T039's base in each service test
   project:
-  - `src/services/identity/TeamPulse.Identity.Tests/ConformanceTests.cs`
-  - `src/services/habit/TeamPulse.Habit.Tests/ConformanceTests.cs`
-  - `src/services/tracking/TeamPulse.Tracking.Tests/ConformanceTests.cs`
-  - `src/services/challenge/TeamPulse.Challenge.Tests/ConformanceTests.cs`
-  - `src/services/insight/TeamPulse.Insight.Tests/ConformanceTests.cs`
-  - `src/services/notification/TeamPulse.Notification.Tests/ConformanceTests.cs`, which uses the
+  - `backend/services/identity/TeamPulse.Identity.Tests/ConformanceTests.cs`
+  - `backend/services/habit/TeamPulse.Habit.Tests/ConformanceTests.cs`
+  - `backend/services/tracking/TeamPulse.Tracking.Tests/ConformanceTests.cs`
+  - `backend/services/challenge/TeamPulse.Challenge.Tests/ConformanceTests.cs`
+  - `backend/services/insight/TeamPulse.Insight.Tests/ConformanceTests.cs`
+  - `backend/services/notification/TeamPulse.Notification.Tests/ConformanceTests.cs`, which uses the
     variant without the API checks
-- [ ] T048 [US2] Update `compose.yaml` and the smoke check:
+- [X] T048 [US2] Update `compose.yaml` and the smoke check:
   - **`compose.yaml`:** set `Auth__Issuer=teampulse-identity` and
     `Auth__Audience=teampulse-api` on the five public services, and
     `Logging__LogLevel__Default=${LOG_LEVEL:-Information}` on all six.
-  - **`local/smoke/src/checks/api.ts`:** checks that each `/api/<prefix>/openapi/v1.json`
+  - **`infra/local/smoke/src/checks/api.ts`:** checks that each `/api/<prefix>/openapi/v1.json`
     returns 200 through the gateway.
   - **Verify:** quickstart.md step 9 (fail-fast configuration).
 
@@ -477,13 +482,13 @@ along with a linked Jaeger trace.
 
 ### Tests for User Story 3
 
-- [ ] T049 [P] [US3] Create
-  `src/building-blocks/TeamPulse.BuildingBlocks.Tests/Telemetry/TelemetryTests.cs`:
+- [X] T049 [P] [US3] Create
+  `backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Telemetry/TelemetryTests.cs`:
   - with no `OTEL_EXPORTER_OTLP_ENDPOINT`, no exporter is registered and requests still succeed
   - with an unreachable endpoint, requests still succeed (FR-018)
   - the request `Activity` carries the `correlation.id` tag
   - the exported OTLP log record has an attribute named exactly `correlationId`
-- [ ] T050 [P] [US3] Implement `local/smoke/src/checks/correlation.ts`, checking that through
+- [X] T050 [P] [US3] Implement `infra/local/smoke/src/checks/correlation.ts`, checking that through
   the gateway (`data-model.md` §2 `CorrelationContext.correlationId`):
   - a valid `X-Correlation-ID` is echoed
   - `bad id!` is replaced by 32 hex characters
@@ -491,7 +496,7 @@ along with a linked Jaeger trace.
 
 ### Implementation for User Story 3
 
-- [ ] T051 [P] [US3] Create `src/building-blocks/TeamPulse.BuildingBlocks/Telemetry/TelemetrySetup.cs`
+- [X] T051 [P] [US3] Create `backend/building-blocks/TeamPulse.BuildingBlocks/Telemetry/TelemetrySetup.cs`
   (research R11) and call it from `TeamPulseDefaults.cs`:
   - **Tracing:** OpenTelemetry tracing with the ASP.NET Core instrumentation (excluding
     `/health`) and the HttpClient instrumentation. It propagates `data-model.md` §2
@@ -499,7 +504,7 @@ along with a linked Jaeger trace.
   - **Logging:** the logging provider with scopes included.
   - **Export:** the OTLP exporter only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
   - **Resource:** `service.name` comes from the descriptor.
-- [ ] T052 [US3] Extend `local/gateway/nginx.conf` following `contracts/gateway-routing.md`
+- [X] T052 [US3] Extend `infra/local/gateway/nginx.conf` following `contracts/gateway-routing.md`
   (Behaviour section):
   - **Correlation:** a `map` for the correlation ID (`data-model.md` §2
     `CorrelationContext.correlationId`), forwarded upstream, with `proxy_hide_header` plus
@@ -517,17 +522,17 @@ along with a linked Jaeger trace.
   - **Second caveat:** if the gateway starts or restarts while the collector is stopped, nginx
     can't resolve the syslog host and exits, which takes the app offline. Document this in
     quickstart.md step 7 and in the README troubleshooting section (T031).
-- [ ] T053 [US3] Extend `local/otel-collector/config.yaml` with a `syslog` receiver (UDP 54526,
+- [X] T053 [US3] Extend `infra/local/otel-collector/config.yaml` with a `syslog` receiver (UDP 54526,
   rfc3164) and its operators:
   - `json_parser` on the message
   - `trace_parser` from the parsed `traceId`
   - a `resource` processor setting `service.name=gateway`
   - the receiver added to the logs pipeline
-- [ ] T054 [P] [US3] Extend `local/grafana/provisioning/datasources/datasources.yaml`:
+- [X] T054 [P] [US3] Extend `infra/local/grafana/provisioning/datasources/datasources.yaml`:
   - **Loki:** a derived field of label type matching `trace_id`, with an internal link to the
     Jaeger datasource using `$${__value.raw}`.
   - **Jaeger:** `tracesToLogsV2`, pointing to Loki and filtering by trace ID.
-- [ ] T055 [US3] Set `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317` for all six
+- [X] T055 [US3] Set `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317` for all six
   services in `compose.yaml`. Then validate quickstart.md steps 6–7: the Grafana search for
   `demo-123` shows gateway and Insight entries, the trace link opens, Explore works for the
   anonymous user, and stopping the collector causes no failed requests.
@@ -549,23 +554,23 @@ quickstart.md steps 3 and 12 pass.
 
 ### Tests for User Story 4
 
-- [ ] T056 [P] [US4] Create `src/ui-components/src/tokens/contrast.test.ts` (Vitest). It parses
+- [X] T056 [P] [US4] Create `frontend/ui-components/src/tokens/contrast.test.ts` (Vitest). It parses
   `tokens.css` and checks every pair in the `data-model.md` §8 `DesignToken` contrast-pair table
   against its minimum: 4.5:1 for text tokens, 3:1 for graphic tokens (FR-034, SC-009). It also
   fails if a colour token in `tokens.css` has no role in the §8 token-role table.
-- [ ] T057 [P] [US4] Create
-  `src/ui-components/src/components/tp-progress-ring/tp-progress-ring.spec.tsx`
+- [X] T057 [P] [US4] Create
+  `frontend/ui-components/src/components/tp-progress-ring/tp-progress-ring.spec.tsx`
   (`@stencil/vitest`), following `contracts/ui-components.md`:
   - **Value:** clamped to 0–100, `NaN` becomes 0, and `aria-valuenow` is the rounded value.
   - **ARIA:** `role="progressbar"`, `aria-valuemin`, `aria-valuemax` and `aria-label` are set
     from `label`.
   - **Visuals:** the visible percentage text renders, the SVG has `aria-hidden`, and the
     `sm`, `md` and `lg` sizes each render.
-- [ ] T058 [P] [US4] Create the app tests in `src/web/src/tests/`. They use Vitest with `jsdom`
-  and `@testing-library/svelte`, configured in `src/web/vite.config.ts`:
+- [X] T058 [P] [US4] Create the app tests in `frontend/web/src/tests/`. They use Vitest with `jsdom`
+  and `@testing-library/svelte`, configured in `frontend/web/vite.config.ts`:
   - `layout.test.ts`: the header, navigation area and main region render, and `+error.svelte`
     shows the not-found message.
-  - `token-usage.test.ts`: research R13. Scans `src/web/src/**/*.{svelte,css}` for colour
+  - `token-usage.test.ts`: research R13. Scans `frontend/web/src/**/*.{svelte,css}` for colour
     literals, and for length literals in spacing, font size, radius and shadow properties
     (FR-031).
   - `components-registered.test.ts`: after the `init` hook runs,
@@ -573,24 +578,24 @@ quickstart.md steps 3 and 12 pass.
 
 ### Implementation for User Story 4
 
-- [ ] T059 [US4] Create `src/ui-components/src/tokens/tokens.css` with every token named in
+- [X] T059 [US4] Create `frontend/ui-components/src/tokens/tokens.css` with every token named in
   `data-model.md` §8 `DesignToken.name` (the full token table: colour, font, space, size,
   radius and elevation). Export it as `./tokens.css` in
-  `src/ui-components/package.json` and copy it to the build output.
-- [ ] T060 [US4] Create
-  `src/ui-components/src/components/tp-progress-ring/tp-progress-ring.tsx` and
+  `frontend/ui-components/package.json` and copy it to the build output.
+- [X] T060 [US4] Create
+  `frontend/ui-components/src/components/tp-progress-ring/tp-progress-ring.tsx` and
   `tp-progress-ring.css`, with the properties and accessibility from
   `contracts/ui-components.md`. The styles use tokens only, including the `--tp-size-ring-*`
   tokens for the diameter and stroke width.
-- [ ] T061 [P] [US4] Create `src/ui-components/src/svelte-elements.d.ts` (`svelteHTML`
+- [X] T061 [P] [US4] Create `frontend/ui-components/src/svelte-elements.d.ts` (`svelteHTML`
   IntrinsicElements typing for `tp-progress-ring`). Set the `package.json` `exports` for the
   package root (`defineCustomElements`), `./components/*`, `./tokens.css` and the type
   declarations.
-- [ ] T062 [P] [US4] Create the preview page `src/ui-components/src/index.html`. It links
+- [X] T062 [P] [US4] Create the preview page `frontend/ui-components/src/index.html`. It links
   `tokens.css` and shows `tp-progress-ring` at 0, 35, 100 and 150 in all three sizes. It is
   served by `npm run start`, with `devServer: { address: '127.0.0.1', port: 3333 }` in
   `stencil.config.ts`, so it is reachable only from the local machine (FR-006).
-- [ ] T063 [US4] Build the app shell in `src/web/src/`, using runes only (`$props`,
+- [X] T063 [US4] Build the app shell in `frontend/web/src/`, using runes only (`$props`,
   `{@render children()}`):
   - **`routes/+layout.svelte`:** imports `@teampulse/ui-components/tokens.css`, and has a
     header with the product name, a navigation area and a main region. All styles use tokens.
@@ -598,7 +603,7 @@ quickstart.md steps 3 and 12 pass.
   - **`routes/+error.svelte`:** the not-found page.
   - **`hooks.client.ts`:** an `init` that calls `defineCustomElements()`.
   - **`app.d.ts`:** references the library's Svelte typings.
-- [ ] T064 [US4] Rebuild the gateway image (`docker compose up -d --build gateway`) and validate
+- [X] T064 [US4] Rebuild the gateway image (`docker compose up -d --build gateway`) and validate
   quickstart.md steps 3 and 12: one token edit shows in both the app and the preview.
 
 **Checkpoint**: US4 is complete. The library and app tests pass, and the shell renders with the
@@ -616,7 +621,7 @@ logs routing outcomes without payloads.
 
 ### Tests for User Story 5
 
-- [ ] T065 [P] [US5] Create `local/event-dispatcher/test/routing.test.ts` (`node:test`), checking
+- [X] T065 [P] [US5] Create `infra/local/event-dispatcher/test/routing.test.ts` (`node:test`), checking
   `data-model.md` §6 `RoutingRule.name`, `.source`, `.detailType` and `.targets`:
   - the shipped `contracts/events/routing.json` loads
   - schema violations and duplicate rule names are rejected, with messages listing the problems
@@ -624,7 +629,7 @@ logs routing outcomes without payloads.
   - a sample envelope validates against `contracts/events/envelope.schema.json`. Envelopes
     with no `eventId`, with a malformed `correlationId`, or with an extra top-level field are
     rejected (`data-model.md` §5 `EventEnvelope`).
-- [ ] T066 [P] [US5] Create `local/event-dispatcher/test/put-events.test.ts` (`node:test`),
+- [X] T066 [P] [US5] Create `infra/local/event-dispatcher/test/put-events.test.ts` (`node:test`),
   following `contracts/event-dispatcher-putevents.md` and `data-model.md` §7
   `PublishEntry.Source`, `.DetailType`, `.Detail`, `.EventBusName` and the entry size:
   - **Request-level errors:** 0 or 11 entries give `ValidationException`, a non-JSON body gives
@@ -640,25 +645,25 @@ logs routing outcomes without payloads.
 
 ### Implementation for User Story 5
 
-- [ ] T067 [US5] Create `local/event-dispatcher/src/routing.ts`. It reads `ROUTING_FILE`
+- [X] T067 [US5] Create `infra/local/event-dispatcher/src/routing.ts`. It reads `ROUTING_FILE`
   (default `/app/contracts/events/routing.json`) and validates it with `ajv` (draft 2020-12)
   against `routing.schema.json`, which encodes `data-model.md` §6 `RoutingRule.name`, `.source`,
   `.detailType` and `.targets`.
   - It also checks that `RoutingRule.name` values are unique, which the schema can't express.
   - It matches events on `.source` and `.detailType` only.
   - It exits non-zero with the listed violations if the file is invalid.
-- [ ] T068 [US5] Create `local/event-dispatcher/src/put-events.ts`. It handles `POST /` with
+- [X] T068 [US5] Create `infra/local/event-dispatcher/src/put-events.ts`. It handles `POST /` with
   `X-Amz-Target: AWSEvents.PutEvents`, using the entry rules and error shapes from
   `contracts/event-dispatcher-putevents.md`. It validates each `data-model.md` §7
   `PublishEntry.Source`, `.DetailType`, `.Detail` and `.EventBusName`, and the entry size. It
   logs routing outcomes through `src/log.ts`, reading only `data-model.md` §5
   `EventEnvelope.eventId` and `.correlationId` from the detail when present, never `.data` (no
   delivery; FR-029).
-- [ ] T069 [US5] Wire `routing.ts` and `put-events.ts` into
-  `local/event-dispatcher/src/server.ts`, with `/health` turning healthy only after the routing
-  file loads. Update `local/event-dispatcher/Dockerfile` to copy `contracts/events/` into
+- [X] T069 [US5] Wire `routing.ts` and `put-events.ts` into
+  `infra/local/event-dispatcher/src/server.ts`, with `/health` turning healthy only after the routing
+  file loads. Update `infra/local/event-dispatcher/Dockerfile` to copy `contracts/events/` into
   `/app/contracts/events/`.
-- [ ] T070 [US5] Implement `local/smoke/src/checks/dispatcher.ts`. It posts a batch of 2 valid
+- [X] T070 [US5] Implement `infra/local/smoke/src/checks/dispatcher.ts`. It posts a batch of 2 valid
   entries and 1 malformed entry to `http://event-dispatcher:8080/` and expects
   `FailedEntryCount: 1`, two `EventId`s and `MalformedDetail`. Then validate quickstart.md
   step 10.
@@ -669,7 +674,7 @@ logs routing outcomes without payloads.
 
 ## Phase 8: Polish & cross-cutting concerns
 
-- [ ] T071 [P] Create `.github/workflows/ci.yml` (research R14) with four jobs:
+- [X] T071 [P] Create `.github/workflows/ci.yml` (research R14) with four jobs:
   - `dotnet build` and `dotnet test`, on SDK 10.0.404
   - Node 26: `npm ci`, then `npm run lint`, `npm test` and `npm run build` across all
     workspaces
@@ -680,21 +685,21 @@ logs routing outcomes without payloads.
     - **The image check (FR-025, US2-8):** no service image has `appsettings*.json` under
       `/app`, and a gitleaks `dir` scan of each exported image filesystem finds nothing.
   - a gitleaks history scan with `ghcr.io/gitleaks/gitleaks:v8.30.1` (confirm the tag first)
-- [ ] T072 [P] Add `lint` scripts: `svelte-check` in `src/web/package.json`, and
-  `tsc --noEmit` in `src/ui-components/package.json`, `local/event-dispatcher/package.json` and
-  `local/smoke/package.json`. Fix any findings.
-- [ ] T073 [P] Update `specs/001-platform-foundation/quickstart.md` prerequisites to name Docker
+- [X] T072 [P] Add `lint` scripts: `svelte-check` in `frontend/web/package.json`, and
+  `tsc --noEmit` in `frontend/ui-components/package.json`, `infra/local/event-dispatcher/package.json` and
+  `infra/local/smoke/package.json`. Fix any findings.
+- [X] T073 [P] Update `specs/001-platform-foundation/quickstart.md` prerequisites to name Docker
   Engine in WSL as a supported setup, alongside Docker Desktop.
-- [ ] T074 Run the secret scan from quickstart.md step 13 on the full history, and confirm it
+- [X] T074 Run the secret scan from quickstart.md step 13 on the full history, and confirm it
   finds nothing (SC-006).
-- [ ] T075 Run every step in `specs/001-platform-foundation/quickstart.md` on a clean clone.
+- [X] T075 Run every step in `specs/001-platform-foundation/quickstart.md` on a clean clone.
   - **Timing:** measure the first and later start times (SC-001).
   - **Manual checks:** include step 5 (the 503 check, also automated in CI by T071) and the
     persistence check in step 8.
   - **Memory:** check `docker stats` against the research R16 budget.
   - **Results:** record them, along with any deviations, in
     `specs/001-platform-foundation/research.md`.
-- [ ] T076 Update `CLAUDE.md` with the real build, test, run and single-test commands (for
+- [X] T076 Update `CLAUDE.md` with the real build, test, run and single-test commands (for
   example `dotnet test --filter`, `npm test -w <workspace>`, and the
   `wsl -d Ubuntu-24.04 -- docker compose …` form).
 
@@ -737,11 +742,11 @@ logs routing outcomes without payloads.
 ## Parallel example: User Story 2
 
 ```text
-Task: "TestTokens.cs in src/building-blocks/TeamPulse.BuildingBlocks.Testing/"
-Task: "AuthorizationPolicyTests.cs in src/building-blocks/TeamPulse.BuildingBlocks.Tests/Authentication/"
-Task: "ErrorHandlingTests.cs in src/building-blocks/TeamPulse.BuildingBlocks.Tests/Errors/"
-Task: "CorrelationTests.cs in src/building-blocks/TeamPulse.BuildingBlocks.Tests/Correlation/"
-Task: "JsonFormatterTests.cs in src/building-blocks/TeamPulse.BuildingBlocks.Tests/Logging/"
+Task: "TestTokens.cs in backend/building-blocks/TeamPulse.BuildingBlocks.Testing/"
+Task: "AuthorizationPolicyTests.cs in backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Authentication/"
+Task: "ErrorHandlingTests.cs in backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Errors/"
+Task: "CorrelationTests.cs in backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Correlation/"
+Task: "JsonFormatterTests.cs in backend/building-blocks/TeamPulse.BuildingBlocks.Tests/Logging/"
 # then, in parallel:
 Task: "ProblemDetailsSetup.cs", "CorrelationMiddleware.cs", "TeamPulseJsonFormatter.cs", "OpenApiSetup.cs"
 ```

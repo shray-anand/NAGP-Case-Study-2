@@ -1,0 +1,23 @@
+.git
+**/bin
+**/obj
+**/node_modules
+**/.svelte-kit
+**/build
+**/dist
+**/www
+**/coverage
+**/*.log
+**/.env
+**/.env.*
+.vs
+.vscode
+.idea
+# Not needed by the images built from the repository root (gateway, event-dispatcher, smoke).
+# Service images use backend/ as their own build context.
+backend
+docs
+specs
+.specify
+.claude
+.github

@@ -1,0 +1,59 @@
+/*
+ * TeamPulse design tokens: the single definition (data-model.md section 8 DesignToken).
+ * The app and every component read these through CSS custom properties, which inherit through
+ * shadow DOM. Change a value here and both the app and the component preview follow (SC-005).
+ *
+ * Colour roles (each colour token has exactly one):
+ *   text        --tp-color-text, --tp-color-text-muted, --tp-color-on-primary, --tp-color-danger
+ *   graphic     --tp-color-primary, --tp-color-success  (fills, strokes, accents; never text)
+ *   background  --tp-color-surface, --tp-color-surface-raised
+ *   decorative  --tp-color-border
+ * Contrast pairs are checked by contrast.test.ts.
+ */
+:root {
+  /* Colour */
+  --tp-color-surface: #ffffff;
+  --tp-color-surface-raised: #f5f7fa;
+  --tp-color-text: #17202e;
+  --tp-color-text-muted: #4f5b6b;
+  --tp-color-primary: #2f5bd3;
+  --tp-color-on-primary: #ffffff;
+  --tp-color-success: #1d7a4c;
+  --tp-color-danger: #b42318;
+  --tp-color-border: #d5dbe3;
+
+  /* Font */
+  --tp-font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --tp-font-size-sm: 0.875rem;
+  --tp-font-size-md: 1rem;
+  --tp-font-size-lg: 1.25rem;
+  --tp-font-size-xl: 1.75rem;
+  --tp-font-weight-regular: 400;
+  --tp-font-weight-bold: 700;
+  --tp-font-line-height-base: 1.5;
+
+  /* Space: a 4 px scale */
+  --tp-space-1: 4px;
+  --tp-space-2: 8px;
+  --tp-space-3: 12px;
+  --tp-space-4: 16px;
+  --tp-space-5: 20px;
+  --tp-space-6: 24px;
+  --tp-space-7: 28px;
+  --tp-space-8: 32px;
+
+  /* Size: progress ring diameters and arc width */
+  --tp-size-ring-sm: 48px;
+  --tp-size-ring-md: 80px;
+  --tp-size-ring-lg: 120px;
+  --tp-size-ring-stroke: 8px;
+
+  /* Radius */
+  --tp-radius-sm: 4px;
+  --tp-radius-md: 8px;
+  --tp-radius-full: 9999px;
+
+  /* Elevation */
+  --tp-elevation-1: 0 1px 2px rgb(23 32 46 / 0.08), 0 1px 3px rgb(23 32 46 / 0.06);
+  --tp-elevation-2: 0 4px 8px rgb(23 32 46 / 0.08), 0 2px 4px rgb(23 32 46 / 0.06);
+}

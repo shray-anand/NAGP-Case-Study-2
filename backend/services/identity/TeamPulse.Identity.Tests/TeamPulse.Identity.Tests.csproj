@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TeamPulse.Identity.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TeamPulse.Identity.Api\TeamPulse.Identity.Api.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks.Testing\TeamPulse.BuildingBlocks.Testing.csproj" />
+  </ItemGroup>
+</Project>

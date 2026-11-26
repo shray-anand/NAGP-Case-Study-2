@@ -4,11 +4,52 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository status
 
-This is a greenfield project with no application code yet. When code is added, update this file with the real build, test and run commands instead of guessing them.
+Slice 2 (platform foundation, `specs/001-platform-foundation/`) is built:
+- BuildingBlocks
+- six service skeletons with no domain endpoints
+- the Compose stack with its smoke checks
+- the SvelteKit shell and the Stencil library
+- the event-dispatcher skeleton
+
+Keep the commands below accurate when they change.
+
+## Commands
+
+**.NET** (run from `backend/`, because `global.json` is found from the working directory):
+- `dotnet build`. Warnings are errors.
+- `dotnet test`: every test project, on Microsoft.Testing.Platform.
+- One project: `dotnet test --project building-blocks/TeamPulse.BuildingBlocks.Tests`.
+- One test or class (xUnit v3 filter): `dotnet test --project building-blocks/TeamPulse.BuildingBlocks.Tests --filter-class "*TokenValidationTests"` or `--filter-method "*missing_token*"`.
+
+**Node workspaces** (run from the repository root):
+- `npm ci`.
+- `npm run build`: the library first, then the app. Run it before `lint` and `test`, because the app uses the library's build output.
+- `npm run lint`: `svelte-check` for the app, `tsc` for the rest.
+- `npm test`.
+- One workspace: `npm test -w @teampulse/web`. The other workspaces are `@teampulse/ui-components`, `@teampulse/event-dispatcher` and `@teampulse/smoke`.
+- One test file: `npx vitest run src/tests/layout.test.ts` in `frontend/web/`, or `node --test test/routing.test.ts` in `infra/local/event-dispatcher/`.
+- Library preview: `npm run start -w @teampulse/ui-components`, at http://localhost:3333.
+- The app's `test` script goes through `frontend/web/scripts/vitest.mjs`. It fixes a lower-case drive letter in the working directory on Windows, which otherwise makes Node load Vite twice.
+
+**Local stack.** Docker on this machine runs inside WSL (Ubuntu-24.04). Run compose from a WSL shell in `/mnt/c/Playground/NAGP/case-study-1`, or as `wsl -d Ubuntu-24.04 --cd /mnt/c/Playground/NAGP/case-study-1 -- docker compose …`:
+- `docker compose up -d --wait`. Add `--build` after code changes.
+- `docker compose run --rm smoke [all|health|gateway|db-isolation|api|correlation|dispatcher]`.
+- `docker compose down`: keeps data and secrets. `docker compose down -v`: full reset.
+- App: http://localhost:8080. Grafana: http://localhost:3000.
+- Use `127.0.0.1`, not `localhost`, in container healthchecks: busybox `wget` tries `::1` first.
+
+**Repository layout** (system design section 10, D12). Keep backend, frontend, infrastructure and docs separate at the top level:
+- `backend/`: all .NET, including `TeamPulse.slnx`, the props files and `global.json`, plus `building-blocks/` and `services/<service>/`. Later it also holds the Node Lambdas in `lambdas/`. Run `dotnet` commands from `backend/`.
+- `frontend/`: `web/` (the SvelteKit app) and `ui-components/` (the Stencil library and the design tokens).
+- `infra/`: `local/` holds the Compose stand-ins and the smoke checks. `aws/` holds the CDK app (slice 9).
+- `contracts/`: shared API and event contracts.
+- `docs/`: requirements and architecture.
+- `specs/`: Spec Kit. This path is fixed by Spec Kit.
+- Repository root: only `compose.yaml`, the npm workspaces root, `tsconfig.base.json` and dotfiles.
 
 Chosen stack (constitution v1.3.0). The versions were pinned in `specs/001-platform-foundation/research.md` (R1); the full list and the reasons are there.
 - **Backend services:** .NET 10 LTS (SDK 10.0.404, runtime 10.0.15) with ASP.NET Core 10, on `aspnet:10.0.15-alpine3.24` images.
-  - `global.json` pins `10.0.400` with `rollForward: latestFeature`, so the installed SDK 10.0.401 works.
+  - `backend/global.json` pins `10.0.400` with `rollForward: latestFeature`, so the installed SDK 10.0.401 works.
   - Tests use xUnit v3 (4.0.3) on Microsoft.Testing.Platform.
   - OpenTelemetry .NET 1.20.x and Microsoft.OpenApi 2.13.0. Stay on 2.x: ASP.NET Core 10 requires a version below 3.0.
 - **Node.js:** 26 LTS (26.13.1, installed locally with npm 11.9.0) for the infrastructure containers and the Lambdas.

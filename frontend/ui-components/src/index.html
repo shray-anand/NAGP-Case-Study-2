@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TeamPulse components</title>
+    <link rel="stylesheet" href="/tokens.css" />
+    <script type="module" src="/build/teampulse.esm.js"></script>
+    <script nomodule src="/build/teampulse.js"></script>
+    <style>
+      body {
+        margin: 0;
+        padding: var(--tp-space-8);
+        background: var(--tp-color-surface);
+        color: var(--tp-color-text);
+        font-family: var(--tp-font-family-base);
+        font-size: var(--tp-font-size-md);
+        line-height: var(--tp-font-line-height-base);
+      }
+      h1 {
+        font-size: var(--tp-font-size-xl);
+        margin: 0 0 var(--tp-space-2);
+      }
+      h2 {
+        font-size: var(--tp-font-size-lg);
+        margin: var(--tp-space-8) 0 var(--tp-space-4);
+      }
+      p {
+        color: var(--tp-color-text-muted);
+        margin: 0;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--tp-space-6);
+        padding: var(--tp-space-6);
+        background: var(--tp-color-surface-raised);
+        border: 1px solid var(--tp-color-border);
+        border-radius: var(--tp-radius-md);
+        box-shadow: var(--tp-elevation-1);
+      }
+      figure {
+        display: grid;
+        justify-items: center;
+        gap: var(--tp-space-2);
+        margin: 0;
+      }
+      figcaption {
+        color: var(--tp-color-text-muted);
+        font-size: var(--tp-font-size-sm);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>TeamPulse components</h1>
+    <p>Every component with sample inputs. Styles come only from the design tokens in tokens.css.</p>
+
+    <h2>tp-progress-ring</h2>
+    <div class="row" id="rings"></div>
+
+    <script type="module">
+      // Values 0, 35, 100 and an out-of-range 150 (shown clamped to 100), in all three sizes.
+      const rows = document.getElementById('rings');
+      for (const size of ['sm', 'md', 'lg']) {
+        for (const value of [0, 35, 100, 150]) {
+          const figure = document.createElement('figure');
+          const ring = document.createElement('tp-progress-ring');
+          ring.value = value;
+          ring.size = size;
+          ring.label = `Sample progress ${value}`;
+          const caption = document.createElement('figcaption');
+          caption.textContent = `${size}, value ${value}`;
+          figure.append(ring, caption);
+          rows.append(figure);
+        }
+      }
+    </script>
+  </body>
+</html>

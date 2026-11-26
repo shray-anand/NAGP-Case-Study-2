@@ -144,22 +144,26 @@ specs/001-platform-foundation/
 
 ### Source Code (repository root)
 
+The top level separates backend, frontend, infrastructure and docs (system design section 10,
+D12).
+
 ```text
-TeamPulse.slnx
-Directory.Build.props          # net10.0, nullable, analyzers, warnings as errors
-Directory.Packages.props       # central NuGet versions
-global.json                    # .NET SDK pin
-package.json / package-lock.json  # npm workspaces + engines
+package.json / package-lock.json  # npm workspaces (frontend + infra/local tools) + engines
 .nvmrc  tsconfig.base.json  .editorconfig  .dockerignore  .env.example
 .github/workflows/ci.yml
 compose.yaml
 README.md                      # setup section added (FR-008)
 
-contracts/                     # canonical, created in Phase 1
+contracts/                     # canonical, created in Phase 1; shared by backend and frontend
 ├── openapi/{identity,habit,tracking,challenge,insight}.yaml
 └── events/{envelope.schema.json,routing.schema.json,routing.json}
 
-src/
+backend/                       # all .NET; run dotnet commands from here
+├── TeamPulse.slnx
+├── Directory.Build.props      # net10.0, nullable, analyzers, warnings as errors
+├── Directory.Packages.props   # central NuGet versions
+├── global.json                # .NET SDK pin + Microsoft.Testing.Platform runner
+├── .dockerignore              # service images build with backend/ as the context
 ├── building-blocks/
 │   ├── TeamPulse.BuildingBlocks/
 │   │   ├── TeamPulseDefaults.cs        # AddTeamPulseDefaults / UseTeamPulseDefaults
@@ -172,13 +176,15 @@ src/
 │   │   └── Configuration/              # options validation, key-per-file
 │   ├── TeamPulse.BuildingBlocks.Testing/   # test tokens, contract comparer, conformance base
 │   └── TeamPulse.BuildingBlocks.Tests/
-├── services/
-│   ├── identity/   {TeamPulse.Identity.Api/,  TeamPulse.Identity.Tests/,  Dockerfile}
-│   ├── habit/      {TeamPulse.Habit.Api/,     TeamPulse.Habit.Tests/,     Dockerfile}
-│   ├── tracking/   {TeamPulse.Tracking.Api/,  TeamPulse.Tracking.Tests/,  Dockerfile}
-│   ├── challenge/  {TeamPulse.Challenge.Api/, TeamPulse.Challenge.Tests/, Dockerfile}
-│   ├── insight/    {TeamPulse.Insight.Api/,   TeamPulse.Insight.Tests/,   Dockerfile}
-│   └── notification/ {TeamPulse.Notification.Worker/, TeamPulse.Notification.Tests/, Dockerfile}
+└── services/
+    ├── identity/   {TeamPulse.Identity.Api/,  TeamPulse.Identity.Tests/,  Dockerfile}
+    ├── habit/      {TeamPulse.Habit.Api/,     TeamPulse.Habit.Tests/,     Dockerfile}
+    ├── tracking/   {TeamPulse.Tracking.Api/,  TeamPulse.Tracking.Tests/,  Dockerfile}
+    ├── challenge/  {TeamPulse.Challenge.Api/, TeamPulse.Challenge.Tests/, Dockerfile}
+    ├── insight/    {TeamPulse.Insight.Api/,   TeamPulse.Insight.Tests/,   Dockerfile}
+    └── notification/ {TeamPulse.Notification.Worker/, TeamPulse.Notification.Tests/, Dockerfile}
+
+frontend/
 ├── web/                                # SvelteKit app (@teampulse/web)
 │   ├── src/routes/{+layout.svelte,+layout.ts,+page.svelte,+error.svelte}
 │   ├── src/hooks.client.ts             # registers the component library
@@ -190,22 +196,23 @@ src/
     ├── src/index.html                  # preview page
     └── stencil.config.ts
 
-local/
-├── gateway/{Dockerfile,nginx.conf,errors/}      # builds web + library, serves via nginx-otel
-├── secrets-init/{Dockerfile,secrets-init.sh}
-├── postgres/init/01-service-databases.sh
-├── event-dispatcher/{Dockerfile,package.json,src/,test/}
-├── otel-collector/config.yaml
-├── loki/config.yaml
-├── grafana/provisioning/datasources/datasources.yaml
-└── smoke/{Dockerfile,package.json,src/}
+infra/
+└── local/
+    ├── gateway/{Dockerfile,nginx.conf,errors/}      # builds web + library, serves via nginx-otel
+    ├── secrets-init/{Dockerfile,secrets-init.sh}
+    ├── postgres/init/01-service-databases.sh
+    ├── event-dispatcher/{Dockerfile,package.json,src/,test/}
+    ├── otel-collector/config.yaml
+    ├── loki/config.yaml
+    ├── grafana/provisioning/datasources/datasources.yaml
+    └── smoke/{Dockerfile,package.json,src/}
 ```
 
-**Structure Decision**: this follows the self-contained layout in system design section 10
-(D12). Notes:
+**Structure Decision**: this follows the layout in system design section 10 (D12, revised
+2026-11-25 to separate backend, frontend, infrastructure and docs at the top level). Notes:
 - **Notification:** its project is `TeamPulse.Notification.Worker` because it has no public API
   (R17). Section 10 is updated to say so.
-- **Not created yet:** `src/lambdas/` and `infra/` belong to slices 5 and 9.
+- **Not created yet:** `backend/lambdas/` and `infra/aws/` belong to slices 5 and 9.
 
 ## Complexity Tracking
 
