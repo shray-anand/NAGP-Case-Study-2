@@ -1,0 +1,32 @@
+<Solution>
+  <Folder Name="/building-blocks/">
+    <Project Path="building-blocks/TeamPulse.BuildingBlocks.Testing/TeamPulse.BuildingBlocks.Testing.csproj" />
+    <Project Path="building-blocks/TeamPulse.BuildingBlocks.Tests/TeamPulse.BuildingBlocks.Tests.csproj" />
+    <Project Path="building-blocks/TeamPulse.BuildingBlocks/TeamPulse.BuildingBlocks.csproj" />
+  </Folder>
+  <Folder Name="/services/" />
+  <Folder Name="/services/challenge/">
+    <Project Path="services/challenge/TeamPulse.Challenge.Api/TeamPulse.Challenge.Api.csproj" />
+    <Project Path="services/challenge/TeamPulse.Challenge.Tests/TeamPulse.Challenge.Tests.csproj" />
+  </Folder>
+  <Folder Name="/services/habit/">
+    <Project Path="services/habit/TeamPulse.Habit.Api/TeamPulse.Habit.Api.csproj" />
+    <Project Path="services/habit/TeamPulse.Habit.Tests/TeamPulse.Habit.Tests.csproj" />
+  </Folder>
+  <Folder Name="/services/identity/">
+    <Project Path="services/identity/TeamPulse.Identity.Api/TeamPulse.Identity.Api.csproj" />
+    <Project Path="services/identity/TeamPulse.Identity.Tests/TeamPulse.Identity.Tests.csproj" />
+  </Folder>
+  <Folder Name="/services/insight/">
+    <Project Path="services/insight/TeamPulse.Insight.Api/TeamPulse.Insight.Api.csproj" />
+    <Project Path="services/insight/TeamPulse.Insight.Tests/TeamPulse.Insight.Tests.csproj" />
+  </Folder>
+  <Folder Name="/services/notification/">
+    <Project Path="services/notification/TeamPulse.Notification.Tests/TeamPulse.Notification.Tests.csproj" />
+    <Project Path="services/notification/TeamPulse.Notification.Worker/TeamPulse.Notification.Worker.csproj" />
+  </Folder>
+  <Folder Name="/services/tracking/">
+    <Project Path="services/tracking/TeamPulse.Tracking.Api/TeamPulse.Tracking.Api.csproj" />
+    <Project Path="services/tracking/TeamPulse.Tracking.Tests/TeamPulse.Tracking.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TeamPulse.Notification.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TeamPulse.Notification.Worker\TeamPulse.Notification.Worker.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks.Testing\TeamPulse.BuildingBlocks.Testing.csproj" />
+  </ItemGroup>
+</Project>

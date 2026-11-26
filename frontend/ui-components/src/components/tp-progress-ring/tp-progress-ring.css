@@ -1,0 +1,61 @@
+/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+:host {
+  display: inline-block;
+  --tp-ring-diameter: var(--tp-size-ring-md);
+  --tp-ring-font-size: var(--tp-font-size-md);
+}
+
+:host([size='sm']) {
+  --tp-ring-diameter: var(--tp-size-ring-sm);
+  --tp-ring-font-size: var(--tp-font-size-sm);
+}
+
+:host([size='lg']) {
+  --tp-ring-diameter: var(--tp-size-ring-lg);
+  --tp-ring-font-size: var(--tp-font-size-xl);
+}
+
+.ring {
+  position: relative;
+  inline-size: var(--tp-ring-diameter);
+  block-size: var(--tp-ring-diameter);
+}
+
+svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+circle {
+  fill: none;
+  /* In SVG user units, so the arc keeps its proportion at every diameter. */
+  stroke-width: var(--tp-size-ring-stroke);
+}
+
+.track {
+  stroke: var(--tp-color-border);
+}
+
+.arc {
+  stroke: var(--tp-color-primary);
+  transition: stroke-dashoffset 200ms ease-out;
+}
+
+.value {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--tp-color-text);
+  font-family: var(--tp-font-family-base);
+  font-size: var(--tp-ring-font-size);
+  font-weight: var(--tp-font-weight-bold);
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arc {
+    transition: none;
+  }
+}

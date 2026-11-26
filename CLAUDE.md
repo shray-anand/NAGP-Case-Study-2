@@ -4,13 +4,63 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository status
 
-This is a greenfield project with no application code yet. When code is added, update this file with the real build, test and run commands instead of guessing them.
+Slice 2 (platform foundation, `specs/001-platform-foundation/`) is built:
+- BuildingBlocks
+- six service skeletons with no domain endpoints
+- the Compose stack with its smoke checks
+- the SvelteKit shell and the Stencil library
+- the event-dispatcher skeleton
 
-Chosen stack (constitution v1.1.0):
-- **Backend services:** .NET (C#) with ASP.NET Core for all six services. Installed SDKs: .NET 10.0.401 and 9.0.312.
-- **Lambda functions:** Node.js. Installed locally: Node v26.13.1 and npm 11.9.0. Before pinning a version, check which Node.js runtimes AWS Lambda currently supports.
-- **UI:** a SvelteKit app (Svelte 5 runes) that consumes a separate Stencil.js web component library.
-- Exact framework versions and libraries are chosen in the first `/speckit-plan` that needs them and recorded here.
+Keep the commands below accurate when they change.
+
+## Commands
+
+**.NET** (run from `backend/`, because `global.json` is found from the working directory):
+- `dotnet build`. Warnings are errors.
+- `dotnet test`: every test project, on Microsoft.Testing.Platform.
+- One project: `dotnet test --project building-blocks/TeamPulse.BuildingBlocks.Tests`.
+- One test or class (xUnit v3 filter): `dotnet test --project building-blocks/TeamPulse.BuildingBlocks.Tests --filter-class "*TokenValidationTests"` or `--filter-method "*missing_token*"`.
+
+**Node workspaces** (run from the repository root):
+- `npm ci`.
+- `npm run build`: the library first, then the app. Run it before `lint` and `test`, because the app uses the library's build output.
+- `npm run lint`: `svelte-check` for the app, `tsc` for the rest.
+- `npm test`.
+- One workspace: `npm test -w @teampulse/web`. The other workspaces are `@teampulse/ui-components`, `@teampulse/event-dispatcher` and `@teampulse/smoke`.
+- One test file: `npx vitest run src/tests/layout.test.ts` in `frontend/web/`, or `node --test test/routing.test.ts` in `infra/local/event-dispatcher/`.
+- Library preview: `npm run start -w @teampulse/ui-components`, at http://localhost:3333.
+- The app's `test` script goes through `frontend/web/scripts/vitest.mjs`. It fixes a lower-case drive letter in the working directory on Windows, which otherwise makes Node load Vite twice.
+
+**Local stack.** Docker on this machine runs inside WSL (Ubuntu-24.04). Run compose from a WSL shell in `/mnt/c/Playground/NAGP/case-study-1`, or as `wsl -d Ubuntu-24.04 --cd /mnt/c/Playground/NAGP/case-study-1 -- docker compose …`:
+- `docker compose up -d --wait`. Add `--build` after code changes.
+- `docker compose run --rm smoke [all|health|gateway|db-isolation|api|correlation|dispatcher]`.
+- `docker compose down`: keeps data and secrets. `docker compose down -v`: full reset.
+- App: http://localhost:8080. Grafana: http://localhost:3000.
+- Use `127.0.0.1`, not `localhost`, in container healthchecks: busybox `wget` tries `::1` first.
+
+**Repository layout** (system design section 10, D12). Keep backend, frontend, infrastructure and docs separate at the top level:
+- `backend/`: all .NET, including `TeamPulse.slnx`, the props files and `global.json`, plus `building-blocks/` and `services/<service>/`. Later it also holds the Node Lambdas in `lambdas/`. Run `dotnet` commands from `backend/`.
+- `frontend/`: `web/` (the SvelteKit app) and `ui-components/` (the Stencil library and the design tokens).
+- `infra/`: `local/` holds the Compose stand-ins and the smoke checks. `aws/` holds the CDK app (slice 9).
+- `contracts/`: shared API and event contracts.
+- `docs/`: requirements and architecture.
+- `specs/`: Spec Kit. This path is fixed by Spec Kit.
+- Repository root: only `compose.yaml`, the npm workspaces root, `tsconfig.base.json` and dotfiles.
+
+Chosen stack (constitution v1.3.0). The versions were pinned in `specs/001-platform-foundation/research.md` (R1); the full list and the reasons are there.
+- **Backend services:** .NET 10 LTS (SDK 10.0.404, runtime 10.0.15) with ASP.NET Core 10, on `aspnet:10.0.15-alpine3.24` images.
+  - `backend/global.json` pins `10.0.400` with `rollForward: latestFeature`, so the installed SDK 10.0.401 works.
+  - Tests use xUnit v3 (4.0.3) on Microsoft.Testing.Platform.
+  - OpenTelemetry .NET 1.20.x and Microsoft.OpenApi 2.13.0. Stay on 2.x: ASP.NET Core 10 requires a version below 3.0.
+- **Node.js:** 26 LTS (26.13.1, installed locally with npm 11.9.0) for the infrastructure containers and the Lambdas.
+  - The Lambda runtime is `nodejs26.x`, with `nodejs24.x` as the fallback.
+  - TypeScript runs through Node's built-in type stripping. Only erasable syntax works: no enums, explicit `.ts` import extensions.
+- **UI:** SvelteKit **3** (3.1.1), Svelte 5.57 with runes, and Vite 8.
+  - SvelteKit 3 no longer reads `svelte.config.js`. Its configuration goes in `vite.config.ts` through `sveltekit({...})`.
+  - The SPA fallback page is `200.html`.
+  - The app consumes a Stencil 4.45 library built with `dist-custom-elements`. The library's tests use `@stencil/vitest`, because the Jest runner is deprecated.
+  - **Use TypeScript 6.0.x, not 7:** the Svelte toolchain needs TypeScript 6's programmatic API.
+- **Local infrastructure images:** nginx 1.30.8 (`-otel`), postgres 18.6, DynamoDB Local 3.3.2, ElasticMQ 1.7.1, OTel Collector contrib 0.165.0, Jaeger 2.23.0, Loki 3.7.9 and Grafana 13.3.1.
 
 The authoritative inputs are:
 - `docs/requirements/Case Study 2 - TeamPulse.pdf`: the functional and architectural spec
@@ -72,7 +122,12 @@ Data store split: RDS holds transactional data, and DynamoDB holds high-throughp
 
 ### AWS target architecture
 
-- Three VPC tiers: public (ALB), private application subnets (ECS services) and private data subnets (RDS, plus DynamoDB access).
+- Three VPC tiers: public (ALB), application subnets (ECS services) and private data subnets (RDS, plus DynamoDB access).
+- The application tier has two variants, switched by one CDK context value (system design D13):
+  - **Production target:** the tier is private and reaches AWS through a NAT Gateway.
+  - **Assignment deployment (the one actually deployed):** the tier routes straight to the Internet Gateway and tasks get public IPs. This avoids the NAT Gateway's cost.
+  - Security groups are identical in both, so tasks only ever accept traffic from the ALB.
+- No Lambda runs inside the VPC (D14).
 - ECS with Auto Scaling, and images stored in ECR.
 - Secrets in Secrets Manager. Configuration is injected through environment variables, never baked into images.
 - Least-privilege IAM role per service, plus Security Groups, NACLs and HTTPS/TLS.

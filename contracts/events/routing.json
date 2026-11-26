@@ -1,0 +1,5 @@
+{
+  "$schema": "./routing.schema.json",
+  "bus": "teampulse",
+  "rules": []
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@teampulse/smoke",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Smoke checks for the local Docker Compose stack.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "lint": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6"
+  }
+}

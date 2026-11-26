@@ -1,0 +1,78 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using TeamPulse.BuildingBlocks.Errors;
+using TeamPulse.BuildingBlocks.Testing;
+
+namespace TeamPulse.BuildingBlocks.Tests.Errors;
+
+/// <summary>Standard errors (data-model.md section 3, FR-015, research R4).</summary>
+public sealed class ErrorHandlingTests
+{
+    private const string SecretMessage = "connection string Server=db;Password=hunter2";
+
+    private static Task<TestApp> StartAsync() => TestApp.StartAsync(api =>
+        api.MapGet("/boom", IResult () => throw new InvalidOperationException(SecretMessage)).AllowAnonymous());
+
+    [Fact]
+    public async Task An_unhandled_exception_returns_500_without_internals_and_logs_once()
+    {
+        await using var app = await StartAsync();
+
+        using var response = await app.GetAsync($"{TestApp.Prefix}/boom");
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.DoesNotContain("hunter2", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(nameof(InvalidOperationException), body, StringComparison.Ordinal);
+        Assert.DoesNotContain(" at ", body, StringComparison.Ordinal);
+        await AssertStandardErrorAsync(response, body, 500);
+
+        var logged = Assert.Single(app.Logs.WithEvent(ProblemDetailsSetup.UnhandledExceptionEventName));
+        Assert.IsType<InvalidOperationException>(logged.Exception);
+    }
+
+    [Fact]
+    public async Task An_unmatched_route_returns_404_problem_details()
+    {
+        await using var app = await StartAsync();
+
+        using var response = await app.GetAsync($"{TestApp.Prefix}/nothing-here");
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        await AssertStandardErrorAsync(response, body, 404);
+    }
+
+    [Fact]
+    public async Task A_401_is_a_standard_error_too()
+    {
+        await using var app = await TestApp.StartAsync(api => api.MapGet("/secure", () => Results.Ok()));
+
+        using var response = await app.GetAsync($"{TestApp.Prefix}/secure");
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        await AssertStandardErrorAsync(response, body, 401);
+    }
+
+    private static Task AssertStandardErrorAsync(HttpResponseMessage response, string body, int status)
+    {
+        Assert.Equal(status, (int)response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        using var json = JsonDocument.Parse(body);
+        var root = json.RootElement;
+        Assert.False(string.IsNullOrEmpty(root.GetProperty("type").GetString()));
+        Assert.False(string.IsNullOrEmpty(root.GetProperty("title").GetString()));
+        Assert.Equal(status, root.GetProperty("status").GetInt32());
+        Assert.Equal(
+            Assert.Single(response.Headers.GetValues("X-Correlation-ID")),
+            root.GetProperty("correlationId").GetString());
+        if (root.TryGetProperty("traceId", out var traceId))
+        {
+            Assert.Matches("^[0-9a-f]{32}$", traceId.GetString());
+        }
+
+        return Task.CompletedTask;
+    }
+}

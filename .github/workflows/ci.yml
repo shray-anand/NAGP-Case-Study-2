@@ -1,0 +1,102 @@
+# TeamPulse CI (research R14). Four jobs: .NET, Node workspaces, the Compose stack, and a secret scan.
+name: CI
+
+on:
+  push:
+    branches: [main, '[0-9][0-9][0-9]-*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dotnet:
+    name: .NET build and test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.404'
+      - run: dotnet build -c Release
+      - run: dotnet test -c Release --no-build
+
+  node:
+    name: Node workspaces (lint, test, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The app's type check and tests use the component library's build output, so build first.
+      - run: npm run build
+      - run: npm run lint
+      - run: npm test
+
+  compose:
+    name: Compose stack and smoke checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Start the stack
+        run: docker compose up -d --build --wait --quiet-pull
+
+      - name: Smoke checks
+        run: docker compose run --rm smoke
+
+      - name: A stopped service gives a 503 problem response (FR-011)
+        run: |
+          docker compose stop habit
+          headers=$(mktemp)
+          status=$(curl -s -o /dev/null -D "$headers" -w '%{http_code}' http://127.0.0.1:8080/api/habits/openapi/v1.json)
+          echo "status: $status"
+          test "$status" = "503"
+          grep -qi '^content-type: application/problem+json' "$headers"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/insights/openapi/v1.json)" = "200"
+          docker compose start habit
+
+      - name: Service images hold no settings files or secrets (FR-025, US2-8)
+        run: |
+          set -euo pipefail
+          for service in identity habit tracking challenge insight notification; do
+            image="teampulse-$service:local"
+            root=$(mktemp -d)
+            container=$(docker create "$image")
+            docker export "$container" | tar -x -C "$root" app
+            docker rm "$container" >/dev/null
+            if find "$root/app" -name 'appsettings*.json' | grep -q .; then
+              echo "::error::$image contains appsettings*.json"
+              exit 1
+            fi
+            docker run --rm -v "$root/app:/scan:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /scan --no-banner
+            echo "$image: no settings files, no secrets"
+          done
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+
+      - name: Stop and remove everything
+        if: always()
+        run: docker compose down -v
+
+  secrets:
+    name: Secret scan (full history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --no-banner
