@@ -12,9 +12,24 @@ namespace TeamPulse.BuildingBlocks.OpenApi;
 /// </summary>
 internal static class OpenApiSetup
 {
+    #region Constants and fields
+
+    /// <summary>The one document each service publishes.</summary>
     public const string DocumentName = "v1";
+
+    /// <summary>The security scheme name, matching the hand-written contracts.</summary>
     public const string SecuritySchemeName = "bearerAuth";
 
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Registers the document with the service's title, a document-wide bearer requirement, and no
+    /// requirement on anonymous operations.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="service">The service the document describes.</param>
     public static void AddTeamPulseOpenApi(IServiceCollection services, TeamPulseServiceDescriptor service) =>
         services.AddOpenApi(DocumentName, options =>
         {
@@ -50,6 +65,11 @@ internal static class OpenApiSetup
             });
         });
 
+    /// <summary>Serves the document anonymously under the service's gateway prefix.</summary>
+    /// <param name="app">The application.</param>
+    /// <param name="prefix">The service's route prefix, such as <c>/api/identity</c>.</param>
     public static void MapTeamPulseOpenApi(WebApplication app, string prefix) =>
         app.MapOpenApi($"{prefix}/openapi/{{documentName}}.json").AllowAnonymous();
+
+    #endregion
 }

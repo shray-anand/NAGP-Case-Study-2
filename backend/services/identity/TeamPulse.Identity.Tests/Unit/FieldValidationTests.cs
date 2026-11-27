@@ -1,10 +1,14 @@
-using TeamPulse.Identity.Validation;
+using TeamPulse.Identity.Application.Validation;
+using TeamPulse.Identity.Domain.Users;
 
 namespace TeamPulse.Identity.Tests.Unit;
 
 /// <summary>Every field rule in data-model.md section 5, with its message.</summary>
 public sealed class FieldValidationTests
 {
+    #region Tests
+
+    /// <summary>FR-003: a valid email address is trimmed and lower-cased, with no error.</summary>
     [Theory]
     [InlineData("ana@corp.com", "ana@corp.com")]
     [InlineData("  Ana@Corp.COM ", "ana@corp.com")]
@@ -13,10 +17,11 @@ public sealed class FieldValidationTests
     {
         var errors = new FieldErrors();
 
-        Assert.Equal(expected, FieldRules.Email(input, errors));
+        Assert.Equal(expected, FieldRules.Email(input, errors)?.Value);
         Assert.False(errors.HasErrors);
     }
 
+    /// <summary>FR-001: a missing, blank or malformed email address fails with one error on <c>email</c>.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -34,6 +39,7 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "email", FieldRules.EmailMessage);
     }
 
+    /// <summary>The email address limit is 254 characters, inclusive.</summary>
     [Fact]
     public void An_email_of_254_characters_passes_and_255_fails()
     {
@@ -46,14 +52,16 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "email", FieldRules.EmailMessage);
     }
 
+    /// <summary>The length limit applies after trimming, so a 254-character address with spaces around it passes.</summary>
     [Fact]
     public void Surrounding_spaces_do_not_count_towards_the_email_length()
     {
         var at254 = new string('a', 254 - "@corp.com".Length) + "@corp.com";
 
-        Assert.Equal(at254, FieldRules.Email($"  {at254}  ", new FieldErrors()));
+        Assert.Equal(at254, FieldRules.Email($"  {at254}  ", new FieldErrors())?.Value);
     }
 
+    /// <summary>FR-004: registration passwords of exactly 12 and 128 characters pass unchanged.</summary>
     [Theory]
     [InlineData(12)]
     [InlineData(128)]
@@ -66,6 +74,7 @@ public sealed class FieldValidationTests
         Assert.False(errors.HasErrors);
     }
 
+    /// <summary>FR-004: registration passwords shorter than 12 or longer than 128 characters fail on <c>password</c>.</summary>
     [Theory]
     [InlineData(11)]
     [InlineData(129)]
@@ -78,6 +87,7 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "password", FieldRules.RegistrationPasswordMessage);
     }
 
+    /// <summary>FR-004: password length is counted in Unicode scalar values, so emoji count once each.</summary>
     [Fact]
     public void Password_length_counts_unicode_scalar_values_not_utf16_units()
     {
@@ -95,6 +105,7 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "password", FieldRules.RegistrationPasswordMessage);
     }
 
+    /// <summary>Passwords keep their surrounding spaces, at registration and at sign-in.</summary>
     [Fact]
     public void A_password_is_not_trimmed()
     {
@@ -105,6 +116,7 @@ public sealed class FieldValidationTests
         Assert.Equal(Password, FieldRules.SignInPassword(Password, new FieldErrors()));
     }
 
+    /// <summary>A missing or empty sign-in password fails on <c>password</c>.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -116,6 +128,7 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "password", FieldRules.SignInPasswordMessage);
     }
 
+    /// <summary>Sign-in accepts any non-empty password up to 1,024 scalar values, and a longer one fails on <c>password</c>.</summary>
     [Fact]
     public void A_sign_in_password_has_no_minimum_and_a_1024_maximum()
     {
@@ -128,6 +141,7 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "password", FieldRules.SignInPasswordMessage);
     }
 
+    /// <summary>FR-005: a display name is trimmed.</summary>
     [Theory]
     [InlineData("Ana", "Ana")]
     [InlineData("  Ana Smith ", "Ana Smith")]
@@ -136,6 +150,7 @@ public sealed class FieldValidationTests
         Assert.Equal(expected, FieldRules.DisplayName(input, new FieldErrors()));
     }
 
+    /// <summary>FR-005: a missing or blank display name fails on <c>displayName</c>.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -148,6 +163,7 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "displayName", FieldRules.DisplayNameMessage);
     }
 
+    /// <summary>FR-005: the display name limit is 100 characters, inclusive.</summary>
     [Fact]
     public void A_display_name_of_100_characters_passes_and_101_fails()
     {
@@ -158,6 +174,7 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "displayName", FieldRules.DisplayNameMessage);
     }
 
+    /// <summary>FR-005: a team name is trimmed and must then be 1 to 60 characters, with errors on <c>name</c>.</summary>
     [Fact]
     public void A_team_name_is_trimmed_and_1_to_60_characters()
     {
@@ -172,6 +189,7 @@ public sealed class FieldValidationTests
         }
     }
 
+    /// <summary>FR-001: the registration team ID is required and must be a UUID.</summary>
     [Fact]
     public void A_registration_team_id_must_be_a_uuid()
     {
@@ -186,6 +204,7 @@ public sealed class FieldValidationTests
         }
     }
 
+    /// <summary>FR-019: the user list's team filter may be left out, but a given value must be a UUID.</summary>
     [Fact]
     public void A_user_list_team_filter_is_optional_but_must_be_a_uuid_when_given()
     {
@@ -201,16 +220,18 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "teamId", FieldRules.TeamIdMessage);
     }
 
+    /// <summary>FR-020: each of the three roles passes, as a value and as a filter.</summary>
     [Theory]
     [InlineData("employee")]
     [InlineData("manager")]
     [InlineData("admin")]
     public void A_known_role_passes(string role)
     {
-        Assert.Equal(role, FieldRules.Role(role, new FieldErrors()));
-        Assert.Equal(role, FieldRules.RoleFilter(role, new FieldErrors()));
+        Assert.Equal(role, FieldRules.Role(role, new FieldErrors())?.Value);
+        Assert.Equal(role, FieldRules.RoleFilter(role, new FieldErrors())?.Value);
     }
 
+    /// <summary>FR-020: a missing, unknown or wrongly cased role fails on <c>role</c>.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -224,6 +245,7 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "role", FieldRules.RoleMessage);
     }
 
+    /// <summary>FR-019: the user list's role filter may be left out, but a given value must be a known role.</summary>
     [Fact]
     public void The_role_filter_is_optional()
     {
@@ -235,30 +257,32 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "role", FieldRules.RoleMessage);
     }
 
+    /// <summary>FR-020: a manager needs a valid managed team ID; for any other role the value is ignored without error.</summary>
     [Fact]
     public void A_managed_team_is_required_for_a_manager_and_ignored_otherwise()
     {
         var id = Guid.CreateVersion7();
-        Assert.Equal(id, FieldRules.ManagedTeamId("manager", id.ToString(), new FieldErrors()));
+        Assert.Equal(id, FieldRules.ManagedTeamId(UserRole.Manager, id.ToString(), new FieldErrors()));
 
         foreach (var bad in new[] { null, "", "x" })
         {
             var errors = new FieldErrors();
-            Assert.Null(FieldRules.ManagedTeamId("manager", bad, errors));
+            Assert.Null(FieldRules.ManagedTeamId(UserRole.Manager, bad, errors));
             AssertSingleError(errors, "managedTeamId", FieldRules.ManagedTeamIdMessage);
         }
 
         var ignored = new FieldErrors();
-        Assert.Null(FieldRules.ManagedTeamId("employee", "x", ignored));
-        Assert.Null(FieldRules.ManagedTeamId("admin", id.ToString(), ignored));
+        Assert.Null(FieldRules.ManagedTeamId(UserRole.Employee, "x", ignored));
+        Assert.Null(FieldRules.ManagedTeamId(UserRole.Admin, id.ToString(), ignored));
         Assert.False(ignored.HasErrors);
     }
 
+    /// <summary>FR-022: a status must be <c>active</c> or <c>deactivated</c>; the status filter may be left out.</summary>
     [Fact]
     public void A_status_must_be_active_or_deactivated()
     {
-        Assert.Equal("active", FieldRules.Status("active", new FieldErrors()));
-        Assert.Equal("deactivated", FieldRules.Status("deactivated", new FieldErrors()));
+        Assert.Equal("active", FieldRules.Status("active", new FieldErrors())?.Value);
+        Assert.Equal("deactivated", FieldRules.Status("deactivated", new FieldErrors())?.Value);
 
         foreach (var bad in new[] { null, "", "disabled" })
         {
@@ -274,6 +298,7 @@ public sealed class FieldValidationTests
         AssertSingleError(filter, "status", FieldRules.StatusMessage);
     }
 
+    /// <summary>The page number defaults to 1 and accepts any positive integer.</summary>
     [Theory]
     [InlineData(null, 1)]
     [InlineData("", 1)]
@@ -287,6 +312,7 @@ public sealed class FieldValidationTests
         Assert.False(errors.HasErrors);
     }
 
+    /// <summary>A zero, negative, non-integer, padded or overflowing page number is a field error on <c>page</c>, never an exception.</summary>
     [Theory]
     [InlineData("0")]
     [InlineData("-1")]
@@ -303,6 +329,7 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "page", FieldRules.OutOfRangeMessage);
     }
 
+    /// <summary>The page size defaults to 20 and accepts 1 to 100.</summary>
     [Theory]
     [InlineData(null, 20)]
     [InlineData("1", 1)]
@@ -315,6 +342,7 @@ public sealed class FieldValidationTests
         Assert.False(errors.HasErrors);
     }
 
+    /// <summary>A page size outside 1 to 100, or not a number, is a field error on <c>pageSize</c>.</summary>
     [Theory]
     [InlineData("0")]
     [InlineData("101")]
@@ -328,6 +356,7 @@ public sealed class FieldValidationTests
         AssertSingleError(errors, "pageSize", FieldRules.OutOfRangeMessage);
     }
 
+    /// <summary>FR-036: errors are keyed by the camel-case request field names, so the app can show each beside its field.</summary>
     [Fact]
     public void Errors_are_keyed_by_the_camel_case_request_field_names()
     {
@@ -338,7 +367,7 @@ public sealed class FieldValidationTests
         FieldRules.TeamId("x", errors);
         FieldRules.TeamName("", errors);
         FieldRules.Role("x", errors);
-        FieldRules.ManagedTeamId("manager", null, errors);
+        FieldRules.ManagedTeamId(UserRole.Manager, null, errors);
         FieldRules.Status("x", errors);
         FieldRules.Page("x", errors);
         FieldRules.PageSize("x", errors);
@@ -348,10 +377,17 @@ public sealed class FieldValidationTests
             errors.Errors.Keys.Order(StringComparer.Ordinal));
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Asserts that <paramref name="errors"/> holds exactly one error: <paramref name="message"/> on <paramref name="field"/>.</summary>
     private static void AssertSingleError(FieldErrors errors, string field, string message)
     {
         var (key, messages) = Assert.Single(errors.Errors);
         Assert.Equal(field, key);
         Assert.Equal([message], messages);
     }
+
+    #endregion
 }

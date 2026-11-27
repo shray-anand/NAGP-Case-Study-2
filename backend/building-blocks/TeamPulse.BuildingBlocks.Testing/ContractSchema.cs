@@ -22,16 +22,33 @@ namespace TeamPulse.BuildingBlocks.Testing;
 /// </remarks>
 public sealed partial class ContractSchema
 {
+    #region Constants and fields
+
+    /// <summary>The parsed contract that response bodies are checked against.</summary>
     private readonly OpenApiDocument _document;
+
+    /// <summary>Where the contract came from, named in error messages.</summary>
     private readonly string _source;
 
+    #endregion
+
+    #region Constructors
+
+    /// <summary>Wraps a contract that <see cref="Parse"/> has already validated.</summary>
     private ContractSchema(OpenApiDocument document, string source)
     {
         _document = document;
         _source = source;
     }
 
+    #endregion
+
+    #region Public methods
+
     /// <summary>Loads <c>contracts/openapi/&lt;serviceName&gt;.yaml</c>.</summary>
+    /// <param name="serviceName">The service name, which is also the contract's file name, for example <c>identity</c>.</param>
+    /// <returns>The parsed contract.</returns>
+    /// <exception cref="InvalidOperationException">The file is not a valid OpenAPI document.</exception>
     public static ContractSchema Load(string serviceName)
     {
         var path = RepositoryPaths.Combine("contracts", "openapi", $"{serviceName}.yaml");
@@ -39,6 +56,10 @@ public sealed partial class ContractSchema
     }
 
     /// <summary>Parses a contract from YAML text.</summary>
+    /// <param name="yaml">The OpenAPI document as YAML.</param>
+    /// <param name="source">Where the text came from, named in error messages.</param>
+    /// <returns>The parsed contract.</returns>
+    /// <exception cref="InvalidOperationException">The text is not a valid OpenAPI document.</exception>
     public static ContractSchema Parse(string yaml, string source)
     {
         var settings = new OpenApiReaderSettings();
@@ -59,6 +80,10 @@ public sealed partial class ContractSchema
     /// <paramref name="operationId"/>'s <paramref name="statusCode"/> response; empty when it
     /// matches.
     /// </summary>
+    /// <param name="operationId">The operation's <c>operationId</c> in the contract.</param>
+    /// <param name="statusCode">The response status code whose schema applies.</param>
+    /// <param name="body">The response body.</param>
+    /// <returns>One message per difference, each naming its JSON path; empty when the body matches.</returns>
     /// <exception cref="InvalidOperationException">The contract has no such operation, response or
     /// body schema.</exception>
     public IReadOnlyList<string> Check(string operationId, int statusCode, JsonElement body)
@@ -83,6 +108,11 @@ public sealed partial class ContractSchema
         return differences;
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Checks one value against its schema, recursing into <c>oneOf</c> branches, properties and items.</summary>
     private static void Validate(IOpenApiSchema schema, JsonElement value, string path, List<string> differences)
     {
         var shape = Shape.Collect(schema, path, differences);
@@ -130,6 +160,10 @@ public sealed partial class ContractSchema
         }
     }
 
+    /// <summary>
+    /// Requires the value to match exactly one <c>oneOf</c> branch, and reports the closest
+    /// branch's differences when it matches none.
+    /// </summary>
     private static void ValidateOneOf(IList<IOpenApiSchema> branches, JsonElement value, string path, List<string> differences)
     {
         var results = branches.Select(branch =>
@@ -151,6 +185,7 @@ public sealed partial class ContractSchema
             : $"{path}: matches {matches} oneOf branches, exactly one expected");
     }
 
+    /// <summary>Checks a string against the schema's <c>format</c> and <c>pattern</c>.</summary>
     private static void ValidateString(Shape shape, string text, string path, List<string> differences)
     {
         var valid = shape.Format switch
@@ -172,6 +207,10 @@ public sealed partial class ContractSchema
         }
     }
 
+    /// <summary>
+    /// Checks an object for missing required properties and for properties the contract doesn't
+    /// declare, then checks each property's value against its schema.
+    /// </summary>
     private static void ValidateObject(Shape shape, JsonElement value, string path, List<string> differences)
     {
         foreach (var required in shape.Required.Order(StringComparer.Ordinal))
@@ -200,6 +239,7 @@ public sealed partial class ContractSchema
         }
     }
 
+    /// <summary>Whether a JSON value's kind is one of the schema's types; a whole number also satisfies <c>integer</c>.</summary>
     private static bool Allows(JsonSchemaType type, JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.Null => type.HasFlag(JsonSchemaType.Null),
@@ -211,12 +251,15 @@ public sealed partial class ContractSchema
         _ => false,
     };
 
+    /// <summary>Whether a JSON number has no fractional part.</summary>
     private static bool IsInteger(JsonElement value) =>
         value.TryGetInt64(out _) || (value.TryGetDecimal(out var d) && d == decimal.Truncate(d));
 
+    /// <summary>Names the schema's types for a difference message, for example <c>string or null</c>.</summary>
     private static string Describe(JsonSchemaType type) =>
         string.Join(" or ", Enum.GetValues<JsonSchemaType>().Where(t => type.HasFlag(t)).Select(t => t.ToString().ToLowerInvariant()));
 
+    /// <summary>Names a JSON value's kind for a difference message, telling integers from other numbers.</summary>
     private static string Describe(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.Number => IsInteger(value) ? "integer" : "number",
@@ -225,30 +268,45 @@ public sealed partial class ContractSchema
     };
 
     // RFC 3339 date-time: a full date, a time and an offset or Z.
+    /// <summary>The shape of a <c>date-time</c> value, which <c>DateTimeOffset.TryParse</c> alone accepts too loosely.</summary>
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$", RegexOptions.CultureInvariant)]
     private static partial Regex DateTimePattern();
+
+    #endregion
+
+    #region Nested types
 
     /// <summary>A schema with its <c>$ref</c> and <c>allOf</c> parts merged into one view.</summary>
     private sealed class Shape
     {
+        /// <summary>The allowed JSON types, from the first merged part that declares any; <c>null</c> allows every type.</summary>
         public JsonSchemaType? Type { get; private set; }
 
+        /// <summary>The declared properties of every merged part; the first declaration of a name wins.</summary>
         public Dictionary<string, IOpenApiSchema> Properties { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>The required property names of every merged part.</summary>
         public HashSet<string> Required { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>The schema that undeclared properties must match, if a part gives one.</summary>
         public IOpenApiSchema? AdditionalProperties { get; private set; }
 
+        /// <summary>Whether undeclared properties are allowed; <c>false</c> as soon as one part forbids them.</summary>
         public bool AdditionalPropertiesAllowed { get; private set; } = true;
 
+        /// <summary>The schema of an array's items, if a part gives one.</summary>
         public IOpenApiSchema? Items { get; private set; }
 
+        /// <summary>The allowed values, if a part lists them.</summary>
         public IList<JsonNode>? Enum { get; private set; }
 
+        /// <summary>The string format, such as <c>uuid</c> or <c>date-time</c>.</summary>
         public string? Format { get; private set; }
 
+        /// <summary>The regular expression a string must match.</summary>
         public string? Pattern { get; private set; }
 
+        /// <summary>The root schema's <c>oneOf</c> branches; <c>oneOf</c> inside <c>allOf</c> is unsupported.</summary>
         public IList<IOpenApiSchema>? OneOf { get; private set; }
 
         /// <summary>The merged view, or <c>null</c> after reporting an unsupported construct.</summary>
@@ -258,6 +316,10 @@ public sealed partial class ContractSchema
             return shape.Merge(schema, path, differences, isRoot: true) ? shape : null;
         }
 
+        /// <summary>
+        /// Folds one schema (after resolving its <c>$ref</c>) and its <c>allOf</c> parts into this
+        /// view; <c>false</c> after reporting an unsupported construct.
+        /// </summary>
         private bool Merge(IOpenApiSchema schema, string path, List<string> differences, bool isRoot)
         {
             if (schema is OpenApiSchemaReference reference)
@@ -314,4 +376,6 @@ public sealed partial class ContractSchema
             return true;
         }
     }
+
+    #endregion
 }

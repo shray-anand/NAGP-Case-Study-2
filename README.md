@@ -12,7 +12,7 @@ component library, and event-driven processing. The full design is in
 
 | Folder | Contents |
 |---|---|
-| [`backend/`](backend/) | The .NET solution: the shared `building-blocks` library and the six services, each with its tests and Dockerfile |
+| [`backend/`](backend/) | The .NET solution: the shared `building-blocks` libraries (`TeamPulse.BuildingBlocks`, and `TeamPulse.BuildingBlocks.Persistence` for the services with a Postgres database) and the six services, each with its tests and Dockerfile |
 | [`frontend/`](frontend/) | The SvelteKit app (`web`) and the Stencil component library with the design tokens (`ui-components`) |
 | [`infra/`](infra/) | Infrastructure. `infra/local/` holds the local stand-ins for AWS and the smoke checks |
 | [`contracts/`](contracts/) | The OpenAPI and event contracts, shared by the backend and the frontend |

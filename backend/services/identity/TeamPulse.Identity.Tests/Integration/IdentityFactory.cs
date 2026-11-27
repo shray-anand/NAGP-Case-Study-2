@@ -8,14 +8,13 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TeamPulse.BuildingBlocks.Security;
 using TeamPulse.BuildingBlocks.Testing;
-using TeamPulse.Identity.Data;
-using TeamPulse.Identity.Security;
+using TeamPulse.Identity.Domain.Teams;
+using TeamPulse.Identity.Domain.Users;
+using TeamPulse.Identity.Infrastructure.Persistence;
 
 namespace TeamPulse.Identity.Tests.Integration;
-
-/// <summary>A user the factory inserted directly, with the values it used.</summary>
-public sealed record SeededUser(Guid Id, string Email, string Password, string DisplayName, string Role, Guid TeamId, Guid? ManagedTeamId);
 
 /// <summary>
 /// Hosts Identity against its own fresh database in the assembly's Postgres container (research
@@ -36,21 +35,43 @@ public sealed record SeededUser(Guid Id, string Email, string Password, string D
 /// </remarks>
 public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
 {
+    #region Constants and fields
+
+    /// <summary>The initial administrator's address, which the service creates at startup.</summary>
     public const string AdminEmail = "admin@teampulse.local";
+
+    /// <summary>The sign-in route, relative to the host.</summary>
     public const string SignInPath = "/api/identity/sessions";
 
+    /// <summary>The Identity OpenAPI contract, loaded once for every factory (FR-037).</summary>
     private static readonly Lazy<ContractSchema> Contract = new(() => ContractSchema.Load("identity"));
 
+    /// <summary>The assembly's Postgres container, which holds this factory's database.</summary>
     private readonly PostgresFixture _postgres;
+
+    /// <summary>The values that must never appear in a log entry (SC-007), compared ignoring case.</summary>
     private readonly ConcurrentDictionary<string, byte> _sensitive = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Settings that replace the defaults; a null value removes the setting.</summary>
     private readonly Dictionary<string, string?> _overrides;
+
+    /// <summary>Whether the log scan has run, so a second dispose doesn't scan again.</summary>
     private bool _scanned;
 
+    #endregion
+
+    #region Constructors
+
+    /// <summary>A factory with a fresh database, as an xUnit class fixture.</summary>
     public IdentityFactory(PostgresFixture postgres)
         : this(postgres, databaseName: null, overrides: null)
     {
     }
 
+    /// <summary>
+    /// A factory against <paramref name="databaseName"/>, or a fresh database when null, with
+    /// <paramref name="overrides"/> applied to the settings.
+    /// </summary>
     private IdentityFactory(PostgresFixture postgres, string? databaseName, IReadOnlyDictionary<string, string?>? overrides)
     {
         _postgres = postgres;
@@ -61,6 +82,10 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         DefaultClientAddress = NewClientAddress();
     }
 
+    #endregion
+
+    #region Properties
+
     /// <summary>This factory's database, created by <see cref="InitializeAsync"/> when not given.</summary>
     public string? DatabaseName { get; private set; }
 
@@ -70,7 +95,12 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
     /// <summary>The <c>X-Forwarded-For</c> address sign-ins use unless a test gives another.</summary>
     public string DefaultClientAddress { get; }
 
+    /// <summary>The Postgres container, so tests can create more databases or start a second factory.</summary>
     public PostgresFixture Postgres => _postgres;
+
+    #endregion
+
+    #region Public methods
 
     /// <summary>
     /// A second factory against an existing database, for restart and race tests. Settings in
@@ -80,12 +110,11 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         PostgresFixture postgres, string databaseName, IReadOnlyDictionary<string, string?>? overrides = null) =>
         new(postgres, databaseName, overrides);
 
+    /// <summary>Creates this factory's database before the first test, unless one was given.</summary>
     public async ValueTask InitializeAsync()
     {
         DatabaseName ??= await _postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
     }
-
-    // ---- Sensitive values -------------------------------------------------------------------------
 
     /// <summary>Records <paramref name="value"/> for the log scan and returns it.</summary>
     public string Sensitive(string value)
@@ -95,12 +124,16 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         return value;
     }
 
+    /// <summary>A unique, recorded email address in the reserved <c>example.test</c> domain.</summary>
     public string NewEmail(string prefix = "user") => Sensitive($"{prefix}-{Suffix()}@example.test");
 
+    /// <summary>A unique, recorded display name.</summary>
     public string NewDisplayName(string prefix = "Ana") => Sensitive($"{prefix} {Suffix()}");
 
+    /// <summary>A unique, recorded team name.</summary>
     public string NewTeamName(string prefix = "Team") => Sensitive($"{prefix} {Suffix()}");
 
+    /// <summary>A unique, recorded password that meets the password rules.</summary>
     public string NewPassword() => Sensitive($"pw-{Suffix()}-{Suffix()}-{Suffix()}");
 
     /// <summary>A random address from the IPv6 documentation range 2001:db8::/32.</summary>
@@ -119,8 +152,7 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         return token;
     }
 
-    // ---- Seeding and direct database access ---------------------------------------------------------
-
+    /// <summary>Inserts a team directly, with a recorded name.</summary>
     public async Task<Team> SeedTeamAsync(string? name = null)
     {
         var team = Team.Create(name is null ? NewTeamName() : Sensitive(name), DateTimeOffset.UtcNow);
@@ -155,20 +187,20 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
             managedTeamId = null;
         }
 
+        // Through the aggregate, so seeded rows satisfy the same rules as real ones.
         var now = DateTimeOffset.UtcNow;
-        var user = new User
+        var hash = Services.GetRequiredService<PasswordHashing>().Hash(password);
+        var user = User.Register(EmailAddress.Create(email), displayName, hash, teamId.Value, now);
+        if (role != UserRole.Employee.Value)
         {
-            Id = Guid.CreateVersion7(),
-            Email = email.Trim().ToLowerInvariant(),
-            DisplayName = displayName,
-            PasswordHash = Services.GetRequiredService<PasswordHashing>().Hash(password),
-            Role = role,
-            TeamId = teamId.Value,
-            ManagedTeamId = managedTeamId,
-            Status = status,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
+            user.ChangeRole(UserRole.Parse(role), managedTeamId, otherActiveAdministrators: 1, now);
+        }
+
+        if (status != AccountStatus.Active.Value)
+        {
+            user.ChangeStatus(AccountStatus.Parse(status), otherActiveAdministrators: 1, now);
+        }
+
         await WithDbAsync(async db =>
         {
             db.Users.Add(user);
@@ -177,22 +209,30 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         return new SeededUser(user.Id, email, password, displayName, role, teamId.Value, managedTeamId);
     }
 
-    public Task<User?> ReadUserAsync(Guid id) =>
-        WithDbAsync(db => db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, TestContext.Current.CancellationToken));
+    /// <summary>The stored account with ID <paramref name="id"/>, or null.</summary>
+    public async Task<StoredUser?> ReadUserAsync(Guid id) => StoredUser.From(await WithDbAsync(db =>
+        db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, TestContext.Current.CancellationToken)));
 
-    public Task<User?> ReadUserByEmailAsync(string email) =>
-        WithDbAsync(db => db.Users.AsNoTracking().FirstOrDefaultAsync(
-            u => u.Email == email.Trim().ToLowerInvariant(), TestContext.Current.CancellationToken));
+    /// <summary>The stored account with address <paramref name="email"/>, or null.</summary>
+    public async Task<StoredUser?> ReadUserByEmailAsync(string email)
+    {
+        var address = EmailAddress.Create(email);
+        return StoredUser.From(await WithDbAsync(db =>
+            db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == address, TestContext.Current.CancellationToken)));
+    }
 
+    /// <summary>Sets a status directly, bypassing the aggregate's rules.</summary>
     public Task SetStatusAsync(Guid id, string status) => WithDbAsync(db =>
         db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(
-            s => s.SetProperty(u => u.Status, status), TestContext.Current.CancellationToken));
+            s => s.SetProperty(u => u.Status, AccountStatus.Parse(status)), TestContext.Current.CancellationToken));
 
+    /// <summary>Sets a role directly, bypassing the aggregate's rules.</summary>
     public Task SetRoleAsync(Guid id, string role, Guid? managedTeamId) => WithDbAsync(db =>
         db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(
-            s => s.SetProperty(u => u.Role, role).SetProperty(u => u.ManagedTeamId, managedTeamId),
+            s => s.SetProperty(u => u.Role, UserRole.Parse(role)).SetProperty(u => u.ManagedTeamId, managedTeamId),
             TestContext.Current.CancellationToken));
 
+    /// <summary>Runs <paramref name="action"/> against a database context in its own service scope.</summary>
     public async Task WithDbAsync(Func<IdentityDbContext, Task> action)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -200,14 +240,13 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         await action(scope.ServiceProvider.GetRequiredService<IdentityDbContext>());
     }
 
+    /// <summary>Runs <paramref name="action"/> against a database context in its own service scope and returns its result.</summary>
     public async Task<T> WithDbAsync<T>(Func<IdentityDbContext, Task<T>> action)
     {
         ArgumentNullException.ThrowIfNull(action);
         await using var scope = Services.CreateAsyncScope();
         return await action(scope.ServiceProvider.GetRequiredService<IdentityDbContext>());
     }
-
-    // ---- HTTP helpers -------------------------------------------------------------------------------
 
     /// <summary>A client that sends <paramref name="token"/> as a bearer token, if given.</summary>
     public HttpClient CreateClient(string? token)
@@ -242,6 +281,7 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         return RecordToken(body.GetProperty("accessToken").GetString()!);
     }
 
+    /// <summary>Signs in as the initial administrator and returns the recorded access token.</summary>
     public Task<string> AdminTokenAsync() => SignInAsync(AdminEmail, AdminPassword);
 
     /// <summary>
@@ -261,8 +301,14 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         return body;
     }
 
-    // ---- Hosting --------------------------------------------------------------------------------------
+    #endregion
 
+    #region Protected methods
+
+    /// <summary>
+    /// Adds the signing key, this factory's database settings and the initial-administrator password
+    /// to the host's configuration, then applies the overrides.
+    /// </summary>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -292,6 +338,7 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(settings));
     }
 
+    /// <summary>Disposes the host, then runs the SC-007 log scan once.</summary>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
@@ -302,6 +349,11 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         }
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>SC-007: throws when any captured log entry contains a recorded sensitive value.</summary>
     private void AssertNoSensitiveValuesLogged()
     {
         var leaks = Logs.Entries
@@ -316,7 +368,11 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
         }
     }
 
+    /// <summary>A random six-character hex suffix that makes generated values unique.</summary>
     private static string Suffix() => Hex(3);
 
+    /// <summary>The lower-case hex of <paramref name="bytes"/> random bytes.</summary>
     private static string Hex(int bytes) => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(bytes));
+
+    #endregion
 }

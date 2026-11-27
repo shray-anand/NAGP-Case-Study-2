@@ -10,6 +10,10 @@ namespace TeamPulse.BuildingBlocks;
 /// <c>null</c> for a service with no public API (Notification).</param>
 public sealed record TeamPulseServiceDescriptor(string Name, string? PathPrefix)
 {
+    #region Properties
+
     /// <summary>True when the service exposes a public API behind the gateway.</summary>
     public bool HasPublicApi => PathPrefix is not null;
+
+    #endregion
 }

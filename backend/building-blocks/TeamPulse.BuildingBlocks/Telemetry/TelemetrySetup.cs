@@ -7,9 +7,6 @@ using OpenTelemetry.Trace;
 
 namespace TeamPulse.BuildingBlocks.Telemetry;
 
-/// <summary>Whether this process exports telemetry over OTLP.</summary>
-public sealed record TelemetryExport(bool Enabled);
-
 /// <summary>
 /// OpenTelemetry tracing and log export (research R11). Export is on only when
 /// <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is set; an unreachable collector never fails a request
@@ -17,8 +14,21 @@ public sealed record TelemetryExport(bool Enabled);
 /// </summary>
 internal static class TelemetrySetup
 {
+    #region Constants and fields
+
+    /// <summary>The standard OTLP setting whose presence turns export on.</summary>
     public const string EndpointSetting = "OTEL_EXPORTER_OTLP_ENDPOINT";
 
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Registers tracing of incoming requests (except <c>/health</c>) and outgoing HTTP calls, and
+    /// log export with scopes, exporting both only when an endpoint is configured.
+    /// </summary>
+    /// <param name="builder">The application builder.</param>
+    /// <param name="service">The service, whose name becomes <c>service.name</c>.</param>
     public static void AddTeamPulseTelemetry(WebApplicationBuilder builder, TeamPulseServiceDescriptor service)
     {
         var exportEnabled = !string.IsNullOrWhiteSpace(builder.Configuration[EndpointSetting]);
@@ -52,4 +62,6 @@ internal static class TelemetrySetup
                     options.IncludeFormattedMessage = true;
                 });
     }
+
+    #endregion
 }

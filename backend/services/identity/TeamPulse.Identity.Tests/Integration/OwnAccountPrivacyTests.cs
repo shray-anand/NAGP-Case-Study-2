@@ -14,6 +14,12 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// </summary>
 public sealed partial class OwnAccountPrivacyTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
+    #region Tests
+
+    /// <summary>
+    /// FR-027, US5: no endpoint outside <c>/admin</c> returns another person's ID, email address or
+    /// display name to an employee, or to a manager of that person's team.
+    /// </summary>
     [Fact]
     public async Task No_endpoint_outside_admin_returns_another_persons_account_to_an_employee_or_manager()
     {
@@ -44,6 +50,7 @@ public sealed partial class OwnAccountPrivacyTests(IdentityFactory factory) : IC
         }
     }
 
+    /// <summary>FR-027: an employee's 403 from an admin operation is the same for an existing account and a made-up ID.</summary>
     [Fact]
     public async Task An_employee_cannot_tell_whether_an_account_exists_from_an_admin_operation()
     {
@@ -57,6 +64,7 @@ public sealed partial class OwnAccountPrivacyTests(IdentityFactory factory) : IC
         Assert.Equal(existing, missing);
     }
 
+    /// <summary>FR-017: the public team list returns only IDs and names, even to a signed-in caller.</summary>
     [Fact]
     public async Task The_team_list_returns_only_ids_and_names_even_with_a_token()
     {
@@ -70,6 +78,7 @@ public sealed partial class OwnAccountPrivacyTests(IdentityFactory factory) : IC
         Assert.All(page.GetProperty("items").EnumerateArray(), item => Assert.Equal(["id", "name"], item.EnumerateObject().Select(p => p.Name)));
     }
 
+    /// <summary>FR-026: a manager's own account includes their managed team's ID and name.</summary>
     [Fact]
     public async Task A_manager_sees_their_managed_team_in_their_own_account()
     {
@@ -86,6 +95,14 @@ public sealed partial class OwnAccountPrivacyTests(IdentityFactory factory) : IC
         Assert.Equal(managed.Name, account.GetProperty("managedTeam").GetProperty("name").GetString());
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// The 403 body for a role change on <paramref name="userId"/>, without the fields that differ
+    /// per request, so two bodies can be compared.
+    /// </summary>
     private static async Task<string> ForbiddenBodyAsync(HttpClient client, Guid userId)
     {
         using var content = new StringContent("""{"role":"admin"}""", Encoding.UTF8, "application/json");
@@ -100,6 +117,10 @@ public sealed partial class OwnAccountPrivacyTests(IdentityFactory factory) : IC
             .ToDictionary(p => p.Name, p => p.Value.ToString()));
     }
 
+    /// <summary>
+    /// Every Identity endpoint outside <c>/admin</c>, with a placeholder UUID in place of each route
+    /// parameter and <c>v1</c> as the OpenAPI document name.
+    /// </summary>
     private List<(string Method, string Path)> NonAdminOperations() =>
         factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
@@ -111,6 +132,9 @@ public sealed partial class OwnAccountPrivacyTests(IdentityFactory factory) : IC
                 RouteParameter().Replace(e.RoutePattern.RawText!.Replace("{documentName}", "v1", StringComparison.Ordinal), Guid.CreateVersion7().ToString()))))
             .ToList();
 
+    /// <summary>Matches a route parameter such as <c>{id}</c>.</summary>
     [GeneratedRegex(@"\{[^}]+\}")]
     private static partial Regex RouteParameter();
+
+    #endregion
 }

@@ -12,6 +12,13 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// </summary>
 public sealed class LogPrivacyTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
+    #region Tests
+
+    /// <summary>
+    /// SC-007, FR-039, SC-008: a flow through team creation, registration, sign-ins, throttling and
+    /// admin changes logs no email, name, password, token, hash or client address, and exactly one
+    /// <c>auth_failed</c> per failed sign-in.
+    /// </summary>
     [Fact]
     public async Task A_full_flow_logs_no_personal_or_secret_value_and_one_auth_failed_per_failure()
     {
@@ -109,4 +116,6 @@ public sealed class LogPrivacyTests(IdentityFactory factory) : IClassFixture<Ide
         Assert.NotEmpty(factory.Logs.WithEvent("team_created"));
         Assert.NotEmpty(factory.Logs.WithEvent("signed_in"));
     }
+
+    #endregion
 }

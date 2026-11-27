@@ -543,3 +543,55 @@ cores, 12 threads, under WSL 2):
   app tests. `smoke all` passes, including the Loki search.
 - **gitleaks** (v8.30.1, `dir` mode over the files git would commit) found no leaks. A test's fake
   attempt key had matched the generic API-key rule, and was changed to a plainly non-secret value.
+
+## R16. Restructuring after review: domain model, shared plumbing, conventions
+
+The owner reviewed the built slice and asked for three changes. System design D16 was revised and
+D18 and D19 were added before the code changed.
+
+- **Identity is a domain model (D16, revised).** Identity had been a transaction script. It now has
+  one project with `Domain/`, `Application/`, `Infrastructure/` and `Api/` folders.
+  - **`User` aggregate:** no public setters. `Register`, `CreateAdministrator`, `ChangeRole`,
+    `ChangeStatus` and `ReplacePasswordHash` enforce the manager and managed-team rule and the
+    last-active-administrator rule (FR-020, FR-023). Refusals throw `DomainException` with a
+    `DomainRule`.
+  - **Other aggregates and value objects:** `Team` (name rules, normalised name) and the value
+    objects `EmailAddress`, `UserRole` and `AccountStatus`. They are stored as strings through EF
+    Core value converters.
+  - **Application layer:** one handler class per use case, with no mediator library. Handlers
+    return `Result<T>`; `Api/` maps failures to the same ProblemDetails as before.
+    `AdministratorChange` takes the advisory lock, counts the other active administrators and
+    calls the aggregate.
+  - **Infrastructure layer:** repositories for the aggregates, the unit of work (which turns a
+    unique violation into `DuplicateKeyException`) and read-side queries that bypass the
+    aggregates. Users reference teams by ID only, so the queries join explicitly.
+  - **Behaviour:** the contract, the schema and the migration are unchanged.
+    `dotnet ef migrations has-pending-model-changes` reports no changes.
+- **Shared plumbing (D18).**
+  - **`TeamPulse.BuildingBlocks.Persistence`** (new) holds the database options and validator, the
+    generic `DatabaseInitializer<TContext>` with `IDatabaseSeeder<TContext>` hooks, the
+    unique-violation check and the EF Core log filters. Identity's initial administrator is now a
+    seeder that calls an application handler. The startup events moved with the initializer:
+    `DatabaseUnavailable` is now event 1101 in category `TeamPulse.Persistence`, and its event
+    name is unchanged.
+  - **BuildingBlocks** now holds `PasswordHashing`, `SigningOptions` and its validator,
+    `TokenIssuer` (which returns `IssuedToken`; Identity maps it to `SessionResponse`) and
+    `ClientAddress`, registered with `AddTeamPulseTokenIssuing()`.
+  - **Tests:** the unit tests of the moved code moved to `TeamPulse.BuildingBlocks.Tests`.
+- **`TeamPulseAuthMiddleware` (D19).** It runs after JwtBearer and before authorization, in every
+  service.
+  - **What it does:** it stores the `CallerContext` as a request feature, which endpoint binding
+    reads. It adds `callerId`, `callerRole` and `callerTeamId` to every log entry written during
+    the request, and tags the span with `enduser.id` and `enduser.role`.
+  - **Why the claims check stayed in JwtBearer:** the fallback policy re-runs JwtBearer, which
+    would restore a principal that the middleware had rejected. Anonymous endpoints would also
+    start refusing requests that carry a stale token.
+- **C# conventions.** These are now in CLAUDE.md.
+  - **Documentation:** an XML `<summary>` on every type and member, plus `<param>`, `<returns>` and
+    `<exception>` on public and protected production methods. `GenerateDocumentationFile` makes a
+    missing public comment a build error (CS1591).
+  - **Layout:** `#region` blocks in a fixed order, and one top-level type per file.
+- **Flaky test found.** `TelemetryTests.The_request_span_carries_the_correlation_id_tag` read the
+  exported spans as soon as the response arrived. The server span ends when the pipeline finishes,
+  which can be after that. This was the unidentified intermittent BuildingBlocks failure noted in
+  R15. The test now waits up to 5 seconds for the span.

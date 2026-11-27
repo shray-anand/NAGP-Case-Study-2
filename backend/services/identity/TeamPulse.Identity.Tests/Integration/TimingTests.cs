@@ -3,10 +3,6 @@ using System.Net;
 
 namespace TeamPulse.Identity.Tests.Integration;
 
-/// <summary>Runs alone, so other test classes' hashing doesn't skew the timings.</summary>
-[CollectionDefinition(nameof(TimingCollection), DisableParallelization = true)]
-public sealed class TimingCollection;
-
 /// <summary>
 /// Failures take about the same time whatever their cause (SC-006, FR-012): an unknown email
 /// address still runs a hash, and so does a throttled attempt.
@@ -14,9 +10,22 @@ public sealed class TimingCollection;
 [Collection(nameof(TimingCollection))]
 public sealed class TimingTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
+    #region Constants and fields
+
+    /// <summary>The number of timed sign-ins per failure cause; odd, so the median is one sample.</summary>
     private const int Samples = 21;
+
+    /// <summary>The largest relative difference allowed between two medians.</summary>
     private const double Tolerance = 0.20;
 
+    #endregion
+
+    #region Tests
+
+    /// <summary>
+    /// SC-006, FR-012: the median times of unknown-email and throttled failures are within 20% of the
+    /// wrong-password median.
+    /// </summary>
     [Fact]
     public async Task Unknown_email_wrong_password_and_throttled_failures_take_similar_time()
     {
@@ -55,6 +64,11 @@ public sealed class TimingTests(IdentityFactory factory) : IClassFixture<Identit
         AssertWithin(throttledMedian, wrongMedian, "throttled");
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Times one sign-in, in milliseconds, and asserts that it failed with 401.</summary>
     private async Task<double> TimeAsync(string email, string password, string client)
     {
         var started = Stopwatch.GetTimestamp();
@@ -64,12 +78,14 @@ public sealed class TimingTests(IdentityFactory factory) : IClassFixture<Identit
         return elapsed;
     }
 
+    /// <summary>The median of <paramref name="values"/>, which resists outliers from GC pauses.</summary>
     private static double Median(List<double> values)
     {
         var sorted = values.Order().ToList();
         return sorted[sorted.Count / 2];
     }
 
+    /// <summary>Asserts that <paramref name="actual"/> is within <see cref="Tolerance"/> of <paramref name="reference"/>.</summary>
     private static void AssertWithin(double actual, double reference, string what)
     {
         var difference = Math.Abs(actual - reference) / reference;
@@ -77,4 +93,6 @@ public sealed class TimingTests(IdentityFactory factory) : IClassFixture<Identit
             difference < Tolerance,
             $"The {what} median ({actual:F1} ms) differs from the wrong-password median ({reference:F1} ms) by {difference:P0}");
     }
+
+    #endregion
 }

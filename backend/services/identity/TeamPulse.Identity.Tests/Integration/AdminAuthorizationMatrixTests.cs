@@ -14,8 +14,19 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// </summary>
 public sealed partial class AdminAuthorizationMatrixTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
+    #region Constants and fields
+
+    /// <summary>The route prefix that every administrator operation shares.</summary>
     private const string AdminPrefix = "/api/identity/admin";
 
+    #endregion
+
+    #region Tests
+
+    /// <summary>
+    /// FR-038, SC-005: every served admin operation answers 403 to employees and managers and 401 to
+    /// anonymous callers, with a body that matches the contract.
+    /// </summary>
     [Fact]
     public async Task Every_admin_operation_refuses_employees_managers_and_anonymous_callers()
     {
@@ -51,6 +62,10 @@ public sealed partial class AdminAuthorizationMatrixTests(IdentityFactory factor
         }
     }
 
+    /// <summary>
+    /// FR-038: the endpoints the matrix discovers are exactly the contract's admin operations, so none
+    /// is silently skipped.
+    /// </summary>
     [Fact]
     public void The_matrix_covers_every_admin_operation_in_the_contract()
     {
@@ -58,6 +73,10 @@ public sealed partial class AdminAuthorizationMatrixTests(IdentityFactory factor
 
         Assert.Equal(["adminCreateTeam", "adminListTeams", "adminListUsers", "adminSetRole", "adminSetStatus"], served);
     }
+
+    #endregion
+
+    #region Private methods
 
     /// <summary>Every admin endpoint, with a placeholder UUID in place of each route parameter.</summary>
     private List<(string Method, string Path, string OperationId)> AdminOperations() =>
@@ -70,6 +89,9 @@ public sealed partial class AdminAuthorizationMatrixTests(IdentityFactory factor
                 e.Metadata.GetMetadata<EndpointNameMetadata>()?.EndpointName ?? $"{method} {e.RoutePattern.RawText}")))
             .ToList();
 
+    /// <summary>Matches a route parameter such as <c>{id}</c>.</summary>
     [GeneratedRegex(@"\{[^}]+\}")]
     private static partial Regex RouteParameter();
+
+    #endregion
 }

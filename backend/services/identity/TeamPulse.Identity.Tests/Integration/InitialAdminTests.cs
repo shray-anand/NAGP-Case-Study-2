@@ -1,10 +1,17 @@
 using Microsoft.EntityFrameworkCore;
+using TeamPulse.Identity.Domain.Users;
 
 namespace TeamPulse.Identity.Tests.Integration;
 
 /// <summary>The initial administrator (FR-028, FR-030, research R5).</summary>
 public sealed class InitialAdminTests(PostgresFixture postgres)
 {
+    #region Tests
+
+    /// <summary>
+    /// FR-028: the first start creates the Administration team and one active administrator in it,
+    /// and logs <c>initial_admin_created</c> with their IDs.
+    /// </summary>
     [Fact]
     public async Task The_first_start_creates_the_initial_team_and_one_active_administrator()
     {
@@ -27,6 +34,10 @@ public sealed class InitialAdminTests(PostgresFixture postgres)
         Assert.Equal(team.Id, created["teamId"]);
     }
 
+    /// <summary>
+    /// FR-030: a restart with a different configured password keeps the original hash, creates no
+    /// second administrator, and the original password still signs in.
+    /// </summary>
     [Fact]
     public async Task A_restart_with_another_password_changes_nothing()
     {
@@ -54,6 +65,7 @@ public sealed class InitialAdminTests(PostgresFixture postgres)
         await second.SignInAsync(IdentityFactory.AdminEmail, originalPassword);
     }
 
+    /// <summary>FR-030: when an account already has the configured address, startup neither promotes it nor creates another administrator.</summary>
     [Fact]
     public async Task An_existing_user_with_the_configured_email_is_left_untouched()
     {
@@ -80,6 +92,7 @@ public sealed class InitialAdminTests(PostgresFixture postgres)
         Assert.Equal(1, await CountAdminsAsync(second));
     }
 
+    /// <summary>FR-030, research R5: two instances racing on one empty database create exactly one administrator between them.</summary>
     [Fact]
     public async Task Two_instances_starting_against_one_empty_database_create_exactly_one_administrator()
     {
@@ -96,6 +109,10 @@ public sealed class InitialAdminTests(PostgresFixture postgres)
         Assert.Single(a.Logs.WithEvent("initial_admin_created").Concat(b.Logs.WithEvent("initial_admin_created")));
     }
 
+    /// <summary>
+    /// FR-004, FR-028: a missing or under-12-character initial password stops startup with a log
+    /// entry that names <c>InitialAdmin__Password</c> but never contains the value.
+    /// </summary>
     [Theory]
     [InlineData(null)]
     [InlineData("eleven-char")]
@@ -115,6 +132,13 @@ public sealed class InitialAdminTests(PostgresFixture postgres)
         }
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>The number of administrator accounts, whatever their status, in <paramref name="factory"/>'s database.</summary>
     private static Task<int> CountAdminsAsync(IdentityFactory factory) =>
-        factory.WithDbAsync(db => db.Users.CountAsync(u => u.Role == "admin", TestContext.Current.CancellationToken));
+        factory.WithDbAsync(db => db.Users.CountAsync(u => u.Role == UserRole.Admin, TestContext.Current.CancellationToken));
+
+    #endregion
 }

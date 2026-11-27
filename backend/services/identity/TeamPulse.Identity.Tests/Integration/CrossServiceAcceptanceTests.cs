@@ -17,8 +17,19 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// </summary>
 public sealed class CrossServiceAcceptanceTests(PostgresFixture postgres)
 {
+    #region Constants and fields
+
+    /// <summary>The test host's route that echoes the caller context it built from the token.</summary>
     private const string WhoAmI = TeamPulseTestHost.Prefix + "/whoami";
 
+    #endregion
+
+    #region Tests
+
+    /// <summary>
+    /// SC-004: with Identity stopped, a host holding only the public key accepts administrator and
+    /// manager sessions with the right caller context, and refuses a session edited to claim another role.
+    /// </summary>
     [Fact]
     public async Task Identity_sessions_are_accepted_by_a_service_with_only_the_public_key()
     {
@@ -68,6 +79,11 @@ public sealed class CrossServiceAcceptanceTests(PostgresFixture postgres)
         }
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary><paramref name="token"/> with its payload's role claim replaced and its original signature kept.</summary>
     private static string WithRole(string token, string role)
     {
         var parts = token.Split('.');
@@ -76,4 +92,6 @@ public sealed class CrossServiceAcceptanceTests(PostgresFixture postgres)
         parts[1] = Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(payload.ToJsonString()));
         return string.Join('.', parts);
     }
+
+    #endregion
 }

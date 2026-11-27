@@ -1,8 +1,8 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using TeamPulse.BuildingBlocks.Authentication;
-using TeamPulse.Identity.Data;
-using TeamPulse.Identity.Security;
+using TeamPulse.Identity.Application.Accounts;
+using TeamPulse.Identity.Infrastructure.Persistence;
 
 namespace TeamPulse.Identity.Tests.Integration;
 
@@ -12,6 +12,12 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// </summary>
 public sealed class ThrottleTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
+    #region Tests
+
+    /// <summary>
+    /// FR-014: five failures lock the email and client address pair, so a sixth attempt with the right
+    /// password fails and is recorded as throttled.
+    /// </summary>
     [Fact]
     public async Task Five_failures_lock_the_pair_and_the_sixth_attempt_is_throttled_even_with_the_right_password()
     {
@@ -31,6 +37,7 @@ public sealed class ThrottleTests(IdentityFactory factory) : IClassFixture<Ident
         Assert.NotNull(row.LockedUntil);
     }
 
+    /// <summary>FR-014: the lock applies to one pair only, so the same address signs in from another client address.</summary>
     [Fact]
     public async Task The_same_email_from_another_client_address_still_signs_in()
     {
@@ -41,6 +48,7 @@ public sealed class ThrottleTests(IdentityFactory factory) : IClassFixture<Ident
         await factory.SignInAsync(user.Email, user.Password, factory.NewClientAddress());
     }
 
+    /// <summary>Research R6: attempts during a lock, right or wrong, don't change the failure count, the lock end or the window start.</summary>
     [Fact]
     public async Task Throttled_attempts_leave_the_row_unchanged()
     {
@@ -59,6 +67,7 @@ public sealed class ThrottleTests(IdentityFactory factory) : IClassFixture<Ident
         Assert.Equal(before.WindowStartedAt, after.WindowStartedAt);
     }
 
+    /// <summary>Research R6: a successful sign-in before the lock clears the pair's failures by deleting its row.</summary>
     [Fact]
     public async Task A_successful_sign_in_deletes_the_row()
     {
@@ -72,6 +81,7 @@ public sealed class ThrottleTests(IdentityFactory factory) : IClassFixture<Ident
         Assert.Null(await RowAsync(user.Email, client));
     }
 
+    /// <summary>FR-014: a failure after the 15-minute window has passed starts a new window instead of locking.</summary>
     [Fact]
     public async Task Failures_spread_over_more_than_15_minutes_do_not_lock()
     {
@@ -88,6 +98,7 @@ public sealed class ThrottleTests(IdentityFactory factory) : IClassFixture<Ident
         await factory.SignInAsync(user.Email, user.Password, client);
     }
 
+    /// <summary>FR-014: once the lock's end time has passed, the right password signs in again.</summary>
     [Fact]
     public async Task The_lock_ends_when_locked_until_passes()
     {
@@ -100,6 +111,11 @@ public sealed class ThrottleTests(IdentityFactory factory) : IClassFixture<Ident
         await factory.SignInAsync(user.Email, user.Password, client);
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Makes <paramref name="times"/> sign-ins with a wrong password and asserts that each fails.</summary>
     private async Task FailAsync(string email, string client, int times)
     {
         for (var i = 0; i < times; i++)
@@ -109,12 +125,14 @@ public sealed class ThrottleTests(IdentityFactory factory) : IClassFixture<Ident
         }
     }
 
+    /// <summary>The auth-failure log events for the pair, matched by their opaque attempt key.</summary>
     private IEnumerable<BuildingBlocks.Testing.CapturedLog> AuthFailures(string email, string client)
     {
-        var attemptKey = SignInThrottle.AttemptKey(Key(email, client));
+        var attemptKey = SignInThrottleKey.AttemptKey(Key(email, client));
         return factory.Logs.WithEvent(AuthFailureReasons.EventName).Where(e => Equals(e["attemptKey"], attemptKey));
     }
 
+    /// <summary>The pair's stored throttle row, or null when there is none.</summary>
     private Task<SignInThrottleRow?> RowAsync(string email, string client)
     {
         var key = Key(email, client);
@@ -132,5 +150,8 @@ public sealed class ThrottleTests(IdentityFactory factory) : IClassFixture<Ident
             TestContext.Current.CancellationToken));
     }
 
-    private static string Key(string email, string client) => SignInThrottle.Key(email.Trim().ToLowerInvariant(), client);
+    /// <summary>The pair's throttle key, computed from the normalised address the way the service does.</summary>
+    private static string Key(string email, string client) => SignInThrottleKey.Key(email.Trim().ToLowerInvariant(), client);
+
+    #endregion
 }

@@ -5,6 +5,9 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// <summary>The migrated schema and its database-level rules (data-model.md sections 1 to 3).</summary>
 public sealed class SchemaTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
+    #region Tests
+
+    /// <summary>The startup migration creates exactly the users, teams and sign-in throttle tables.</summary>
     [Fact]
     public async Task The_migration_creates_the_three_tables()
     {
@@ -26,6 +29,7 @@ public sealed class SchemaTests(IdentityFactory factory) : IClassFixture<Identit
         Assert.Equal(["sign_in_throttles", "teams", "users"], tables);
     }
 
+    /// <summary>FR-020: the <c>ck_users_managed_team</c> check refuses a manager row with no managed team.</summary>
     [Fact]
     public async Task A_manager_without_a_managed_team_is_rejected_by_the_database()
     {
@@ -37,6 +41,7 @@ public sealed class SchemaTests(IdentityFactory factory) : IClassFixture<Identit
         Assert.Equal("ck_users_managed_team", error.ConstraintName);
     }
 
+    /// <summary>FR-020: the <c>ck_users_managed_team</c> check refuses a managed team on any role but manager.</summary>
     [Fact]
     public async Task An_employee_with_a_managed_team_is_rejected_by_the_database()
     {
@@ -47,6 +52,7 @@ public sealed class SchemaTests(IdentityFactory factory) : IClassFixture<Identit
         Assert.Equal("ck_users_managed_team", error.ConstraintName);
     }
 
+    /// <summary>The <c>ck_users_role</c> and <c>ck_users_status</c> checks refuse values outside the known sets.</summary>
     [Fact]
     public async Task An_unknown_role_or_status_is_rejected_by_the_database()
     {
@@ -59,6 +65,7 @@ public sealed class SchemaTests(IdentityFactory factory) : IClassFixture<Identit
         Assert.Equal("ck_users_status", status.ConstraintName);
     }
 
+    /// <summary>FR-016: the unique index on the normalised name refuses a second team whose name differs only in case.</summary>
     [Fact]
     public async Task A_second_team_with_the_same_normalized_name_is_rejected()
     {
@@ -76,6 +83,11 @@ public sealed class SchemaTests(IdentityFactory factory) : IClassFixture<Identit
         Assert.Equal("ix_teams_normalized_name", error.ConstraintName);
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Inserts a user row with raw SQL, bypassing the aggregate, so only the database's own rules apply.</summary>
     private async Task InsertUserAsync(string role, Guid teamId, Guid? managedTeamId, string status = "active")
     {
         await using var connection = await OpenAsync();
@@ -95,6 +107,7 @@ public sealed class SchemaTests(IdentityFactory factory) : IClassFixture<Identit
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 
+    /// <summary>An open connection to the factory's database, after starting the service so it is migrated.</summary>
     private async Task<NpgsqlConnection> OpenAsync()
     {
         _ = factory.Services;
@@ -102,4 +115,6 @@ public sealed class SchemaTests(IdentityFactory factory) : IClassFixture<Identit
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         return connection;
     }
+
+    #endregion
 }

@@ -5,6 +5,12 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// <summary>Startup waits for the database (research R5).</summary>
 public sealed class DatabaseStartupTests(PostgresFixture postgres)
 {
+    #region Tests
+
+    /// <summary>
+    /// Research R5: startup retries until a missing database appears, logs that it is waiting
+    /// without the password, and then creates the initial administrator.
+    /// </summary>
     [Fact]
     public async Task Startup_waits_for_a_database_that_is_not_there_yet()
     {
@@ -28,4 +34,6 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres)
         Assert.NotNull(await factory.ReadUserByEmailAsync(IdentityFactory.AdminEmail));
         Assert.All(factory.Logs.WithEvent("DatabaseUnavailable"), e => Assert.DoesNotContain("Password", e.AllText, StringComparison.OrdinalIgnoreCase));
     }
+
+    #endregion
 }

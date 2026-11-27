@@ -8,14 +8,20 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using TeamPulse.BuildingBlocks.Authentication;
 using TeamPulse.BuildingBlocks.Testing;
-using TeamPulse.Identity.Data;
-using TeamPulse.Identity.Security;
+using TeamPulse.BuildingBlocks.Security;
+using TeamPulse.Identity.Application.Accounts;
 
 namespace TeamPulse.Identity.Tests.Integration;
 
 /// <summary>Sign-in (FR-008 to FR-015, US1-1 to US1-4, SC-008).</summary>
 public sealed class SignInTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
+    #region Tests
+
+    /// <summary>
+    /// FR-009, FR-015, US1-1: the initial administrator gets an RS256 session with the subject, role,
+    /// team, issuer and audience claims, a one-hour lifetime and a matching <c>expiresAt</c>.
+    /// </summary>
     [Fact]
     public async Task The_initial_administrator_signs_in_and_gets_a_session_with_the_right_claims()
     {
@@ -41,6 +47,7 @@ public sealed class SignInTests(IdentityFactory factory) : IClassFixture<Identit
         Assert.Single(factory.Logs.WithEvent("signed_in"), e => Equals(e["userId"], admin.Id));
     }
 
+    /// <summary>FR-003, FR-008: sign-in matches the email address ignoring letter case and surrounding spaces.</summary>
     [Fact]
     public async Task The_email_is_compared_ignoring_case_and_surrounding_spaces()
     {
@@ -50,6 +57,7 @@ public sealed class SignInTests(IdentityFactory factory) : IClassFixture<Identit
         factory.RecordToken((await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("accessToken").GetString()!);
     }
 
+    /// <summary>FR-009: a manager's session carries the managed team as well as the home team.</summary>
     [Fact]
     public async Task A_manager_session_carries_the_managed_team()
     {
@@ -63,6 +71,10 @@ public sealed class SignInTests(IdentityFactory factory) : IClassFixture<Identit
         Assert.Equal(manager.TeamId.ToString(), token.GetClaim("team_id").Value);
     }
 
+    /// <summary>
+    /// FR-012, FR-013, SC-008: an unknown address, a wrong password and a deactivated account get the
+    /// same 401 problem, and each records exactly one generic auth failure.
+    /// </summary>
     [Fact]
     public async Task Unknown_email_wrong_password_and_deactivated_account_get_identical_failures()
     {
@@ -100,6 +112,10 @@ public sealed class SignInTests(IdentityFactory factory) : IClassFixture<Identit
             bodies[0].GetProperty("detail").GetString());
     }
 
+    /// <summary>
+    /// A malformed sign-in request is a 400 naming the bad fields, and records neither an auth failure
+    /// nor a throttle row.
+    /// </summary>
     [Theory]
     [InlineData("missing_email")]
     [InlineData("missing_password")]
@@ -138,12 +154,13 @@ public sealed class SignInTests(IdentityFactory factory) : IClassFixture<Identit
         Assert.Equal(0, await ThrottleRowsAsync(user.Email, client));
     }
 
+    /// <summary>FR-006: a hash made with fewer iterations than configured is rehashed after a successful sign-in.</summary>
     [Fact]
     public async Task A_hash_with_fewer_iterations_is_replaced_after_a_successful_sign_in()
     {
         var user = await factory.SeedUserAsync();
-        var weak = new PasswordHasher<User>(Options.Create(new PasswordHasherOptions { IterationCount = 10_000 }))
-            .HashPassword(null!, user.Password);
+        var weak = new PasswordHasher<object>(Options.Create(new PasswordHasherOptions { IterationCount = 10_000 }))
+            .HashPassword(new object(), user.Password);
         await factory.WithDbAsync(db => db.Users.Where(u => u.Id == user.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.PasswordHash, weak), TestContext.Current.CancellationToken));
 
@@ -154,18 +171,27 @@ public sealed class SignInTests(IdentityFactory factory) : IClassFixture<Identit
         Assert.Equal(PasswordCheck.Succeeded, new PasswordHashing().Verify(stored, user.Password));
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>The auth-failure log events for <paramref name="email"/> from <paramref name="clientAddress"/>, matched by their opaque attempt key.</summary>
     private IEnumerable<CapturedLog> AuthFailures(string email, string clientAddress)
     {
-        var attemptKey = SignInThrottle.AttemptKey(SignInThrottle.Key(email.Trim().ToLowerInvariant(), clientAddress));
+        var attemptKey = SignInThrottleKey.AttemptKey(SignInThrottleKey.Key(email.Trim().ToLowerInvariant(), clientAddress));
         return factory.Logs.WithEvent(AuthFailureReasons.EventName).Where(e => Equals(e["attemptKey"], attemptKey));
     }
 
+    /// <summary>The number of throttle rows stored for <paramref name="email"/> from <paramref name="clientAddress"/>.</summary>
     private Task<int> ThrottleRowsAsync(string email, string clientAddress)
     {
-        var key = SignInThrottle.Key(email.Trim().ToLowerInvariant(), clientAddress);
+        var key = SignInThrottleKey.Key(email.Trim().ToLowerInvariant(), clientAddress);
         return factory.WithDbAsync(db => db.SignInThrottles.CountAsync(t => t.ThrottleKey == key, TestContext.Current.CancellationToken));
     }
 
+    /// <summary>The Unix-seconds value of the numeric date claim <paramref name="claim"/>.</summary>
     private static long Seconds(JsonWebToken token, string claim) =>
         long.Parse(token.GetClaim(claim).Value, CultureInfo.InvariantCulture);
+
+    #endregion
 }

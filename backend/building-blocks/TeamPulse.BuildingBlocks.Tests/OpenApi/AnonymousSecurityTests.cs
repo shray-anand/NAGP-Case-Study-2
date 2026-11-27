@@ -14,9 +14,19 @@ namespace TeamPulse.BuildingBlocks.Tests.OpenApi;
 /// </summary>
 public sealed class AnonymousSecurityTests
 {
+    #region Constants and fields
+
+    /// <summary>The documented path of the endpoint marked anonymous.</summary>
     private const string OpenPath = TeamPulseTestHost.Prefix + "/open";
+
+    /// <summary>The documented path of the endpoint left secure by default.</summary>
     private const string ClosedPath = TeamPulseTestHost.Prefix + "/closed";
 
+    #endregion
+
+    #region Tests
+
+    /// <summary>An anonymous operation overrides the document's bearer requirement with an explicit empty <c>security</c> list (R9).</summary>
     [Fact]
     public async Task An_anonymous_operation_declares_an_empty_security_list()
     {
@@ -29,6 +39,7 @@ public sealed class AnonymousSecurityTests
         Assert.Equal(0, security.GetArrayLength());
     }
 
+    /// <summary>A protected operation declares no <c>security</c> of its own and relies on the single document-level bearer requirement (R9).</summary>
     [Fact]
     public async Task A_protected_operation_inherits_the_document_level_bearer_requirement()
     {
@@ -41,6 +52,11 @@ public sealed class AnonymousSecurityTests
         Assert.True(requirement.TryGetProperty("bearerAuth", out _));
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Starts a host with one anonymous and one protected endpoint and returns its served OpenAPI document as raw JSON.</summary>
     private static async Task<JsonDocument> ServedDocumentAsync()
     {
         await using var host = await TeamPulseTestHost.StartAsync(api =>
@@ -54,6 +70,9 @@ public sealed class AnonymousSecurityTests
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
+    /// <summary>The GET operation documented for <paramref name="path"/>.</summary>
     private static JsonElement Operation(JsonDocument document, string path) =>
         document.RootElement.GetProperty("paths").GetProperty(path).GetProperty("get");
+
+    #endregion
 }

@@ -8,6 +8,9 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Every public and protected member needs an XML <summary>: CS1591 fails the build
+         (CLAUDE.md, C# conventions). Private members are covered by the same convention. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <!-- Test projects (*.Tests and the shared Testing library) use xUnit without per-file usings. -->

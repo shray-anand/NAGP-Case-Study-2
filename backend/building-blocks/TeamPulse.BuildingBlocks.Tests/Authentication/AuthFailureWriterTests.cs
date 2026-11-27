@@ -9,6 +9,12 @@ namespace TeamPulse.BuildingBlocks.Tests.Authentication;
 /// </summary>
 public sealed class AuthFailureWriterTests
 {
+    #region Tests
+
+    /// <summary>
+    /// Each sign-in reason produces exactly one <c>auth_failed</c> entry (event 1001) with that
+    /// reason and no attempt key (R14).
+    /// </summary>
     [Theory]
     [InlineData(AuthFailureReasons.InvalidCredentials)]
     [InlineData(AuthFailureReasons.Throttled)]
@@ -25,6 +31,7 @@ public sealed class AuthFailureWriterTests
         Assert.DoesNotContain(entry.State, p => p.Key == "attemptKey");
     }
 
+    /// <summary>An attempt key passed to the writer is logged exactly as given, next to the reason.</summary>
     [Fact]
     public void Write_with_an_attempt_key_carries_it_unchanged()
     {
@@ -39,10 +46,13 @@ public sealed class AuthFailureWriterTests
         Assert.Equal(attemptKey, entry["attemptKey"]);
     }
 
+    /// <summary>The sign-in rejection reasons keep the values the log event catalog (data-model.md section 6) defines.</summary>
     [Fact]
     public void The_sign_in_reasons_have_their_catalog_values()
     {
         Assert.Equal("invalid_credentials", AuthFailureReasons.InvalidCredentials);
         Assert.Equal("throttled", AuthFailureReasons.Throttled);
     }
+
+    #endregion
 }

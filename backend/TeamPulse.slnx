@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/building-blocks/">
+    <Project Path="building-blocks/TeamPulse.BuildingBlocks.Persistence/TeamPulse.BuildingBlocks.Persistence.csproj" />
     <Project Path="building-blocks/TeamPulse.BuildingBlocks.Testing/TeamPulse.BuildingBlocks.Testing.csproj" />
     <Project Path="building-blocks/TeamPulse.BuildingBlocks.Tests/TeamPulse.BuildingBlocks.Tests.csproj" />
     <Project Path="building-blocks/TeamPulse.BuildingBlocks/TeamPulse.BuildingBlocks.csproj" />

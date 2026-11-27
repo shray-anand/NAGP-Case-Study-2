@@ -85,8 +85,9 @@ nothing and logs no audit event.
 **Administrator invariant (FR-023):**
 - **Rule:** after any role or status change there is at least one user with `role = 'admin'`
   and `status = 'active'`.
-- **Checked by:** `AdminChangeRules`, a pure function, inside a transaction that holds
-  `pg_advisory_xact_lock` (research R8).
+- **Checked by:** the `User` aggregate's `ChangeRole` and `ChangeStatus`, given the number of
+  other active administrators counted inside a transaction that holds `pg_advisory_xact_lock`
+  (research R8, R16).
 - **Violation:** `409`.
 - **Self-changes:** an administrator may demote or deactivate themselves when another active
   administrator remains.

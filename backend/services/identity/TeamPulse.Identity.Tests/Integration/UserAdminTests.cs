@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace TeamPulse.Identity.Tests.Integration;
@@ -9,6 +8,12 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// <summary>The user list, role and status changes (US4, FR-019 to FR-024).</summary>
 public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
+    #region Tests
+
+    /// <summary>
+    /// FR-019, US4: the user list filters by team, role and status, pages, orders by display name and
+    /// shows each account's team and managed team.
+    /// </summary>
     [Fact]
     public async Task The_list_filters_by_team_role_and_status_pages_and_orders_by_display_name()
     {
@@ -37,6 +42,7 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         Assert.Equal(2, page2.GetProperty("page").GetInt32());
     }
 
+    /// <summary>FR-019: a well-formed team ID that matches no team gives an empty page, not an error.</summary>
     [Fact]
     public async Task An_unknown_but_well_formed_team_filter_gives_an_empty_page()
     {
@@ -48,6 +54,7 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         Assert.Equal(0, page.GetProperty("total").GetInt32());
     }
 
+    /// <summary>FR-019: a malformed team, role, status, page or page size filter is a 400 naming that field.</summary>
     [Theory]
     [InlineData("teamId=x", "teamId")]
     [InlineData("role=boss", "role")]
@@ -65,6 +72,10 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         Assert.True(problem.GetProperty("errors").TryGetProperty(field, out _));
     }
 
+    /// <summary>
+    /// FR-020: making someone a manager without a managed team, or with a malformed or unknown one, is
+    /// a 400 on <c>managedTeamId</c> and leaves the role unchanged.
+    /// </summary>
     [Fact]
     public async Task Making_someone_a_manager_needs_an_existing_managed_team()
     {
@@ -91,6 +102,10 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         Assert.Equal("employee", (await factory.ReadUserAsync(user.Id))!.Role);
     }
 
+    /// <summary>
+    /// FR-020, FR-024: a promotion to manager shows in the next session's claims, an earlier session
+    /// keeps its old claims and stays valid, and <c>role_changed</c> names the acting administrator.
+    /// </summary>
     [Fact]
     public async Task A_new_manager_gets_the_managed_team_at_the_next_sign_in_and_old_sessions_keep_their_claims()
     {
@@ -121,6 +136,7 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         Assert.Equal((await factory.ReadUserByEmailAsync(IdentityFactory.AdminEmail))!.Id.ToString(), logged["actorId"]);
     }
 
+    /// <summary>FR-020: moving a manager to any other role clears the managed team, even when one is sent.</summary>
     [Theory]
     [InlineData("employee")]
     [InlineData("admin")]
@@ -139,6 +155,7 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         Assert.Null(stored.ManagedTeamId);
     }
 
+    /// <summary>FR-022: a deactivated account can't sign in, signs in again once reactivated, and each change logs <c>status_changed</c>.</summary>
     [Fact]
     public async Task A_deactivated_account_cannot_sign_in_until_it_is_reactivated()
     {
@@ -167,6 +184,7 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         Assert.Equal(["deactivated", "active"], logged);
     }
 
+    /// <summary>Setting the current role or status again is a 200 that logs no change and keeps the change time.</summary>
     [Fact]
     public async Task Setting_the_same_role_or_status_again_changes_nothing_and_logs_nothing()
     {
@@ -186,6 +204,7 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         Assert.Equal(updatedAt, (await factory.ReadUserAsync(user.Id))!.UpdatedAt);
     }
 
+    /// <summary>A role or status change for an unknown or malformed user ID is a 404 that matches the contract.</summary>
     [Theory]
     [InlineData("role", """{"role":"employee"}""")]
     [InlineData("status", """{"status":"active"}""")]
@@ -204,6 +223,7 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         }
     }
 
+    /// <summary>FR-020, FR-022: an unknown role or status value is a 400 with a field error on that field.</summary>
     [Fact]
     public async Task An_invalid_role_or_status_is_a_field_error()
     {
@@ -219,6 +239,11 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         Assert.True((await IdentityFactory.AssertMatchesContract(status, "adminSetStatus")).GetProperty("errors").TryGetProperty("status", out _));
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Lists users with <paramref name="query"/>, asserts a 200 that matches the contract, and returns the page.</summary>
     private static async Task<JsonElement> ListAsync(HttpClient admin, string query)
     {
         using var response = await admin.GetAsync(new Uri($"/api/identity/admin/users?{query}", UriKind.Relative), TestContext.Current.CancellationToken);
@@ -226,85 +251,13 @@ public sealed class UserAdminTests(IdentityFactory factory) : IClassFixture<Iden
         return await IdentityFactory.AssertMatchesContract(response, "adminListUsers");
     }
 
+    /// <summary>The account IDs on a list page, in order.</summary>
     private static List<Guid> Ids(JsonElement page) =>
         page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ToList();
 
+    /// <summary>Puts <paramref name="body"/> to the admin route for <paramref name="operation"/> (<c>role</c> or <c>status</c>) on <paramref name="userId"/>.</summary>
     private static Task<HttpResponseMessage> PutAsync(HttpClient admin, Guid userId, string operation, object body) =>
         admin.PutAsJsonAsync(new Uri($"/api/identity/admin/users/{userId}/{operation}", UriKind.Relative), body, TestContext.Current.CancellationToken);
-}
 
-/// <summary>
-/// The platform always keeps an active administrator (FR-023, research R8). Each test gets its own
-/// database, because these tests change the initial administrator.
-/// </summary>
-public sealed class LastAdministratorTests(PostgresFixture postgres)
-{
-    private const string LastAdminDetail = "The platform must keep at least one active administrator.";
-
-    [Fact]
-    public async Task The_only_active_administrator_cannot_be_demoted_or_deactivated()
-    {
-        await using var factory = new IdentityFactory(postgres);
-        await factory.InitializeAsync();
-        var adminId = (await factory.ReadUserByEmailAsync(IdentityFactory.AdminEmail))!.Id;
-        using var admin = factory.CreateClient(await factory.AdminTokenAsync());
-
-        using var demote = await admin.PutAsJsonAsync(Path(adminId, "role"), new { role = "employee" }, TestContext.Current.CancellationToken);
-        using var deactivate = await admin.PutAsJsonAsync(Path(adminId, "status"), new { status = "deactivated" }, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Conflict, demote.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, deactivate.StatusCode);
-        Assert.Equal(LastAdminDetail, (await IdentityFactory.AssertMatchesContract(demote, "adminSetRole")).GetProperty("detail").GetString());
-        Assert.Equal(LastAdminDetail, (await IdentityFactory.AssertMatchesContract(deactivate, "adminSetStatus")).GetProperty("detail").GetString());
-        var stored = (await factory.ReadUserAsync(adminId))!;
-        Assert.Equal(("admin", "active"), (stored.Role, stored.Status));
-    }
-
-    [Fact]
-    public async Task An_administrator_may_step_down_when_another_active_one_remains()
-    {
-        await using var factory = new IdentityFactory(postgres);
-        await factory.InitializeAsync();
-        await factory.SeedUserAsync(role: "admin");
-        var adminId = (await factory.ReadUserByEmailAsync(IdentityFactory.AdminEmail))!.Id;
-        using var admin = factory.CreateClient(await factory.AdminTokenAsync());
-
-        using var response = await admin.PutAsJsonAsync(Path(adminId, "role"), new { role = "employee" }, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Two_administrators_demoting_each_other_at_once_leave_one_active_administrator()
-    {
-        await using var factory = new IdentityFactory(postgres);
-        await factory.InitializeAsync();
-        var initial = (await factory.ReadUserByEmailAsync(IdentityFactory.AdminEmail))!.Id;
-        var second = await factory.SeedUserAsync(role: "admin");
-        using var asInitial = factory.CreateClient(await factory.AdminTokenAsync());
-        using var asSecond = factory.CreateClient(await factory.SignInAsync(second.Email, second.Password));
-
-        var responses = await Task.WhenAll(
-            asInitial.PutAsJsonAsync(Path(second.Id, "role"), new { role = "employee" }, TestContext.Current.CancellationToken),
-            asSecond.PutAsJsonAsync(Path(initial, "role"), new { role = "employee" }, TestContext.Current.CancellationToken));
-
-        try
-        {
-            Assert.Equal(
-                [HttpStatusCode.OK, HttpStatusCode.Conflict],
-                responses.Select(r => r.StatusCode).Order());
-            var activeAdmins = await factory.WithDbAsync(db =>
-                db.Users.CountAsync(u => u.Role == "admin" && u.Status == "active", TestContext.Current.CancellationToken));
-            Assert.Equal(1, activeAdmins);
-        }
-        finally
-        {
-            foreach (var response in responses)
-            {
-                response.Dispose();
-            }
-        }
-    }
-
-    private static Uri Path(Guid userId, string operation) => new($"/api/identity/admin/users/{userId}/{operation}", UriKind.Relative);
+    #endregion
 }

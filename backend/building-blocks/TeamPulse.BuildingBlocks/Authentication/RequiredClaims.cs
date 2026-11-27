@@ -1,29 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
 
 namespace TeamPulse.BuildingBlocks.Authentication;
-
-/// <summary>A signed, current token that lacks a required claim (reason <c>missing_claim</c>).</summary>
-public sealed class MissingClaimException : SecurityTokenValidationException
-{
-    public MissingClaimException()
-    {
-    }
-
-    public MissingClaimException(string claim)
-        : base($"The access token has no valid '{claim}' claim.")
-    {
-        Claim = claim;
-    }
-
-    public MissingClaimException(string message, Exception innerException)
-        : base(message, innerException)
-    {
-    }
-
-    public string? Claim { get; }
-}
 
 /// <summary>
 /// Checks the claims every token must carry (data-model.md section 1): <c>sub</c>, exactly one
@@ -31,6 +9,14 @@ public sealed class MissingClaimException : SecurityTokenValidationException
 /// </summary>
 internal static class RequiredClaims
 {
+    #region Public methods
+
+    /// <summary>
+    /// The JwtBearer <c>OnTokenValidated</c> handler: fails the request with a
+    /// <see cref="MissingClaimException"/> when a required claim is missing.
+    /// </summary>
+    /// <param name="context">The context of the token that passed signature and lifetime checks.</param>
+    /// <returns>A completed task.</returns>
     public static Task OnTokenValidatedAsync(TokenValidatedContext context)
     {
         var missing = context.Principal is null ? TeamPulseClaims.Subject : FindMissing(context.Principal);
@@ -42,6 +28,9 @@ internal static class RequiredClaims
         return Task.CompletedTask;
     }
 
+    /// <summary>The first required claim that is missing or invalid, checked in a fixed order.</summary>
+    /// <param name="principal">The validated principal.</param>
+    /// <returns>The claim's name, or null when every required claim is present.</returns>
     internal static string? FindMissing(ClaimsPrincipal principal)
     {
         if (IsBlank(principal, TeamPulseClaims.Subject))
@@ -68,6 +57,13 @@ internal static class RequiredClaims
         return null;
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Whether the claim is absent or holds only whitespace.</summary>
     private static bool IsBlank(ClaimsPrincipal principal, string claim) =>
         string.IsNullOrWhiteSpace(principal.FindFirst(claim)?.Value);
+
+    #endregion
 }

@@ -8,6 +8,9 @@ namespace TeamPulse.BuildingBlocks.Tests.Configuration;
 /// <summary>Fail-fast configuration (data-model.md section 9 ConfigurationSetting, FR-021).</summary>
 public sealed class StartupValidationTests
 {
+    #region Properties
+
+    /// <summary>Each way to break the Auth settings, with the environment variable name the error must give.</summary>
     public static TheoryData<string, string> BrokenSettings => new()
     {
         { "missing_issuer", "Auth__Issuer" },
@@ -19,6 +22,14 @@ public sealed class StartupValidationTests
         { "rsa_1024", "Auth__PublicKeyPem" },
     };
 
+    #endregion
+
+    #region Tests
+
+    /// <summary>
+    /// A missing or invalid Auth setting stops startup with an error that names the setting and
+    /// never contains any setting's value (FR-021).
+    /// </summary>
     [Theory]
     [MemberData(nameof(BrokenSettings))]
     public async Task A_missing_or_invalid_auth_setting_fails_startup_naming_only_the_setting(string broken, string settingName)
@@ -38,6 +49,7 @@ public sealed class StartupValidationTests
         logs.Dispose();
     }
 
+    /// <summary>A worker with no public API validates no Auth settings, so it starts with none.</summary>
     [Fact]
     public async Task A_service_without_a_public_api_needs_no_auth_settings()
     {
@@ -49,6 +61,7 @@ public sealed class StartupValidationTests
         logs.Dispose();
     }
 
+    /// <summary>Any startup failure, not only invalid options, makes <c>RunTeamPulse</c> exit with code 1 (research R5).</summary>
     [Fact]
     public async Task A_hosted_service_that_fails_to_start_makes_RunTeamPulse_return_1()
     {
@@ -67,14 +80,11 @@ public sealed class StartupValidationTests
         logs.Dispose();
     }
 
-    private sealed class FailingStartup : Microsoft.Extensions.Hosting.IHostedService
-    {
-        public Task StartAsync(CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("The database is unreachable.");
+    #endregion
 
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-    }
+    #region Private methods
 
+    /// <summary>Breaks <paramref name="settings"/> in the way named by <paramref name="broken"/>, one of the <see cref="BrokenSettings"/> cases.</summary>
     private static void Apply(string broken, Dictionary<string, string?> settings)
     {
         switch (broken)
@@ -112,4 +122,21 @@ public sealed class StartupValidationTests
                 throw new ArgumentOutOfRangeException(nameof(broken), broken, null);
         }
     }
+
+    #endregion
+
+    #region Nested types
+
+    /// <summary>A hosted service that throws on start, standing in for an unreachable database.</summary>
+    private sealed class FailingStartup : Microsoft.Extensions.Hosting.IHostedService
+    {
+        /// <summary>Fails the way a startup dependency check would.</summary>
+        public Task StartAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The database is unreachable.");
+
+        /// <inheritdoc />
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    #endregion
 }

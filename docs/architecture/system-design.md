@@ -117,18 +117,18 @@ credentials. No service reads another's database (Principle II).
 - Contexts integrate only through contracts and integration events.
 - There is no shared domain model (section 7).
 
-**Tactical DDD applies only where there are business rules to protect:**
+**Tactical DDD applies wherever there are business rules to protect:**
 
 | Service | Style | Domain model |
 |---|---|---|
 | Habit | Domain model | `Habit` aggregate (status `active` → `completed`, visibility), plus value objects such as `ActivityType` and `Visibility` |
 | Event Tracking | Domain model | `ActivityEntry` aggregate (`done` ⇄ `missed`, `previousStatus`, one entry per habit per day). Streak rules are a pure domain service, reused by `streak-processor` through the same specification and tests |
 | Challenge | Domain model | `Challenge` and `Enrollment` aggregates (time window, one enrollment per user). Badge rules are a domain policy over the static rule JSON |
-| Identity | Transaction script | Users, teams and token issuing. No aggregates |
+| Identity | Domain model | `User` aggregate (role and managed team, `active` ⇄ `deactivated`, the last active administrator) and `Team` aggregate, plus value objects `EmailAddress`, `UserRole` and `AccountStatus`. It publishes no integration events, so its aggregates raise none |
 | Insight | Query model | Read-side projections. k=3 suppression is one explicit policy class |
 | Notification | Event handlers | Each handler turns an event into a log entry |
 
-**Rules for the three domain-model services:**
+**Rules for the four domain-model services:**
 - **Layout:** one project, with `Domain/`, `Application/` and `Infrastructure/` folders, plus
   `Api/` for endpoint mapping. Don't split it into one project per layer.
 - **Dependencies:** `Domain/` references nothing beyond the base class library. It has no
@@ -136,6 +136,8 @@ credentials. No service reads another's database (Principle II).
 - **Aggregates:** aggregates enforce their own invariants and raise domain events.
 - **Events:** `Application/` turns domain events into outbox integration events (section
   4.3), in the same transaction as the change.
+- **Application:** one handler class per use case, with no mediator library. Handlers return
+  results, never HTTP types; `Api/` maps results to responses.
 - **Repositories:** one per aggregate, defined in `Domain/` and implemented in
   `Infrastructure/`. Read-only queries may skip the repository.
 - **Tests:** domain rules get plain unit tests with no host and no database. This is the
@@ -336,6 +338,20 @@ which is null for Notification. It contains:
 - Path-prefix configuration
 - Typed options binding
 - The outbox and EventBridge publisher, including the event envelope
+- The caller middleware (`TeamPulseAuthMiddleware`): after JwtBearer has validated the token, it
+  resolves the `CallerContext` once per request and adds the caller's opaque IDs and role to the
+  log scope and the trace (D19)
+- Security primitives for the token issuer (D18): password hashing, the signing key options and
+  the RS256 token issuer, plus client-address resolution behind proxies
+
+**`TeamPulse.BuildingBlocks.Persistence`** is a second library, for the services that own a
+Postgres database (Identity, Habit, Event Tracking, Challenge). Keeping it separate keeps EF Core
+and Npgsql out of Insight and Notification (D18). It contains:
+- `Database__*` options with startup validation, and the connection string
+- A database initializer that waits for Postgres, applies migrations, then runs the service's
+  seeders before the web server starts
+- Unique-violation detection for `DbUpdateException`
+- EF Core log filters that keep migrations and drop per-command logs
 
 **Rules for the library:**
 - Cross-cutting plumbing only.
@@ -349,7 +365,8 @@ which is null for Notification. It contains:
   Business DTOs (`HabitDto`, `ChallengeDto` and so on) and event `data` payloads stay in the
   service that owns them. A caller declares only the fields it reads. The frontend generates its
   TypeScript types from `contracts/openapi/*.yaml` instead of writing them by hand.
-- Code moves into the library only when a second service needs it.
+- Code moves into a library when a second service needs it, or when it is security or
+  infrastructure plumbing that should exist once and be reviewed once (D18).
 
 **`backend/lambdas/shared`** is a small Node module bundled into each Lambda. It provides envelope
 parsing, the idempotency helper, a JSON logger and the event publisher.
@@ -552,7 +569,8 @@ backend/                      everything that runs server-side
   Directory.Build.props       shared .NET build settings
   Directory.Packages.props    central NuGet package versions
   global.json                 .NET SDK pin (run dotnet commands from backend/)
-  building-blocks/            TeamPulse.BuildingBlocks/, TeamPulse.BuildingBlocks.Testing/
+  building-blocks/            TeamPulse.BuildingBlocks/, TeamPulse.BuildingBlocks.Persistence/
+                              (EF Core and Postgres), TeamPulse.BuildingBlocks.Testing/
                               (shared test helpers), TeamPulse.BuildingBlocks.Tests/
   services/<service>/         TeamPulse.<Service>.Api/, TeamPulse.<Service>.Tests/,
                               Dockerfile (Notification: TeamPulse.Notification.Worker,
@@ -629,8 +647,10 @@ tsconfig.base.json            shared TypeScript settings
 | D13 | **Egress via the Internet Gateway for the assignment deployment.** App subnets get a direct IGW route and tasks get public IPv4 addresses. `svc-sg` and the app subnet NACL still admit inbound traffic only from the ALB and other services. The NAT Gateway variant stays the production target, selected by one CDK context value (section 9.2). Constitution v1.3.0 (Principle VI) allows this | Accepted | Managed NAT Gateway always: about $0.5/day more. NAT instance (~$0.22/day, keeps tasks private): an EC2 instance to patch and a single point of failure. VPC interface endpoints instead of NAT: about $0.24/day each per AZ, and at least six are needed |
 | D14 | **`challenge-processor` keeps its own enrollment projection** in `challenge-enrollments` (DynamoDB). It builds it from `ChallengeJoined` events, which carry the challenge's activity type, dates and target. No Lambda runs in the VPC | Accepted | Reading the `challenge` database through a read-only user: needs VPC placement, plus, with D13, paid Secrets Manager and EventBridge interface endpoints (~$0.48/day). **Trade-off:** the projection is eventually consistent, so an activity logged in the same instant as joining can be missed |
 | D15 | **Local secrets are generated, not hand-written.** A `secrets-init` container generates them on first start (all-or-nothing) and copies each consumer's files into that consumer's own volume. Services read them with the key-per-file configuration provider, which is absent in ECS, so local and cloud differ only in configuration | Accepted | `.env` with hand-picked or committed example passwords: commits secrets or adds a manual step. One shared volume: every container could read Identity's signing key. Compose volume `subpath` and one-shot init containers: known Docker problems (feature 001 research R7) |
-| D16 | **Strategic DDD for every service; tactical DDD only for Habit, Event Tracking and Challenge** (section 3.1). These three use aggregates, value objects, domain events and repositories, in one project with `Domain/`, `Application/` and `Infrastructure/` folders. Identity, Insight and Notification stay as transaction scripts, query models and event handlers | Accepted | Full tactical DDD in all six services: ceremony with no invariants to protect in Identity, Insight and Notification. One project per layer (Clean Architecture style): four projects per service, with no benefit at this size. No domain layer at all: the streak, status and badge rules would leak into endpoints and become hard to unit test |
+| D16 | **Strategic DDD for every service; tactical DDD for Identity, Habit, Event Tracking and Challenge** (section 3.1). These four use aggregates, value objects, repositories and (where they publish) domain events, in one project with `Domain/`, `Application/`, `Infrastructure/` and `Api/` folders. Insight and Notification stay as query models and event handlers. Revised 2026-11-27: Identity was a transaction script; the owner asked for the domain model, because its role, managed-team and last-administrator rules are invariants worth protecting | Accepted | Full tactical DDD in all six services: ceremony with no invariants to protect in Insight and Notification. One project per layer (Clean Architecture style): four projects per service, with no benefit at this size. No domain layer at all: the streak, status, badge and role rules would leak into endpoints and become hard to unit test |
 | D17 | **Generic contract primitives may be shared in BuildingBlocks; business DTOs may not** (section 7). `EventEnvelope<TData>` and `PagedResponse<T>` are shared. Each service owns its request, response and event-payload types; the frontend generates its types from the OpenAPI files | Accepted | A shared business-DTO library: one change forces every service that references it to rebuild and redeploy together (breaks Principle II), and the C# classes become a second source of truth beside `contracts/` (Principle III). Most event consumers are Node Lambdas, which couldn't use C# DTOs anyway |
+| D18 | **Shared plumbing is split by dependency: `TeamPulse.BuildingBlocks` (ASP.NET Core only) and `TeamPulse.BuildingBlocks.Persistence` (EF Core and Npgsql).** The database options and initializer live in Persistence; password hashing, the signing options, the token issuer and client-address resolution live in BuildingBlocks, although only Identity issues tokens today, so security code exists and is reviewed once (section 7) | Accepted | Keep them in Identity until a second service needs them: duplicates the database plumbing in slice 4 and scatters security code. One library with EF Core in it: drags EF Core and Npgsql into Insight and Notification, which have no Postgres database |
+| D19 | **`TeamPulseAuthMiddleware` resolves the caller once per request**, after JwtBearer and before authorization. JwtBearer still validates the signature, lifetime and required claims; the middleware stores the `CallerContext` as a request feature and adds `callerId`, `callerRole` and `callerTeamId` to every log entry (names that never clash with an audit event's own `userId` and `role`) and to the trace. Every service gets it through `UseTeamPulseDefaults` | Accepted | Hand-written JWT validation in the middleware: re-implements security-critical code the framework gets right. Moving the required-claims check into the middleware: the fallback policy re-runs JwtBearer and would restore the rejected principal, and anonymous endpoints would start refusing requests that carry a stale token |
 
 The constitution was amended to v1.2.0 to match this design: event payload and notification
 log rules in Principle I, Lambda ownership in Principle II, and CDK in the platform
