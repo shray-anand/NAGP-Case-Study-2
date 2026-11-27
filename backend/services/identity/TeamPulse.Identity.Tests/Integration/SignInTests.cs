@@ -44,7 +44,12 @@ public sealed class SignInTests(IdentityFactory factory) : IClassFixture<Identit
         Assert.Equal(iat + 3600, Seconds(token, "exp"));
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(Seconds(token, "exp")), body.GetProperty("expiresAt").GetDateTimeOffset());
         Assert.Equal("Bearer", body.GetProperty("tokenType").GetString());
-        Assert.Single(factory.Logs.WithEvent("signed_in"), e => Equals(e["userId"], admin.Id));
+        // Other tests in this class sign the administrator in on the same host, so count only this
+        // request's entries.
+        var correlationId = Assert.Single(response.Headers.GetValues("X-Correlation-ID"));
+        Assert.Single(
+            factory.Logs.WithEvent("signed_in"),
+            e => Equals(e["userId"], admin.Id) && Equals(e["correlationId"], correlationId));
     }
 
     /// <summary>FR-003, FR-008: sign-in matches the email address ignoring letter case and surrounding spaces.</summary>
