@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\TeamPulse.BuildingBlocks\TeamPulse.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\TeamPulse.BuildingBlocks.Persistence\TeamPulse.BuildingBlocks.Persistence.csproj" />
     <ProjectReference Include="..\TeamPulse.BuildingBlocks.Testing\TeamPulse.BuildingBlocks.Testing.csproj" />
   </ItemGroup>
 </Project>

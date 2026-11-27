@@ -26,7 +26,12 @@ namespace TeamPulse.BuildingBlocks;
 /// </summary>
 public static class TeamPulseDefaults
 {
+    #region Public methods
+
     /// <summary>Registers the shared platform behaviour for <paramref name="service"/>.</summary>
+    /// <param name="builder">The application builder.</param>
+    /// <param name="service">The service being built.</param>
+    /// <returns>The same builder, for chaining.</returns>
     public static WebApplicationBuilder AddTeamPulseDefaults(
         this WebApplicationBuilder builder, TeamPulseServiceDescriptor service)
     {
@@ -53,6 +58,8 @@ public static class TeamPulseDefaults
     }
 
     /// <summary>Adds the shared middleware and the platform endpoints.</summary>
+    /// <param name="app">The application, built after <see cref="AddTeamPulseDefaults"/>.</param>
+    /// <returns>The same application, for chaining.</returns>
     public static WebApplication UseTeamPulseDefaults(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -66,6 +73,8 @@ public static class TeamPulseDefaults
         if (service.HasPublicApi)
         {
             app.UseAuthentication();
+            // After JwtBearer has validated the token, before any policy is evaluated (D19).
+            app.UseMiddleware<TeamPulseAuthMiddleware>();
             app.UseAuthorization();
         }
 
@@ -90,10 +99,14 @@ public static class TeamPulseDefaults
     }
 
     /// <summary>
-    /// Runs the service until shutdown. Returns exit code 1 when configuration is invalid (FR-021):
-    /// the host has already logged "Hosting failed to start" with a message that names the
-    /// setting and never its value.
+    /// Runs the service until shutdown. Returns exit code 1 when the host fails to start, whether
+    /// from invalid configuration (FR-021) or from any other startup failure, such as a database
+    /// that never becomes reachable (specs/002-identity research R5). The host has already logged
+    /// "Hosting failed to start"; configuration messages name the setting and never its value.
+    /// Without this, an unhandled startup exception crashes the runtime with exit code 139.
     /// </summary>
+    /// <param name="app">The application.</param>
+    /// <returns>The process exit code: 0 after a clean shutdown, 1 when startup failed.</returns>
     public static int RunTeamPulse(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -102,7 +115,9 @@ public static class TeamPulseDefaults
             app.Run();
             return 0;
         }
-        catch (OptionsValidationException)
+#pragma warning disable CA1031 // Any startup failure must become exit code 1; it is already logged.
+        catch (Exception)
+#pragma warning restore CA1031
         {
             return 1;
         }
@@ -112,6 +127,9 @@ public static class TeamPulseDefaults
     /// The route group for this service's API, under its path prefix. Endpoints mapped here require
     /// an authenticated caller unless marked <c>AllowAnonymous</c>.
     /// </summary>
+    /// <param name="app">The application.</param>
+    /// <returns>The route group under the service's path prefix.</returns>
+    /// <exception cref="InvalidOperationException">The service has no public API prefix.</exception>
     public static RouteGroupBuilder MapTeamPulseApi(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -120,4 +138,6 @@ public static class TeamPulseDefaults
             ?? throw new InvalidOperationException($"The {service.Name} service has no public API prefix.");
         return app.MapGroup(prefix);
     }
+
+    #endregion
 }

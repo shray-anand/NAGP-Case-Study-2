@@ -1,59 +1,29 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace TeamPulse.BuildingBlocks.Testing;
-
-/// <summary>
-/// The platform behaviour every service shares, including Notification, which has no public API:
-/// an anonymous <c>/health</c> and an <c>X-Correlation-ID</c> on every response.
-/// </summary>
-public abstract class WorkerConformanceTests<TProgram>(TeamPulseFactory<TProgram> factory)
-    where TProgram : class
-{
-    protected TeamPulseFactory<TProgram> Factory { get; } = factory;
-
-    protected TeamPulseServiceDescriptor Descriptor =>
-        Factory.Services.GetRequiredService<TeamPulseServiceDescriptor>();
-
-    protected static CancellationToken Cancellation => TestContext.Current.CancellationToken;
-
-    [Fact]
-    public async Task Health_returns_200_without_a_token()
-    {
-        using var client = Factory.CreateClient();
-        using var response = await client.GetAsync(new Uri("/health", UriKind.Relative), Cancellation);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Every_response_has_exactly_one_correlation_id()
-    {
-        using var client = Factory.CreateClient();
-        foreach (var path in ResponsePaths())
-        {
-            using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Cancellation);
-            Assert.True(response.Headers.TryGetValues("X-Correlation-ID", out var values), $"{path} has no X-Correlation-ID");
-            Assert.Single(values);
-        }
-    }
-
-    /// <summary>Paths whose responses are checked for the correlation header.</summary>
-    protected virtual IEnumerable<string> ResponsePaths() => ["/health", "/does-not-exist"];
-}
 
 /// <summary>
 /// Conformance and contract tests for a service with a public API (research R6). A service test
 /// project subclasses this in a few lines.
 /// </summary>
+/// <typeparam name="TProgram">The service's entry point, which the factory hosts.</typeparam>
+/// <param name="factory">The in-memory host of the service under test, shared by the test class.</param>
 public abstract class ServiceConformanceTests<TProgram>(TeamPulseFactory<TProgram> factory)
     : WorkerConformanceTests<TProgram>(factory)
     where TProgram : class
 {
+    #region Properties
+
+    /// <summary>The service's public path prefix, for example <c>/api/identity</c>; a worker has none and uses <see cref="WorkerConformanceTests{TProgram}"/>.</summary>
     private string Prefix => Descriptor.PathPrefix
         ?? throw new InvalidOperationException($"{Descriptor.Name} has no public API; use WorkerConformanceTests.");
 
+    #endregion
+
+    #region Tests
+
+    /// <summary>An unknown path under the service's prefix answers 404 problem details that carry the response's correlation ID.</summary>
     [Fact]
     public async Task Unknown_path_under_the_prefix_returns_404_problem_details()
     {
@@ -69,6 +39,7 @@ public abstract class ServiceConformanceTests<TProgram>(TeamPulseFactory<TProgra
             body.RootElement.GetProperty("correlationId").GetString());
     }
 
+    /// <summary>The served OpenAPI document matches the service's contract in <c>contracts/openapi/</c> (FR-020, research R6).</summary>
     [Fact]
     public async Task Api_description_matches_the_contract()
     {
@@ -83,6 +54,10 @@ public abstract class ServiceConformanceTests<TProgram>(TeamPulseFactory<TProgra
         Assert.Empty(OpenApiContractComparer.Compare(contract, served));
     }
 
+    /// <summary>
+    /// A service without <c>Auth:PublicKeyPem</c> refuses to start, and logs the missing setting's
+    /// name but never a key (FR-021).
+    /// </summary>
     [Fact]
     public void Missing_public_key_fails_startup()
     {
@@ -97,6 +72,14 @@ public abstract class ServiceConformanceTests<TProgram>(TeamPulseFactory<TProgra
         Assert.DoesNotContain("BEGIN PUBLIC KEY", logged, StringComparison.Ordinal);
     }
 
+    #endregion
+
+    #region Protected methods
+
+    /// <summary>Adds the prefixed 404 and the OpenAPI document to the paths checked for the correlation header.</summary>
+    /// <returns>The base paths plus the service's prefixed paths.</returns>
     protected override IEnumerable<string> ResponsePaths() =>
         [.. base.ResponsePaths(), $"{Prefix}/does-not-exist", $"{Prefix}/openapi/v1.json"];
+
+    #endregion
 }

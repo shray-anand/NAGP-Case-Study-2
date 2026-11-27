@@ -8,6 +8,14 @@ namespace TeamPulse.BuildingBlocks.Logging;
 /// </summary>
 internal static class LoggingSetup
 {
+    #region Public methods
+
+    /// <summary>
+    /// Replaces the default providers with the console and <see cref="TeamPulseJsonFormatter"/>, and
+    /// silences framework categories that would log the query string or duplicate our own entries.
+    /// </summary>
+    /// <param name="builder">The application builder.</param>
+    /// <param name="service">The service whose name every entry carries.</param>
     public static void AddTeamPulseLogging(WebApplicationBuilder builder, TeamPulseServiceDescriptor service)
     {
         builder.Logging.ClearProviders();
@@ -29,4 +37,6 @@ internal static class LoggingSetup
         // never used and its "keys are not persisted" warning doesn't apply.
         builder.Logging.AddFilter("Microsoft.AspNetCore.DataProtection", LogLevel.Error);
     }
+
+    #endregion
 }

@@ -1,10 +1,14 @@
 using System.Net;
-using TeamPulse.BuildingBlocks.Testing;
+using TeamPulse.Identity.Tests.Integration;
 
 namespace TeamPulse.Identity.Tests;
 
-public sealed class HealthTests(TeamPulseFactory<Program> factory) : IClassFixture<TeamPulseFactory<Program>>
+/// <summary>The Identity service's health check (platform foundation FR-019), run against the in-memory host.</summary>
+public sealed class HealthTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
+    #region Tests
+
+    /// <summary>Platform foundation FR-019: the health check answers 200 without a token.</summary>
     [Fact]
     public async Task Health_returns_200_without_a_token()
     {
@@ -13,4 +17,6 @@ public sealed class HealthTests(TeamPulseFactory<Program> factory) : IClassFixtu
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
+
+    #endregion
 }

@@ -1,20 +1,322 @@
 openapi: 3.1.1
 info:
   title: TeamPulse Identity API
-  version: 0.1.0
+  version: 1.0.0
   description: |
-    Registration, login, users, teams and roles. Issues access tokens.
+    Registration, sign-in, teams, roles and the caller's own account. Issues the RS256 access
+    tokens that every other service validates with the public key (system design section 5).
 
     - Every path is served under `/api/identity`.
-    - Business operations are added by slice 3 (Identity).
-    - Outside this contract: `GET /health` (on the container only) and this
-      document itself, served at `/api/identity/openapi/v1.json`.
+    - Operations are protected by default. The anonymous ones declare `security: []`.
+    - Every operation under `/api/identity/admin` requires the `admin` role. Employees and
+      managers get `403` before any lookup, so a response never reveals whether an account
+      exists.
+    - Any operation may also return `500` with problem details. Details are logged, never
+      returned.
+    - Outside this contract: `GET /health` (on the container only) and this document itself,
+      served at `/api/identity/openapi/v1.json`.
 servers:
   - url: /
     description: The gateway (http://localhost:8080 locally, the CloudFront URL in AWS)
 security:
   - bearerAuth: []
-paths: {}
+
+paths:
+  /api/identity/sessions:
+    post:
+      operationId: signIn
+      summary: Sign in with an email address and password.
+      description: |
+        Returns a session valid for 60 minutes. There is no renewal: when it expires, sign in
+        again.
+
+        An unknown email address, a wrong password, a deactivated account and a throttled
+        attempt all get the same `401` response and take a similar time. After 5 failed
+        attempts for one email address from one client address within 15 minutes, that pair is
+        refused for 15 minutes. Other client addresses are not affected.
+      tags: [Sessions]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInRequest'
+      responses:
+        '200':
+          description: Signed in.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          description: |
+            Sign-in failed. The same response for every cause: "The email address or password
+            is incorrect, or sign-in is temporarily blocked. Try again later."
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/identity/registrations:
+    post:
+      operationId: register
+      summary: Register a new employee account in an existing team.
+      description: |
+        Always creates an `employee`. Any other property in the body, such as `role`, is
+        ignored. Returns a session, so the new user is signed in straight away.
+      tags: [Sessions]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationRequest'
+      responses:
+        '201':
+          description: Registered and signed in.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+            Location:
+              description: The new account, `/api/identity/me`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/identity/teams:
+    get:
+      operationId: listTeams
+      summary: List teams (identifier and name only).
+      description: Readable without signing in, for the registration page. Ordered by name.
+      tags: [Teams]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of teams.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/identity/me:
+    get:
+      operationId: getMe
+      summary: The caller's own account.
+      description: |
+        Reads the current stored state. A role change made by an administrator shows here
+        immediately, but the caller's session keeps its old claims until it expires.
+      tags: [Account]
+      responses:
+        '200':
+          description: The caller's account.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/identity/admin/teams:
+    get:
+      operationId: adminListTeams
+      summary: List teams with member counts.
+      description: Ordered by name. `memberCount` counts active accounts in the team.
+      tags: [Administration]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of teams.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: adminCreateTeam
+      summary: Create a team.
+      description: Team names are unique, ignoring letter case and surrounding spaces.
+      tags: [Administration]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTeamRequest'
+      responses:
+        '201':
+          description: Team created.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeam'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/identity/admin/users:
+    get:
+      operationId: adminListUsers
+      summary: List accounts, a page at a time, with optional filters.
+      description: Ordered by display name, then identifier.
+      tags: [Administration]
+      parameters:
+        - name: teamId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Role'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AccountStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of accounts.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/identity/admin/users/{userId}/role:
+    put:
+      operationId: adminSetRole
+      summary: Set an account's role and, for a manager, the team they manage.
+      description: |
+        `manager` requires `managedTeamId`. Any other role clears it. Takes effect at the user's
+        next sign-in: sessions issued earlier keep their claims for up to 60 minutes. Rejected
+        with `409` if it would leave no active administrator.
+      tags: [Administration]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetRoleRequest'
+      responses:
+        '200':
+          description: The account after the change.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/identity/admin/users/{userId}/status:
+    put:
+      operationId: adminSetStatus
+      summary: Deactivate or reactivate an account.
+      description: |
+        A deactivated account can't sign in. Sessions issued earlier keep working until they
+        expire, at most 60 minutes. Rejected with `409` if it would leave no active
+        administrator.
+      tags: [Administration]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetStatusRequest'
+      responses:
+        '200':
+          description: The account after the change.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -28,7 +330,225 @@ components:
       schema:
         type: string
         pattern: '^[A-Za-z0-9._-]{1,64}$'
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Page number, starting at 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
+    Role:
+      type: string
+      enum: [employee, manager, admin]
+    AccountStatus:
+      type: string
+      enum: [active, deactivated]
+    SignInRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          description: |
+            Compared ignoring letter case and surrounding spaces. 3 to 254 characters after
+            trimming.
+        password:
+          type: string
+          description: Not empty, at most 1024 characters. Not trimmed.
+          minLength: 1
+          maxLength: 1024
+    RegistrationRequest:
+      type: object
+      required: [email, displayName, password, teamId]
+      properties:
+        email:
+          type: string
+          format: email
+          description: |
+            Trimmed and lower-cased, then 3 to 254 characters. Must not belong to an existing
+            account.
+        displayName:
+          type: string
+          description: 1 to 100 characters after trimming.
+        password:
+          type: string
+          description: 12 to 128 characters. No other composition rule.
+          minLength: 12
+          maxLength: 128
+        teamId:
+          type: string
+          format: uuid
+          description: An existing team, from `GET /api/identity/teams`.
+    Session:
+      type: object
+      required: [accessToken, tokenType, expiresAt]
+      properties:
+        accessToken:
+          type: string
+          description: |
+            RS256 JWT. Claims: `sub`, `role`, `team_id`, `managed_team_id` (managers only),
+            `iss`, `aud`, `iat`, `nbf`, `exp`.
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the session ends, 60 minutes after issue.
+    TeamRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    TeamPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRef'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    Account:
+      type: object
+      required: [id, email, displayName, role, team, managedTeam]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        displayName:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        team:
+          $ref: '#/components/schemas/TeamRef'
+        managedTeam:
+          description: The team a manager views. `null` for other roles.
+          oneOf:
+            - $ref: '#/components/schemas/TeamRef'
+            - type: 'null'
+    CreateTeamRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: 1 to 60 characters after trimming. Unique, ignoring case.
+    AdminTeam:
+      type: object
+      required: [id, name, memberCount, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        memberCount:
+          type: integer
+          minimum: 0
+          description: Active accounts in the team.
+        createdAt:
+          type: string
+          format: date-time
+    AdminTeamPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminTeam'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    AdminUser:
+      type: object
+      required: [id, email, displayName, role, team, managedTeam, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        displayName:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        team:
+          $ref: '#/components/schemas/TeamRef'
+        managedTeam:
+          oneOf:
+            - $ref: '#/components/schemas/TeamRef'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/AccountStatus'
+        createdAt:
+          type: string
+          format: date-time
+    AdminUserPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUser'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    SetRoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+        managedTeamId:
+          description: Required when `role` is `manager`. Ignored otherwise.
+          type: [string, 'null']
+          format: uuid
+    SetStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/AccountStatus'
     Problem:
       type: object
       description: RFC 9457 problem details, returned by every error response.
@@ -54,7 +574,41 @@ components:
         traceId:
           type: string
           pattern: '^[0-9a-f]{32}$'
+    ValidationProblem:
+      description: Problem details with one or more messages per request field.
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: object
+              description: Keyed by the request's field name, for example `email` or `teamId`.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
   responses:
+    ValidationFailed:
+      description: One or more fields are invalid.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
+    Conflict:
+      description: |
+        The change conflicts with existing data: the email address or team name is taken, or
+        the change would leave no active administrator.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     Unauthorized:
       description: Missing or invalid access token.
       headers:

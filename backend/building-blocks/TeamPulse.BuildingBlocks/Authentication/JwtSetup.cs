@@ -13,8 +13,20 @@ namespace TeamPulse.BuildingBlocks.Authentication;
 /// </summary>
 internal static class JwtSetup
 {
+    #region Constants and fields
+
+    /// <summary>How far <c>exp</c> and <c>nbf</c> may be off, to absorb clock drift between hosts.</summary>
     private static readonly TimeSpan ClockTolerance = TimeSpan.FromSeconds(60);
 
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Registers JwtBearer as the default scheme, configured from the validated
+    /// <see cref="AuthOptions"/>, and the TeamPulse authorization policies.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
     public static void AddTeamPulseAuthentication(IServiceCollection services)
     {
         services.AddSingleton<SigningKey>();
@@ -24,6 +36,14 @@ internal static class JwtSetup
         Policies.AddTeamPulseAuthorization(services);
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Sets the validation rules: RS256 only, issuer, audience, lifetime and signature all checked,
+    /// no error details in the challenge, and the required-claims and failure-logging events.
+    /// </summary>
     private static void Configure(JwtBearerOptions options, AuthOptions auth, SigningKey key)
     {
         // Keep "sub" and "role" as they are in the token instead of mapping them to WS-* URIs.
@@ -53,13 +73,23 @@ internal static class JwtSetup
         };
     }
 
+    #endregion
+
+    #region Nested types
+
     /// <summary>Owns the RSA key for the application's lifetime.</summary>
     private sealed class SigningKey : IDisposable
     {
+        /// <summary>Guards the one-time import of the key.</summary>
         private readonly Lock _lock = new();
+
+        /// <summary>The imported public key, disposed with the container.</summary>
         private RSA? _rsa;
+
+        /// <summary>The security key over <see cref="_rsa"/>, created on first use.</summary>
         private RsaSecurityKey? _key;
 
+        /// <summary>The security key for <paramref name="pem"/>, imported on the first call only.</summary>
         public RsaSecurityKey Get(string pem)
         {
             lock (_lock)
@@ -81,6 +111,9 @@ internal static class JwtSetup
             }
         }
 
+        /// <summary>Releases the RSA key.</summary>
         public void Dispose() => _rsa?.Dispose();
     }
+
+    #endregion
 }

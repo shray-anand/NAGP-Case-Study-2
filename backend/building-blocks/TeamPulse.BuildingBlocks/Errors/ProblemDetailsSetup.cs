@@ -16,14 +16,31 @@ namespace TeamPulse.BuildingBlocks.Errors;
 /// </summary>
 public static partial class ProblemDetailsSetup
 {
+    #region Constants and fields
+
+    /// <summary>The event name of the one log entry written per unhandled exception.</summary>
     public const string UnhandledExceptionEventName = "unhandled_exception";
 
+    #endregion
+
+    #region Public methods
+
+    /// <summary>Registers the problem details customisation and the unhandled-exception logger.</summary>
+    /// <param name="services">The service collection.</param>
     internal static void AddTeamPulseProblemDetails(IServiceCollection services)
     {
         services.AddProblemDetails(options => options.CustomizeProblemDetails = Customize);
         services.AddExceptionHandler<UnhandledExceptionLogger>();
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>
+    /// Fills the standard fields, strips detail from server errors, and replaces the framework's
+    /// extensions with <c>correlationId</c> and a plain hex <c>traceId</c>.
+    /// </summary>
     private static void Customize(ProblemDetailsContext context)
     {
         var problem = context.ProblemDetails;
@@ -50,20 +67,29 @@ public static partial class ProblemDetailsSetup
         }
     }
 
+    #endregion
+
+    #region Nested types
+
     /// <summary>
     /// Logs <c>unhandled_exception</c> once, then lets the exception handler write a 500 problem
     /// response. The full exception goes to the log, never to the response.
     /// </summary>
+    /// <param name="logger">Writes the <c>unhandled_exception</c> entry.</param>
     private sealed partial class UnhandledExceptionLogger(ILogger<UnhandledExceptionLogger> logger) : IExceptionHandler
     {
+        /// <summary>Logs the exception and reports it unhandled, so the default 500 response follows.</summary>
         public ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
         {
             LogUnhandled(logger, exception);
             return ValueTask.FromResult(false);
         }
 
+        /// <summary>The <c>unhandled_exception</c> entry, with the full exception.</summary>
         [LoggerMessage(EventId = 1002, EventName = UnhandledExceptionEventName, Level = LogLevel.Error,
             Message = "Unhandled exception while processing the request")]
         private static partial void LogUnhandled(ILogger logger, Exception exception);
     }
+
+    #endregion
 }

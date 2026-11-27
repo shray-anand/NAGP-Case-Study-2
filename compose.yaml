@@ -37,6 +37,7 @@ services:
       - secrets-tracking:/out/tracking
       - secrets-challenge:/out/challenge
       - secrets-insight:/out/insight
+      - secrets-smoke:/out/smoke
     deploy:
       resources:
         limits:
@@ -49,7 +50,20 @@ services:
       context: ./backend
       dockerfile: services/identity/Dockerfile
     image: teampulse-identity:local
-    environment: *public-service-env
+    environment:
+      <<: *public-service-env
+      # Database__Password comes from the secret files (specs/002-identity data-model.md section 7).
+      Database__Host: postgres
+      Database__Name: identity
+      Database__Username: identity_svc
+      # The local Postgres has no certificate. In AWS the default, Require, applies.
+      Database__SslMode: Disable
+    depends_on:
+      secrets-init:
+        condition: service_healthy
+      # Migrations run at startup (research R5), so the database must accept connections first.
+      postgres:
+        condition: service_healthy
     volumes:
       - secrets-identity:/run/secrets/teampulse:ro
 
@@ -274,7 +288,9 @@ services:
       dockerfile: infra/local/smoke/Dockerfile
     image: teampulse-smoke:local
     volumes:
-      - secrets-postgres:/run/secrets/teampulse:ro
+      # Its own consumer volume (specs/002-identity data-model.md section 8): the database
+      # passwords for db-isolation and the initial administrator password, never a signing key.
+      - secrets-smoke:/run/secrets/teampulse:ro
 
 volumes:
   secrets-master:
@@ -284,6 +300,7 @@ volumes:
   secrets-tracking:
   secrets-challenge:
   secrets-insight:
+  secrets-smoke:
   pgdata:
   dynamodb-data:
   loki-data:

@@ -12,6 +12,8 @@ COPY infra/local/event-dispatcher/package.json infra/local/event-dispatcher/
 COPY infra/local/smoke/package.json infra/local/smoke/
 RUN npm ci --include-workspace-root --workspace @teampulse/ui-components --workspace @teampulse/web
 COPY frontend/ frontend/
+# The app generates its API types from the contracts when it builds (specs/002-identity research R12).
+COPY contracts/ contracts/
 RUN npm run build -w @teampulse/ui-components && npm run build -w @teampulse/web
 
 FROM nginx:1.30.8-alpine-otel

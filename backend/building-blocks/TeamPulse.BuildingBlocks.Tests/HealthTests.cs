@@ -4,8 +4,12 @@ using Microsoft.AspNetCore.TestHost;
 
 namespace TeamPulse.BuildingBlocks.Tests;
 
+/// <summary>The <c>/health</c> endpoint that the platform defaults add to every service.</summary>
 public sealed class HealthTests
 {
+    #region Tests
+
+    /// <summary><c>/health</c> answers 200 to an anonymous caller, even for a worker with no public API prefix (FR-019).</summary>
     [Fact]
     public async Task Health_returns_200_without_a_token()
     {
@@ -21,4 +25,6 @@ public sealed class HealthTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
+
+    #endregion
 }

@@ -10,7 +10,13 @@ namespace TeamPulse.BuildingBlocks.Testing;
 /// </summary>
 public static class OpenApiContractComparer
 {
+    #region Public methods
+
     /// <summary>Loads <c>contracts/openapi/&lt;serviceName&gt;.yaml</c>.</summary>
+    /// <param name="serviceName">The service name, which is also the contract's file name, for example <c>identity</c>.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The parsed contract.</returns>
+    /// <exception cref="InvalidOperationException">The file is not a valid OpenAPI document.</exception>
     public static async Task<OpenApiDocument> LoadContractAsync(string serviceName, CancellationToken cancellationToken)
     {
         var path = RepositoryPaths.Combine("contracts", "openapi", $"{serviceName}.yaml");
@@ -19,10 +25,18 @@ public static class OpenApiContractComparer
     }
 
     /// <summary>Parses a served JSON document.</summary>
+    /// <param name="json">The document the service served, as JSON.</param>
+    /// <param name="source">Where the document came from, such as its URL, named in error messages.</param>
+    /// <returns>The parsed document.</returns>
+    /// <exception cref="InvalidOperationException">The text is not a valid OpenAPI document.</exception>
     public static OpenApiDocument ParseServed(string json, string source) =>
         Require(OpenApiDocument.Parse(json, "json", Settings()), source);
 
     /// <summary>Every difference between the two documents; empty when they match.</summary>
+    /// <param name="contract">The contract from <c>contracts/openapi/</c>.</param>
+    /// <param name="served">The document the service serves.</param>
+    /// <returns>One message per difference, naming what the contract has and the service lacks, or the reverse.</returns>
+    /// <exception cref="ArgumentNullException">Either document is <c>null</c>.</exception>
     public static IReadOnlyList<string> Compare(OpenApiDocument contract, OpenApiDocument served)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -67,6 +81,11 @@ public static class OpenApiContractComparer
         return differences;
     }
 
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Reader settings that accept YAML as well as JSON, since contracts are YAML.</summary>
     private static OpenApiReaderSettings Settings()
     {
         var settings = new OpenApiReaderSettings();
@@ -74,6 +93,7 @@ public static class OpenApiContractComparer
         return settings;
     }
 
+    /// <summary>The parsed document, or an exception listing every parse error, so a broken contract fails loudly.</summary>
     private static OpenApiDocument Require(ReadResult result, string source)
     {
         var errors = result.Diagnostic?.Errors ?? [];
@@ -86,12 +106,15 @@ public static class OpenApiContractComparer
         return result.Document;
     }
 
+    /// <summary>The names of the document's security schemes.</summary>
     private static IEnumerable<string> SchemeNames(OpenApiDocument document) =>
         document.Components?.SecuritySchemes?.Keys ?? Enumerable.Empty<string>();
 
+    /// <summary>The scheme names that a list of security requirements refers to.</summary>
     private static IEnumerable<string> SecurityNames(IEnumerable<OpenApiSecurityRequirement>? requirements) =>
         (requirements ?? []).SelectMany(r => r.Keys).Select(k => k.Reference?.Id ?? "?");
 
+    /// <summary>Adds a difference for each name only the contract has and each name only the service has, in ordinal order.</summary>
     private static void CompareSets(string what, IEnumerable<string> expected, IEnumerable<string> actual, List<string> differences)
     {
         var expectedSet = expected.ToHashSet(StringComparer.Ordinal);
@@ -106,4 +129,6 @@ public static class OpenApiContractComparer
             differences.Add($"{what}: the service has '{extra}', the contract does not");
         }
     }
+
+    #endregion
 }
