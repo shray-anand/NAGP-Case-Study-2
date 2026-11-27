@@ -10,10 +10,10 @@ namespace TeamPulse.BuildingBlocks.Tests.Authentication;
 /// <summary>Token validation and the auth_failed event (data-model.md section 1, FR-012 to FR-014, SC-004).</summary>
 public sealed class TokenValidationTests
 {
-    private const string SecurePath = TestApp.Prefix + "/secure";
+    private const string SecurePath = TeamPulseTestHost.Prefix + "/secure";
 
-    private static Task<TestApp> StartAsync() =>
-        TestApp.StartAsync(api => api.MapGet("/secure", (CallerContext caller) => Results.Ok(caller)));
+    private static Task<TeamPulseTestHost> StartAsync() =>
+        TeamPulseTestHost.StartAsync(api => api.MapGet("/secure", (CallerContext caller) => Results.Ok(caller)));
 
     [Theory]
     [MemberData(nameof(TestTokens.Defects), MemberType = typeof(TestTokens))]

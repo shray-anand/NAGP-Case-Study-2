@@ -1,23 +1,70 @@
-// The app shell (US4-3): header, navigation area and main region, plus the not-found page.
-import { render, screen } from '@testing-library/svelte';
+// The app shell (US4-3, US1-6, US1-8): header, navigation and main region, plus the not-found page.
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { describe, expect, it, vi } from 'vitest';
-import Layout from '../routes/+layout.svelte';
-import ErrorPage from '../routes/+error.svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto }));
 vi.mock('$app/state', () => ({
   page: { status: 404, error: { message: 'Not Found' }, url: new URL('http://localhost/does-not-exist') },
 }));
 
+import Layout from '../routes/+layout.svelte';
+import ErrorPage from '../routes/+error.svelte';
+import { session } from '#lib/session.svelte.ts';
+import { account, sessionResponse } from './support';
+
+const children = createRawSnippet(() => ({ render: () => '<p>page content</p>' }));
+
 describe('root layout', () => {
-  it('renders the header with the product name, the navigation and the main region', () => {
-    const children = createRawSnippet(() => ({ render: () => '<p>page content</p>' }));
+  beforeEach(() => {
+    session.signOut();
+    goto.mockReset();
+  });
+
+  it('shows only the product name when signed out', () => {
     render(Layout, { props: { children } });
 
     const header = screen.getByRole('banner');
-    expect(header.textContent).toContain('TeamPulse');
-    expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy();
+    expect(header.textContent?.trim()).toBe('TeamPulse');
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(screen.getByRole('main').textContent).toContain('page content');
+  });
+
+  it('shows the display name, role, team, navigation and sign-out when signed in', () => {
+    session.signIn(sessionResponse({ role: 'admin' }));
+    session.setProfile(account({ displayName: 'Administrator', role: 'admin', team: { id: 't', name: 'Administration' } }));
+
+    render(Layout, { props: { children } });
+
+    const header = screen.getByRole('banner');
+    expect(header.textContent).toContain('Administrator');
+    expect(header.textContent).toContain('admin');
+    expect(header.textContent).toContain('Administration');
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Home', 'Administration']);
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+  });
+
+  it('shows an employee only Home', () => {
+    session.signIn(sessionResponse({ role: 'employee' }));
+
+    render(Layout, { props: { children } });
+
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Home']);
+  });
+
+  it('signs out and replaces the history entry with sign-in', async () => {
+    session.signIn(sessionResponse());
+    render(Layout, { props: { children } });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(session.accessToken).toBeNull();
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/signin', { replace: true }));
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
   });
 });
 

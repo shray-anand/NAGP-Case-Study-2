@@ -361,12 +361,16 @@ defined here once.
 
 - **App:** SvelteKit with Svelte 5 runes and `adapter-static`.
 - **Routes:**
+  - `/signin` and `/register` (public; a signed-in user goes to `/`)
   - `/` dashboard
   - `/habits`
   - `/challenges`
   - `/analytics`
-  - `/admin`
+  - `/admin`, with `/admin/teams` and `/admin/users` (administrators only)
   - `/manager` (team aggregates)
+- **Sessions:** every route except `/signin` and `/register` needs a valid session, kept in
+  `sessionStorage`. Without one, the app sends the visitor to `/signin?returnTo=<path>` and back
+  afterwards (slice 3, `specs/002-identity/contracts/web-routes.md`).
 - **Navigation:** filtered by role. This is a convenience; access is enforced by the APIs.
 - **Components:** the Stencil library provides leaderboard tables, progress rings, progress
   cards and trend charts as custom elements, consumed by the app. npm workspaces link the two.

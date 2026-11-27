@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using TeamPulse.BuildingBlocks.Testing;
 
 namespace TeamPulse.BuildingBlocks.Tests.Correlation;
 
@@ -13,7 +14,7 @@ public sealed class CorrelationTests
     [Fact]
     public async Task A_valid_inbound_id_is_kept()
     {
-        await using var app = await TestApp.StartAsync();
+        await using var app = await TeamPulseTestHost.StartAsync();
 
         using var response = await app.GetAsync("/health", headers: (Header, "demo-123.A_b"));
 
@@ -26,7 +27,7 @@ public sealed class CorrelationTests
     [InlineData("contains/slash")]
     public async Task A_malformed_inbound_id_is_replaced(string inbound)
     {
-        await using var app = await TestApp.StartAsync();
+        await using var app = await TeamPulseTestHost.StartAsync();
 
         using var response = await app.GetAsync("/health", headers: (Header, inbound));
 
@@ -36,7 +37,7 @@ public sealed class CorrelationTests
     [Fact]
     public async Task A_65_character_id_is_replaced_and_64_is_kept()
     {
-        await using var app = await TestApp.StartAsync();
+        await using var app = await TeamPulseTestHost.StartAsync();
         var max = new string('a', 64);
 
         using var kept = await app.GetAsync("/health", headers: (Header, max));
@@ -49,7 +50,7 @@ public sealed class CorrelationTests
     [Fact]
     public async Task A_missing_id_is_generated()
     {
-        await using var app = await TestApp.StartAsync();
+        await using var app = await TeamPulseTestHost.StartAsync();
 
         using var response = await app.GetAsync("/health");
 
@@ -60,7 +61,7 @@ public sealed class CorrelationTests
     public async Task An_outgoing_call_from_IHttpClientFactory_forwards_the_id()
     {
         var downstream = new RecordingHandler();
-        await using var app = await TestApp.StartAsync(
+        await using var app = await TeamPulseTestHost.StartAsync(
             api => api.MapGet("/outgoing", async (IHttpClientFactory clients) =>
             {
                 using var client = clients.CreateClient("downstream");
@@ -71,7 +72,7 @@ public sealed class CorrelationTests
                 .AddHttpClient("downstream")
                 .ConfigurePrimaryHttpMessageHandler(() => downstream));
 
-        using var response = await app.GetAsync($"{TestApp.Prefix}/outgoing", headers: (Header, "trace-me-42"));
+        using var response = await app.GetAsync($"{TeamPulseTestHost.Prefix}/outgoing", headers: (Header, "trace-me-42"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(["trace-me-42"], downstream.CorrelationIds);

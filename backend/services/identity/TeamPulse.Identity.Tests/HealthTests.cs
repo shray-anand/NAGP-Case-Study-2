@@ -1,9 +1,9 @@
 using System.Net;
-using TeamPulse.BuildingBlocks.Testing;
+using TeamPulse.Identity.Tests.Integration;
 
 namespace TeamPulse.Identity.Tests;
 
-public sealed class HealthTests(TeamPulseFactory<Program> factory) : IClassFixture<TeamPulseFactory<Program>>
+public sealed class HealthTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
     [Fact]
     public async Task Health_returns_200_without_a_token()

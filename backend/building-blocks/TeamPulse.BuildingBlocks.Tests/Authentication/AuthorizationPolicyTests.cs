@@ -9,7 +9,7 @@ namespace TeamPulse.BuildingBlocks.Tests.Authentication;
 /// <summary>Role policies and secure-by-default endpoints (FR-013).</summary>
 public sealed class AuthorizationPolicyTests
 {
-    private static Task<TestApp> StartAsync() => TestApp.StartAsync(api =>
+    private static Task<TeamPulseTestHost> StartAsync() => TeamPulseTestHost.StartAsync(api =>
     {
         api.MapGet("/employee", () => Results.Ok()).RequireAuthorization(Policies.Employee);
         api.MapGet("/manager", () => Results.Ok()).RequireAuthorization(Policies.Manager);
@@ -42,7 +42,7 @@ public sealed class AuthorizationPolicyTests
     {
         await using var app = await StartAsync();
 
-        using var response = await app.GetAsync($"{TestApp.Prefix}/{policy}", TestTokens.Instance.Create(role));
+        using var response = await app.GetAsync($"{TeamPulseTestHost.Prefix}/{policy}", TestTokens.Instance.Create(role));
 
         Assert.Equal(expected, response.StatusCode);
         if (expected == HttpStatusCode.Forbidden)
@@ -58,7 +58,7 @@ public sealed class AuthorizationPolicyTests
     {
         await using var app = await StartAsync();
 
-        using var response = await app.GetAsync($"{TestApp.Prefix}/unmarked");
+        using var response = await app.GetAsync($"{TeamPulseTestHost.Prefix}/unmarked");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -68,7 +68,7 @@ public sealed class AuthorizationPolicyTests
     {
         await using var app = await StartAsync();
 
-        using var response = await app.GetAsync($"{TestApp.Prefix}/unmarked", TestTokens.Instance.Create());
+        using var response = await app.GetAsync($"{TeamPulseTestHost.Prefix}/unmarked", TestTokens.Instance.Create());
 
         app.AssertAccepted(response);
     }
@@ -78,7 +78,7 @@ public sealed class AuthorizationPolicyTests
     {
         await using var app = await StartAsync();
 
-        using var response = await app.GetAsync($"{TestApp.Prefix}/public");
+        using var response = await app.GetAsync($"{TeamPulseTestHost.Prefix}/public");
 
         app.AssertAccepted(response);
     }

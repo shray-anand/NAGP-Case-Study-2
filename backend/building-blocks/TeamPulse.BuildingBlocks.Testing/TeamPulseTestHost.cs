@@ -5,16 +5,18 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using TeamPulse.BuildingBlocks.Testing;
 
-namespace TeamPulse.BuildingBlocks.Tests;
+namespace TeamPulse.BuildingBlocks.Testing;
 
-/// <summary>A minimal in-memory host built with the TeamPulse defaults, for BuildingBlocks tests.</summary>
-internal sealed class TestApp : IAsyncDisposable
+/// <summary>
+/// A minimal in-memory host built with the TeamPulse defaults. BuildingBlocks tests use it, and so
+/// do service tests that need a second, independent service, such as the cross-service token check.
+/// </summary>
+public sealed class TeamPulseTestHost : IAsyncDisposable
 {
     public const string Prefix = "/api/test";
 
-    private TestApp(WebApplication app, CapturingLoggerProvider logs)
+    private TeamPulseTestHost(WebApplication app, CapturingLoggerProvider logs)
     {
         App = app;
         Logs = logs;
@@ -31,7 +33,7 @@ internal sealed class TestApp : IAsyncDisposable
     /// Builds and starts a host for a service with the <c>/api/test</c> prefix. Settings default to
     /// the <see cref="TestTokens"/> Auth settings; <paramref name="settings"/> replaces them.
     /// </summary>
-    public static async Task<TestApp> StartAsync(
+    public static async Task<TeamPulseTestHost> StartAsync(
         Action<RouteGroupBuilder>? mapApi = null,
         IReadOnlyDictionary<string, string?>? settings = null,
         Action<WebApplicationBuilder>? configure = null,
@@ -44,7 +46,7 @@ internal sealed class TestApp : IAsyncDisposable
         }
 
         await app.StartAsync(TestContext.Current.CancellationToken);
-        return new TestApp(app, logs);
+        return new TeamPulseTestHost(app, logs);
     }
 
     /// <summary>Builds a host without starting it, for startup-failure tests.</summary>

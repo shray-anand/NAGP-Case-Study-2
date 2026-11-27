@@ -4,12 +4,16 @@
   "private": true,
   "description": "TeamPulse single-page app (SvelteKit, static build).",
   "type": "module",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
+    "generate": "openapi-typescript ../../contracts/openapi/identity.yaml -o src/lib/api/generated/identity.d.ts",
+    "build": "npm run generate && vite build",
     "preview": "vite preview",
-    "test": "node scripts/vitest.mjs run",
-    "lint": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
+    "test": "npm run generate && node scripts/vitest.mjs run",
+    "lint": "npm run generate && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
     "@teampulse/ui-components": "0.1.0"
@@ -20,6 +24,7 @@
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@testing-library/svelte": "5.4.2",
     "jsdom": "31.0.0",
+    "openapi-typescript": "7.13.0",
     "svelte": "5.57.3",
     "svelte-check": "4.7.8",
     "vite": "8.3.7"

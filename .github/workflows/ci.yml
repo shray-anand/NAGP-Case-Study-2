@@ -26,6 +26,8 @@ jobs:
         with:
           dotnet-version: '10.0.404'
       - run: dotnet build -c Release
+      # The Identity integration tests start a postgres container through Testcontainers. GitHub-hosted
+      # Ubuntu runners have Docker, so they run here like every other test (specs/002-identity R13).
       - run: dotnet test -c Release --no-build
 
   node:
@@ -39,6 +41,7 @@ jobs:
           cache: npm
       - run: npm ci
       # The app's type check and tests use the component library's build output, so build first.
+      # The app's build, lint and test scripts generate its API types from contracts/openapi first.
       - run: npm run build
       - run: npm run lint
       - run: npm test
@@ -53,6 +56,7 @@ jobs:
       - name: Start the stack
         run: docker compose up -d --build --wait --quiet-pull
 
+      # `all` includes the identity walkthrough. signin-load is named-only: too heavy for CI runners.
       - name: Smoke checks
         run: docker compose run --rm smoke
 

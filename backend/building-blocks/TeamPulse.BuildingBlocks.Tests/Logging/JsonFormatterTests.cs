@@ -22,7 +22,7 @@ public sealed class JsonFormatterTests
     public async Task Every_line_written_during_a_request_is_one_flat_json_object()
     {
         var lines = new ConcurrentQueue<string>();
-        await using var app = await TestApp.StartAsync(
+        await using var app = await TeamPulseTestHost.StartAsync(
             api => api.MapPost("/echo", (HttpRequest request, ILogger<JsonFormatterTests> logger) =>
             {
                 logger.LogInformation("Handled an echo request");
@@ -32,7 +32,7 @@ public sealed class JsonFormatterTests
         var token = TestTokens.Instance.Create();
         const string body = "{\"note\":\"private wellness note\"}";
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"{TestApp.Prefix}/echo", UriKind.Relative))
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"{TeamPulseTestHost.Prefix}/echo", UriKind.Relative))
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };

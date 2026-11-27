@@ -28,3 +28,6 @@ TestResults/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Generated API types (frontend/web, research R12)
+frontend/web/src/lib/api/generated/

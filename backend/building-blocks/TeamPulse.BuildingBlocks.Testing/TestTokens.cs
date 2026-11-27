@@ -21,10 +21,20 @@ public sealed class TestTokens : IDisposable
     /// <summary>The key pair shared by every test in the run.</summary>
     public static TestTokens Instance { get; } = new();
 
+    private TestTokens()
+    {
+        PublicKeyPem = _key.ExportSubjectPublicKeyInfoPem();
+        PrivateKeyPem = _key.ExportPkcs8PrivateKeyPem();
+    }
+
     /// <summary>The public key, as the services receive it in <c>Auth__PublicKeyPem</c>.</summary>
     public string PublicKeyPem { get; }
 
-    private TestTokens() => PublicKeyPem = _key.ExportSubjectPublicKeyInfoPem();
+    /// <summary>
+    /// The private key (PKCS#8 PEM), as Identity receives it in <c>Auth__PrivateKeyPem</c>. Only
+    /// <see cref="IdentitySettings"/> carries it.
+    /// </summary>
+    public string PrivateKeyPem { get; }
 
     /// <summary>The Auth settings a service needs to validate these tokens.</summary>
     public IReadOnlyDictionary<string, string?> AuthSettings => new Dictionary<string, string?>
@@ -32,6 +42,16 @@ public sealed class TestTokens : IDisposable
         ["Auth:Issuer"] = Issuer,
         ["Auth:Audience"] = Audience,
         ["Auth:PublicKeyPem"] = PublicKeyPem,
+    };
+
+    /// <summary>
+    /// The Auth settings Identity needs to issue tokens: <see cref="AuthSettings"/> plus the
+    /// private key. Tokens Identity issues validate on any host that has only
+    /// <see cref="AuthSettings"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> IdentitySettings => new Dictionary<string, string?>(AuthSettings)
+    {
+        ["Auth:PrivateKeyPem"] = PrivateKeyPem,
     };
 
     /// <summary>A valid RS256 token for <paramref name="role"/>, optionally edited.</summary>

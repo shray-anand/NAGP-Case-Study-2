@@ -1,16 +1,18 @@
 // Smoke checks for the local stack.
-// Usage: node src/main.ts [all|health|gateway|db-isolation|api|correlation|dispatcher]
+// Usage: node src/main.ts [all|health|gateway|db-isolation|api|correlation|dispatcher|identity|signin-load]
+// `all` runs every check except the named-only ones (signin-load).
 import { readdir } from 'node:fs/promises';
-import { CHECK_NAMES, registry, type CheckContext, type CheckName } from './registry.ts';
+import { CHECK_NAMES, NAMED_ONLY_CHECK_NAMES, registry, type CheckContext, type CheckName } from './registry.ts';
 
 const checksDir = new URL('./checks/', import.meta.url);
 for (const file of (await readdir(checksDir)).filter((f) => f.endsWith('.ts')).sort()) {
   await import(new URL(file, checksDir).href);
 }
 
+const known: readonly string[] = [...CHECK_NAMES, ...NAMED_ONLY_CHECK_NAMES];
 const requested = process.argv[2] ?? 'all';
-if (requested !== 'all' && !(CHECK_NAMES as readonly string[]).includes(requested)) {
-  console.error(`Unknown check "${requested}". Use one of: all, ${CHECK_NAMES.join(', ')}.`);
+if (requested !== 'all' && !known.includes(requested)) {
+  console.error(`Unknown check "${requested}". Use one of: all, ${known.join(', ')}.`);
   process.exit(2);
 }
 const names: readonly CheckName[] = requested === 'all' ? CHECK_NAMES : [requested as CheckName];

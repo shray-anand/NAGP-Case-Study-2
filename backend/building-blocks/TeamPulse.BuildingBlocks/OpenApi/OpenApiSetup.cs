@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,18 @@ internal static class OpenApiSetup
                 [
                     new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(SecuritySchemeName, document)] = [] },
                 ];
+                return Task.CompletedTask;
+            });
+
+            // Anonymous operations override the document-level bearer requirement with an empty
+            // list, as the contracts declare them (specs/002-identity research R9).
+            options.AddOperationTransformer((operation, context, _) =>
+            {
+                if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any())
+                {
+                    operation.Security = [];
+                }
+
                 return Task.CompletedTask;
             });
         });

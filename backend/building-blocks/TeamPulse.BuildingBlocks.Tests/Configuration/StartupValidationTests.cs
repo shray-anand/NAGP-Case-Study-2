@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using TeamPulse.BuildingBlocks.Testing;
 
@@ -24,7 +25,7 @@ public sealed class StartupValidationTests
     {
         var settings = new Dictionary<string, string?>(TestTokens.Instance.AuthSettings);
         Apply(broken, settings);
-        await using var app = TestApp.Build(settings, configure: null, prefix: TestApp.Prefix, out var logs);
+        await using var app = TeamPulseTestHost.Build(settings, configure: null, prefix: TeamPulseTestHost.Prefix, out var logs);
 
         var error = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync(TestContext.Current.CancellationToken));
 
@@ -40,12 +41,38 @@ public sealed class StartupValidationTests
     [Fact]
     public async Task A_service_without_a_public_api_needs_no_auth_settings()
     {
-        await using var app = TestApp.Build(new Dictionary<string, string?>(), configure: null, prefix: null, out var logs);
+        await using var app = TeamPulseTestHost.Build(new Dictionary<string, string?>(), configure: null, prefix: null, out var logs);
 
         await app.StartAsync(TestContext.Current.CancellationToken);
         await app.StopAsync(TestContext.Current.CancellationToken);
 
         logs.Dispose();
+    }
+
+    [Fact]
+    public async Task A_hosted_service_that_fails_to_start_makes_RunTeamPulse_return_1()
+    {
+        // specs/002-identity research R5: any startup failure, not only invalid options, is exit 1.
+        var app = TeamPulseTestHost.Build(
+            settings: null,
+            configure: builder => builder.Services.AddHostedService<FailingStartup>(),
+            prefix: TeamPulseTestHost.Prefix,
+            out var logs);
+
+        var run = Task.Run(app.RunTeamPulse, TestContext.Current.CancellationToken);
+        var exitCode = await run.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, exitCode);
+        await app.DisposeAsync();
+        logs.Dispose();
+    }
+
+    private sealed class FailingStartup : Microsoft.Extensions.Hosting.IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The database is unreachable.");
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private static void Apply(string broken, Dictionary<string, string?> settings)

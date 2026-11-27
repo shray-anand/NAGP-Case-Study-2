@@ -468,3 +468,78 @@ still applies: a pin must be a stable release at least two weeks old.
     second filter were added.
   - **Logging the reason detail** (unknown email vs wrong password): it helps attackers who can
     read logs and adds nothing to the alarm.
+
+## R15. Implementation findings
+
+Recorded during `/speckit-implement` on 2026-11-26.
+
+### Confirmations
+
+- **R9, `security: []`:** Microsoft.OpenApi 2.13 writes an empty `Security` list as
+  `security: []`. `AnonymousSecurityTests` asserts it on the raw served JSON.
+- **R9, `ValidationProblem` and `correlationId`:** `TypedResults.ValidationProblem` goes through
+  `IProblemDetailsService`, so every `400` carries `correlationId` and `traceId`. Every
+  validation response in the integration tests passes `AssertMatchesContract`, which requires
+  `correlationId`. No rerouting was needed.
+- **R12, generator:** `openapi-typescript` 7.13.0 generates the types under TypeScript 6.0.3
+  through the root `overrides` entry, so the hand-written fallback isn't needed. The first
+  `npm install` still nested a TypeScript 5.9.3 peer copy under `frontend/web`. Removing that
+  lockfile entry and installing again applied the override (`npm explain typescript` shows
+  "peer overridden"). `npm ls typescript` crashes on overridden peers, which is an npm bug.
+- **R5, the startup wait:** EF Core wraps a transient connection failure in
+  `InvalidOperationException`, so the first version's retry loop never retried. It showed up when
+  Docker restarted Identity before Postgres, because restart policies ignore `depends_on`. The
+  wait now opens a plain `NpgsqlConnection`. `DatabaseStartupTests` starts the service before its
+  database exists.
+
+### Deviations
+
+| Planned | Built | Why |
+|---|---|---|
+| `$lib/...` imports in the app | `#lib/...` subpath imports with explicit `.ts` extensions (`frontend/web/package.json` `imports`) | SvelteKit 3 removed the `$lib` alias in favour of package.json subpath imports. TypeScript doesn't add extensions to subpath-import targets |
+| `goto(…, { replaceState: true })` | `goto(…, { replace: true })`, and `reset: false` for filter changes | SvelteKit 3 deprecates `replaceState` and has no `keepFocus` or `noScroll` |
+| EF Core packages as listed in R1 | Also `Microsoft.EntityFrameworkCore.Relational` 10.0.15, pinned and referenced directly | `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.3 depends on Relational 10.0.4, which conflicts with EF Core 10.0.15 (MSB3277, an error under warnings-as-errors) |
+| Connection string from R4 | Also `GssEncryptionMode=Disable` | Npgsql probes GSS encryption first, and the Alpine image has no `libgssapi_krb5`, so every new connection logged a load error. No TeamPulse database uses Kerberos |
+| `Api_description_matches_the_contract` marked `Explicit` until T072 (T026) | Not marked | The test is inherited from the shared `ServiceConformanceTests`, so the attribute can't change per service without changing the base class for every service. All nine operations landed in the same implementation run, so it passes in full |
+| US5-3: identical `403` bodies apart from `correlationId` and `traceId` | Also apart from `instance` | `instance` echoes the caller's own request path, which contains the ID they sent. It says nothing about whether that account exists |
+| Teams "ordered by name" (R9) | Ordered by `normalized_name COLLATE "C"`, then `id`. Users by `display_name`, then `id` | A fixed collation gives the same order whatever locale the database was created with |
+| T005: Docker reachable over `tcp://127.0.0.1:2375` | Not done on this machine | Changing the WSL daemon's configuration needs the developer's own approval. Until then, the Identity tests run in an SDK container that mounts `/var/run/docker.sock` from WSL; Testcontainers works there unchanged |
+
+### Measurements
+
+Measured on the development laptop (13th Gen Intel Core i5-1345U: 2 performance and 8 efficiency
+cores, 12 threads, under WSL 2):
+
+- **One PBKDF2-HMAC-SHA512 at 210,000 iterations** (`openssl kdf`): 0.29 to 0.41 s. R2 assumed
+  about 0.1 s. One administrator sign-in through the gateway takes 0.41 to 0.65 s.
+- **Parallelism:** 12 sign-ins at once take 1.3 to 1.8 s each, so about 4 to 5 hashes run
+  in parallel on this CPU.
+- **`signin-load` (SC-003):** p50 5384 ms, **p95 6423 ms**, max 6560 ms. **SC-003 (p95 under 2 s) is
+  not met on this machine.** The cost is the hash itself: about 50 × 0.35 s spread over 4 to 5
+  effective cores. Meeting it here would need fewer iterations, which R2 rejects. Re-measure on
+  the ECS Fargate task size in slice 9 before changing R2.
+- **`TimingTests` medians (SC-006):** wrong password 306.0 ms, unknown email 300.7 ms,
+  throttled 316.2 ms, all within 4% of each other (the limit is 20%). Run alone with
+  `--filter-class "*TimingTests" --output Detailed` to print them.
+
+### Verification run
+
+- **Upgrade from a slice 2 secret set:** `secrets-init` logged "added missing secret file" for
+  `identity/InitialAdmin__Password` and the six `smoke/*` files. The existing files were
+  unchanged, every service stayed healthy, and Identity migrated and created the administrator. A
+  second start added nothing.
+- **Fresh `down -v` stack, quickstart steps 1–5, 7, 8, 10 and 11 through the API:** all as
+  documented. That includes the 409s, the field errors, the session claims, deactivation, the
+  last-administrator refusal and six identical 401 bodies. A seventh attempt with the correct
+  password was refused. The logs had five `invalid_credentials` and two `throttled` entries with one
+  `attemptKey`, and no line with the email address or the password.
+  - **Step 10:** exit code 1, naming `Auth__PrivateKeyPem` with no key material.
+  - **Step 11:** a restart created no second administrator, and `down -v` produced a new password.
+- **Not run:** the browser parts of steps 2–6. No browser automation was available in this session.
+  Those behaviours are covered by the app's Vitest suite: the session, the guards, `returnTo`,
+  sign-out, the navigation, and the sign-in, registration, teams, users and dashboard pages.
+- **Tests:** `dotnet test` gave 315 passed across the seven projects, run in an SDK container
+  against the WSL Docker socket. The Node workspaces' `build`, `lint` and `test` all pass, with 78
+  app tests. `smoke all` passes, including the Loki search.
+- **gitleaks** (v8.30.1, `dir` mode over the files git would commit) found no leaks. A test's fake
+  attempt key had matched the generic API-key rule, and was changed to a plainly non-secret value.

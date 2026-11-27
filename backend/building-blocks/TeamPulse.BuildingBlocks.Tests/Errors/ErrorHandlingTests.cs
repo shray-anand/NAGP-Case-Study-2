@@ -12,7 +12,7 @@ public sealed class ErrorHandlingTests
 {
     private const string SecretMessage = "connection string Server=db;Password=hunter2";
 
-    private static Task<TestApp> StartAsync() => TestApp.StartAsync(api =>
+    private static Task<TeamPulseTestHost> StartAsync() => TeamPulseTestHost.StartAsync(api =>
         api.MapGet("/boom", IResult () => throw new InvalidOperationException(SecretMessage)).AllowAnonymous());
 
     [Fact]
@@ -20,7 +20,7 @@ public sealed class ErrorHandlingTests
     {
         await using var app = await StartAsync();
 
-        using var response = await app.GetAsync($"{TestApp.Prefix}/boom");
+        using var response = await app.GetAsync($"{TeamPulseTestHost.Prefix}/boom");
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
@@ -38,7 +38,7 @@ public sealed class ErrorHandlingTests
     {
         await using var app = await StartAsync();
 
-        using var response = await app.GetAsync($"{TestApp.Prefix}/nothing-here");
+        using var response = await app.GetAsync($"{TeamPulseTestHost.Prefix}/nothing-here");
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         await AssertStandardErrorAsync(response, body, 404);
@@ -47,9 +47,9 @@ public sealed class ErrorHandlingTests
     [Fact]
     public async Task A_401_is_a_standard_error_too()
     {
-        await using var app = await TestApp.StartAsync(api => api.MapGet("/secure", () => Results.Ok()));
+        await using var app = await TeamPulseTestHost.StartAsync(api => api.MapGet("/secure", () => Results.Ok()));
 
-        using var response = await app.GetAsync($"{TestApp.Prefix}/secure");
+        using var response = await app.GetAsync($"{TeamPulseTestHost.Prefix}/secure");
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         await AssertStandardErrorAsync(response, body, 401);

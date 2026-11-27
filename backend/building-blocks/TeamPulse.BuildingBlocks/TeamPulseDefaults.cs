@@ -90,9 +90,11 @@ public static class TeamPulseDefaults
     }
 
     /// <summary>
-    /// Runs the service until shutdown. Returns exit code 1 when configuration is invalid (FR-021):
-    /// the host has already logged "Hosting failed to start" with a message that names the
-    /// setting and never its value.
+    /// Runs the service until shutdown. Returns exit code 1 when the host fails to start, whether
+    /// from invalid configuration (FR-021) or from any other startup failure, such as a database
+    /// that never becomes reachable (specs/002-identity research R5). The host has already logged
+    /// "Hosting failed to start"; configuration messages name the setting and never its value.
+    /// Without this, an unhandled startup exception crashes the runtime with exit code 139.
     /// </summary>
     public static int RunTeamPulse(this WebApplication app)
     {
@@ -102,7 +104,9 @@ public static class TeamPulseDefaults
             app.Run();
             return 0;
         }
-        catch (OptionsValidationException)
+#pragma warning disable CA1031 // Any startup failure must become exit code 1; it is already logged.
+        catch (Exception)
+#pragma warning restore CA1031
         {
             return 1;
         }
