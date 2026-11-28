@@ -4,9 +4,11 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0.404-alpine3.24 AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY building-blocks/TeamPulse.BuildingBlocks/TeamPulse.BuildingBlocks.csproj building-blocks/TeamPulse.BuildingBlocks/
+COPY building-blocks/TeamPulse.BuildingBlocks.Persistence/TeamPulse.BuildingBlocks.Persistence.csproj building-blocks/TeamPulse.BuildingBlocks.Persistence/
 COPY services/tracking/TeamPulse.Tracking.Api/TeamPulse.Tracking.Api.csproj services/tracking/TeamPulse.Tracking.Api/
 RUN dotnet restore services/tracking/TeamPulse.Tracking.Api/TeamPulse.Tracking.Api.csproj
 COPY building-blocks/TeamPulse.BuildingBlocks/ building-blocks/TeamPulse.BuildingBlocks/
+COPY building-blocks/TeamPulse.BuildingBlocks.Persistence/ building-blocks/TeamPulse.BuildingBlocks.Persistence/
 COPY services/tracking/TeamPulse.Tracking.Api/ services/tracking/TeamPulse.Tracking.Api/
 RUN dotnet publish services/tracking/TeamPulse.Tracking.Api/TeamPulse.Tracking.Api.csproj -c Release -o /app --no-restore -p:UseAppHost=false
 

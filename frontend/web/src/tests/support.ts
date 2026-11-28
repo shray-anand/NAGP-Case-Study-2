@@ -77,3 +77,65 @@ export function call(mock: ReturnType<typeof stubFetch>, n: number): { url: stri
   const [input, init] = mock.mock.calls[n]!;
   return { url: String(input), init: init ?? {} };
 }
+
+/** A route for `stubRoutes`: a URL prefix (or a predicate) and the response to give. */
+export type Route = [match: string | ((url: string, init: RequestInit) => boolean), respond: (url: string, init: RequestInit) => Response];
+
+/**
+ * Stubs global fetch by URL instead of by order, for pages that make several requests at once.
+ * An unexpected request fails the test with its method and URL.
+ */
+export function stubRoutes(...routes: Route[]) {
+  const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const options = init ?? {};
+    const route = routes.find(([match]) => (typeof match === 'string' ? url.startsWith(match) : match(url, options)));
+    if (!route) {
+      throw new Error(`Unexpected request ${options.method ?? 'GET'} ${url}`);
+    }
+    return route[1](url, options);
+  });
+  vi.stubGlobal('fetch', mock);
+  return mock;
+}
+
+/** A request predicate: this method, and a URL starting with this prefix. */
+export function method(name: string, prefix: string) {
+  return (url: string, init: RequestInit) => (init.method ?? 'GET') === name && url.startsWith(prefix);
+}
+
+/** A page of items, as the list operations return it. */
+export function pageOf<T>(items: T[], total = items.length, page = 1, pageSize = 20) {
+  return json({ items, page, pageSize, total });
+}
+
+/** A Habit body. */
+export function habit(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'habit-1',
+    name: 'Drink water',
+    description: null as string | null,
+    activityType: 'hydration',
+    visibility: 'private',
+    status: 'active',
+    createdAt: new Date(Date.now() - 30 * 86_400_000).toISOString(),
+    completedOn: null as string | null,
+    archivedAt: null as string | null,
+    ownedByCaller: true,
+    ...overrides,
+  };
+}
+
+/** An ActivityEntry body. */
+export function entry(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'entry-1',
+    habitId: 'habit-1',
+    activityType: 'hydration',
+    activityDate: '2026-11-28',
+    status: 'done',
+    previousStatus: null as string | null,
+    updatedAt: new Date().toISOString(),
+    ...overrides,
+  };
+}

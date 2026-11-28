@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.Identity.Application.Validation;
 
 namespace TeamPulse.Identity.Application.Accounts;

@@ -1,10 +1,12 @@
-// The Identity API client (research R12): typed with the types generated from
-// contracts/openapi/identity.yaml, a bearer header from the session, the 401 rule from
-// contracts/web-routes.md, and problem details parsed into ApiProblem.
+// The API client (research R12): typed with the types generated from contracts/openapi/*.yaml,
+// a bearer header from the session, the 401 rule from contracts/web-routes.md, and problem
+// details parsed into ApiProblem. Identity, Habit and Event Tracking share one request().
 import { goto } from '$app/navigation';
 import { session } from '#lib/session.svelte.ts';
 import { signInUrl } from '#lib/return-to.ts';
 import type { components } from './generated/identity';
+import type { components as habitComponents } from './generated/habit';
+import type { components as trackingComponents } from './generated/tracking';
 
 export type Schemas = components['schemas'];
 export type SessionResponse = Schemas['Session'];
@@ -16,6 +18,20 @@ export type AdminUser = Schemas['AdminUser'];
 export type AdminUserPage = Schemas['AdminUserPage'];
 export type Role = Schemas['Role'];
 export type AccountStatus = Schemas['AccountStatus'];
+
+export type HabitSchemas = habitComponents['schemas'];
+export type Habit = HabitSchemas['Habit'];
+export type HabitPage = HabitSchemas['HabitPage'];
+export type TeamHabit = HabitSchemas['TeamHabit'];
+export type TeamHabitPage = HabitSchemas['TeamHabitPage'];
+export type ActivityType = HabitSchemas['ActivityType'];
+export type Visibility = HabitSchemas['Visibility'];
+export type HabitStatus = HabitSchemas['HabitStatus'];
+
+export type TrackingSchemas = trackingComponents['schemas'];
+export type ActivityEntry = TrackingSchemas['ActivityEntry'];
+export type ActivityEntryPage = TrackingSchemas['ActivityEntryPage'];
+export type EntryStatus = TrackingSchemas['EntryStatus'];
 
 /** Shown for network failures and server errors, with the correlation ID for support. */
 export const GENERIC_ERROR = 'Something went wrong. Try again.';
@@ -36,6 +52,11 @@ export class ApiProblem extends Error {
     this.correlationId = correlationId;
   }
 
+  /** Whether a service couldn't be reached in time and nothing was saved (503, FR-031): the user may retry. */
+  get isUnavailable(): boolean {
+    return this.status === 503;
+  }
+
   /** The message to show: the detail, plus the correlation ID for unexpected failures. */
   get displayMessage(): string {
     return this.detail === GENERIC_ERROR && this.correlationId
@@ -49,7 +70,8 @@ interface RequestOptions {
   body?: unknown;
   /** Send the session's token. Sign-in and registration don't. */
   auth?: boolean;
-  query?: Record<string, string | number | null | undefined>;
+  /** Query parameters. An array repeats the parameter, as `status` does on the habit list. */
+  query?: Record<string, string | number | readonly string[] | null | undefined>;
 }
 
 /** Calls the API and returns the parsed JSON body, or throws ApiProblem. */
@@ -91,7 +113,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 function withQuery(path: string, query: RequestOptions['query']): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query ?? {})) {
-    if (value !== null && value !== undefined && value !== '') {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        params.append(key, item);
+      }
+    } else if (value !== null && value !== undefined && value !== '') {
       params.set(key, String(value));
     }
   }
@@ -149,4 +175,48 @@ export const identityApi = {
     request<AdminUser>(`${BASE}/admin/users/${encodeURIComponent(userId)}/role`, { method: 'PUT', body }),
   adminSetStatus: (userId: string, body: Schemas['SetStatusRequest']) =>
     request<AdminUser>(`${BASE}/admin/users/${encodeURIComponent(userId)}/status`, { method: 'PUT', body }),
+};
+
+/** The habit-list filters the Habit API takes. Empty values are left out of the query. */
+export interface HabitListQuery {
+  q?: string;
+  activityType?: ActivityType | '';
+  status?: readonly HabitStatus[];
+  page?: number;
+  pageSize?: number;
+}
+
+/** The six Habit operations (contracts/openapi/habit.yaml). */
+export const habitApi = {
+  listOwnHabits: (filters: HabitListQuery = {}) => request<HabitPage>('/api/habits', { query: { ...filters } }),
+  createHabit: (body: HabitSchemas['CreateHabitRequest']) => request<Habit>('/api/habits', { method: 'POST', body }),
+  listTeamHabits: (filters: Omit<HabitListQuery, 'status'> = {}) =>
+    request<TeamHabitPage>('/api/habits/team', { query: { ...filters } }),
+  getHabit: (habitId: string) => request<Habit>(`/api/habits/${encodeURIComponent(habitId)}`),
+  updateHabit: (habitId: string, body: HabitSchemas['UpdateHabitRequest']) =>
+    request<Habit>(`/api/habits/${encodeURIComponent(habitId)}`, { method: 'PUT', body }),
+  setHabitStatus: (habitId: string, body: HabitSchemas['SetHabitStatusRequest']) =>
+    request<Habit>(`/api/habits/${encodeURIComponent(habitId)}/status`, { method: 'PUT', body }),
+};
+
+/** The entry-list filters the Event Tracking API takes. Empty values are left out of the query. */
+export interface EntryListQuery {
+  habitId?: string;
+  activityType?: ActivityType | '';
+  status?: EntryStatus | '';
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/** The two Event Tracking operations (contracts/openapi/tracking.yaml). */
+export const trackingApi = {
+  logActivity: (habitId: string, activityDate: string, body: TrackingSchemas['LogActivityRequest']) =>
+    request<ActivityEntry>(
+      `/api/tracking/habits/${encodeURIComponent(habitId)}/entries/${encodeURIComponent(activityDate)}`,
+      { method: 'PUT', body },
+    ),
+  listEntries: (filters: EntryListQuery = {}) =>
+    request<ActivityEntryPage>('/api/tracking/entries', { query: { ...filters } }),
 };

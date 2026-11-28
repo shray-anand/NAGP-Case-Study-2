@@ -10,5 +10,11 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <!-- The outbox publisher's PutEvents client (D20, research R5). -->
+    <PackageReference Include="AWSSDK.EventBridge" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The envelope, the correlation ID and the service descriptor (D17, D20). -->
+    <ProjectReference Include="..\TeamPulse.BuildingBlocks\TeamPulse.BuildingBlocks.csproj" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,5 @@
+using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.BuildingBlocks.Contracts;
-using TeamPulse.Identity.Application.Common;
 
 namespace TeamPulse.Identity.Application.Users;
 

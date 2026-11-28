@@ -1,3 +1,4 @@
+using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.Identity.Application.Common;
 using TeamPulse.Identity.Domain.Users;
 

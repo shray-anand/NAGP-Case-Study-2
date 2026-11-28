@@ -12,7 +12,8 @@ namespace TeamPulse.BuildingBlocks.Errors;
 /// <summary>
 /// RFC 9457 problem details for every error (data-model.md section 3, research R4). Each body has
 /// <c>type</c>, <c>title</c>, <c>status</c> and <c>correlationId</c>, plus <c>traceId</c> when a
-/// trace exists. Server errors never carry internal detail.
+/// trace exists. Server errors never carry internal detail; a deliberate 503 keeps its fixed
+/// "try again" detail.
 /// </summary>
 public static partial class ProblemDetailsSetup
 {
@@ -50,7 +51,9 @@ public static partial class ProblemDetailsSetup
         problem.Title ??= ReasonPhrases.GetReasonPhrase(status) is { Length: > 0 } phrase ? phrase : "Error";
         problem.Type ??= "about:blank";
         problem.Instance ??= http.Request.Path.Value;
-        if (status >= StatusCodes.Status500InternalServerError)
+        // Server errors never carry detail, except a 503 a use case returned on purpose: its detail
+        // is a fixed, user-facing "try again" message (specs/003-habits-activity-logging research R10).
+        if (status >= StatusCodes.Status500InternalServerError && status != StatusCodes.Status503ServiceUnavailable)
         {
             problem.Detail = null;
         }

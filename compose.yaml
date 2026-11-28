@@ -73,7 +73,24 @@ services:
       context: ./backend
       dockerfile: services/habit/Dockerfile
     image: teampulse-habit:local
-    environment: *public-service-env
+    environment:
+      <<: *public-service-env
+      # Database__Password comes from the secret files (specs/003-habits-activity-logging data-model.md section 7).
+      Database__Host: postgres
+      Database__Name: habit
+      Database__Username: habit_svc
+      Database__SslMode: Disable
+      # The outbox publishes to the local dispatcher with anonymous credentials (research R5).
+      # In AWS Events__ServiceUrl is unset and the task role signs the calls.
+      Events__ServiceUrl: http://event-dispatcher:8080
+      AWS_REGION: us-east-1
+    depends_on:
+      secrets-init:
+        condition: service_healthy
+      # Migrations run at startup, so the database must accept connections first. Not the
+      # dispatcher: the outbox retries until it is reachable (research R17).
+      postgres:
+        condition: service_healthy
     volumes:
       - secrets-habit:/run/secrets/teampulse:ro
 
@@ -83,7 +100,22 @@ services:
       context: ./backend
       dockerfile: services/tracking/Dockerfile
     image: teampulse-tracking:local
-    environment: *public-service-env
+    environment:
+      <<: *public-service-env
+      Database__Host: postgres
+      Database__Name: tracking
+      Database__Username: tracking_svc
+      Database__SslMode: Disable
+      Events__ServiceUrl: http://event-dispatcher:8080
+      AWS_REGION: us-east-1
+      # Entries are checked with Habit using the caller's own token (research R10). No
+      # depends_on: an unreachable Habit gives a clean 503.
+      HabitApi__BaseUrl: http://habit:8080
+    depends_on:
+      secrets-init:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     volumes:
       - secrets-tracking:/run/secrets/teampulse:ro
 

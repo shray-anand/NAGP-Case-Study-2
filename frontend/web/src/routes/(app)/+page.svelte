@@ -1,10 +1,32 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ApiProblem, GENERIC_ERROR, identityApi, type Account } from '#lib/api/client.ts';
+  import {
+    ApiProblem,
+    GENERIC_ERROR,
+    identityApi,
+    trackingApi,
+    type Account,
+    type ActivityEntry,
+    type Habit,
+  } from '#lib/api/client.ts';
+  import { activityTypeLabel } from '#lib/activity-types.ts';
+  import DayLogControls from '#lib/components/DayLogControls.svelte';
+  import { localToday } from '#lib/dates.ts';
+  import { allOwnHabits } from '#lib/habits.ts';
   import { session } from '#lib/session.svelte.ts';
 
   let account = $state<Account | null>(null);
   let accountError = $state<string | null>(null);
+
+  // "Today" (specs/003-habits-activity-logging FR-029, data-model.md section 9 AppHabitState).
+  const today = localToday();
+  let active = $state<Habit[] | null>(null);
+  let todayEntries = $state<Record<string, ActivityEntry>>({});
+  let todayError = $state<string | null>(null);
+
+  // Only today's done entries of habits that are still active count, so the ring never passes 100%.
+  const doneActive = $derived(active ? active.filter((habit) => todayEntries[habit.id]?.status === 'done').length : 0);
+  const progress = $derived(active && active.length > 0 ? Math.round((100 * doneActive) / active.length) : 0);
 
   // US5: the caller's own account, read fresh from GET /me (FR-026).
   onMount(async () => {
@@ -16,6 +38,28 @@
       accountError = error instanceof ApiProblem ? error.displayMessage : GENERIC_ERROR;
     }
   });
+
+  onMount(() => {
+    void loadToday();
+  });
+
+  async function loadToday() {
+    todayError = null;
+    try {
+      const [habits, entries] = await Promise.all([
+        allOwnHabits(['active']),
+        trackingApi.listEntries({ from: today, to: today, pageSize: 100 }),
+      ]);
+      active = habits;
+      todayEntries = Object.fromEntries(entries.items.map((entry) => [entry.habitId, entry]));
+    } catch (error) {
+      todayError = error instanceof ApiProblem ? error.displayMessage : GENERIC_ERROR;
+    }
+  }
+
+  function logged(entry: ActivityEntry) {
+    todayEntries[entry.habitId] = entry;
+  }
 </script>
 
 <svelte:head>
@@ -56,12 +100,42 @@
     {/if}
   </section>
 
-  <section class="card goal" aria-labelledby="goal-heading">
-    <tp-progress-ring value={0} label="Weekly goal progress" size="md"></tp-progress-ring>
-    <div>
-      <h2 id="goal-heading">Weekly goal</h2>
-      <p>No activities logged yet. Habits and activity tracking arrive in the next release.</p>
+  <section class="card today" aria-labelledby="today-heading">
+    <div class="today-summary">
+      <tp-progress-ring value={progress} label="Habits done today" size="md"></tp-progress-ring>
+      <div>
+        <h2 id="today-heading">Today</h2>
+        {#if active && active.length > 0}
+          <p>{doneActive} of {active.length} active habits done today.</p>
+        {/if}
+      </div>
     </div>
+    {#if todayError}
+      <p class="error" role="alert">{todayError}</p>
+    {:else if !active}
+      <p>Loading…</p>
+    {:else if active.length === 0}
+      <p>No habits yet. <a href="/habits/new">Create your first habit</a> and log it here each day.</p>
+    {:else}
+      <ul class="habits" aria-label="Today's habits">
+        {#each active as habit (habit.id)}
+          {@const entry = todayEntries[habit.id]}
+          <li>
+            <tp-habit-card heading={habit.name} activity-type={activityTypeLabel(habit.activityType)} visibility={habit.visibility} status={habit.status} href="/habits/{habit.id}">
+              <tp-status-badge status={entry?.status ?? 'unlogged'} label={entry ? undefined : 'Not logged today'}></tp-status-badge>
+              <DayLogControls
+                habitId={habit.id}
+                day={today}
+                label="{habit.name}, today"
+                current={entry?.status ?? null}
+                onlogged={logged}
+                onconflict={loadToday}
+              />
+            </tp-habit-card>
+          </li>
+        {/each}
+      </ul>
+    {/if}
   </section>
 </div>
 
@@ -89,10 +163,24 @@
     box-shadow: var(--tp-elevation-1);
   }
 
-  .goal {
+  .today-summary {
     display: flex;
     align-items: center;
     gap: var(--tp-space-6);
+    margin-block-end: var(--tp-space-4);
+  }
+
+  .habits {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    gap: var(--tp-space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .card a {
+    color: var(--tp-color-primary);
   }
 
   .card h2 {

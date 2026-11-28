@@ -2,6 +2,7 @@
 // PublishEntry). In this slice the routing outcome is only logged; nothing is delivered (FR-029).
 import { randomUUID } from 'node:crypto';
 import { log } from './log.ts';
+import type { RecentEvents } from './recent-events.ts';
 import type { Router } from './routing.ts';
 
 export const PUT_EVENTS_TARGET = 'AWSEvents.PutEvents';
@@ -86,7 +87,16 @@ function envelopeMetadata(detail: Record<string, unknown>): { envelopeEventId?: 
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === 'string' ? value.slice(0, max) : undefined;
 
-export function handlePutEvents(target: string | undefined, rawBody: string, router: Router): PutEventsResponse {
+/**
+ * Handles one PutEvents call. Each accepted entry is also recorded in `recent`, when given, with
+ * the EventId returned to the publisher and the names of the rules it matched (GET /_local/events).
+ */
+export function handlePutEvents(
+  target: string | undefined,
+  rawBody: string,
+  router: Router,
+  recent?: RecentEvents,
+): PutEventsResponse {
   if (target !== PUT_EVENTS_TARGET) {
     return requestError('UnknownOperationException', `Unknown operation ${target ?? '(none)'}.`);
   }
@@ -125,7 +135,9 @@ export function handlePutEvents(target: string | undefined, rawBody: string, rou
           ...metadata,
         });
       }
-      return { EventId: randomUUID() };
+      const eventId = randomUUID();
+      recent?.record({ eventBusEventId: eventId, source, detailType, rules, detail });
+      return { EventId: eventId };
     } catch (error) {
       if (!(error instanceof EntryError)) {
         throw error;

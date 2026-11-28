@@ -9,6 +9,9 @@ for (const match of css.matchAll(/(--tp-[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
   tokens.set(match[1]!, match[2]!.trim());
 }
 
+/** The statuses with a background and text token (specs/003-habits-activity-logging contracts/ui-components.md). */
+const STATUSES = ['done', 'missed', 'unlogged', 'active', 'completed', 'archived'] as const;
+
 /** Every colour token and its single role (data-model.md section 8 token roles). */
 const ROLES: Record<string, 'text' | 'graphic' | 'background' | 'decorative'> = {
   '--tp-color-text': 'text',
@@ -20,6 +23,12 @@ const ROLES: Record<string, 'text' | 'graphic' | 'background' | 'decorative'> = 
   '--tp-color-surface': 'background',
   '--tp-color-surface-raised': 'background',
   '--tp-color-border': 'decorative',
+  ...Object.fromEntries(
+    STATUSES.flatMap((status) => [
+      [`--tp-color-status-${status}`, 'background' as const],
+      [`--tp-color-status-${status}-text`, 'text' as const],
+    ]),
+  ),
 };
 
 /** The contrast pairs and their minimums: 4.5:1 for text, 3:1 for graphics (WCAG 1.4.3, 1.4.11). */
@@ -32,6 +41,8 @@ const PAIRS: Array<[string, string, number]> = [
   ['--tp-color-danger', '--tp-color-surface', 4.5],
   ['--tp-color-primary', '--tp-color-surface', 3],
   ['--tp-color-success', '--tp-color-surface', 3],
+  // Every status text on its own background (WCAG AA, FR-032).
+  ...STATUSES.map((status): [string, string, number] => [`--tp-color-status-${status}-text`, `--tp-color-status-${status}`, 4.5]),
 ];
 
 function hexToRgb(value: string): [number, number, number] {

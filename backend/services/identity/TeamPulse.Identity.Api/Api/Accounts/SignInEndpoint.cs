@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
+using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.BuildingBlocks.Http;
 using TeamPulse.Identity.Application.Accounts;
-using TeamPulse.Identity.Application.Common;
 
 namespace TeamPulse.Identity.Api.Accounts;
 

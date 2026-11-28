@@ -98,7 +98,9 @@ public sealed class AuthMiddlewareTests
             tracer.ForceFlush();
             lock (spans)
             {
-                span = spans.ToArray().FirstOrDefault(s => s.Kind == ActivityKind.Server);
+                // The listener is process-wide, so other tests' hosts add spans too: pick this request's.
+                span = spans.ToArray().FirstOrDefault(s =>
+                    s.Kind == ActivityKind.Server && s.GetTagItem("url.path") as string == $"{TeamPulseTestHost.Prefix}/traced");
             }
 
             await Task.Delay(20, TestContext.Current.CancellationToken);

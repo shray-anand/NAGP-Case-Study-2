@@ -15,6 +15,13 @@ public abstract class ServiceConformanceTests<TProgram>(TeamPulseFactory<TProgra
 {
     #region Properties
 
+    /// <summary>
+    /// The contract operations the service doesn't serve yet (their <c>operationId</c>s), left out of
+    /// the contract comparison. Each slice's story removes its operations as it adds their
+    /// endpoints; the comparison fails if a listed operation is already served. Empty by default.
+    /// </summary>
+    protected virtual IReadOnlySet<string> PendingOperationIds => new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>The service's public path prefix, for example <c>/api/identity</c>; a worker has none and uses <see cref="WorkerConformanceTests{TProgram}"/>.</summary>
     private string Prefix => Descriptor.PathPrefix
         ?? throw new InvalidOperationException($"{Descriptor.Name} has no public API; use WorkerConformanceTests.");
@@ -51,7 +58,7 @@ public abstract class ServiceConformanceTests<TProgram>(TeamPulseFactory<TProgra
         var served = OpenApiContractComparer.ParseServed(await response.Content.ReadAsStringAsync(Cancellation), url);
         var contract = await OpenApiContractComparer.LoadContractAsync(Descriptor.Name, Cancellation);
 
-        Assert.Empty(OpenApiContractComparer.Compare(contract, served));
+        Assert.Empty(OpenApiContractComparer.Compare(contract, served, PendingOperationIds));
     }
 
     /// <summary>

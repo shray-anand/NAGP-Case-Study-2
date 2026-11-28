@@ -8,6 +8,8 @@
  *   graphic     --tp-color-primary, --tp-color-success  (fills, strokes, accents; never text)
  *   background  --tp-color-surface, --tp-color-surface-raised
  *   decorative  --tp-color-border
+ *   status      --tp-color-status-<status> (background) and --tp-color-status-<status>-text (text),
+ *               for done, missed, unlogged, active, completed and archived (specs/003 R14)
  * Contrast pairs are checked by contrast.test.ts.
  */
 :root {
@@ -21,6 +23,20 @@
   --tp-color-success: #1d7a4c;
   --tp-color-danger: #b42318;
   --tp-color-border: #d5dbe3;
+
+  /* Status: a pale background with its own dark text, never colour alone (tp-status-badge) */
+  --tp-color-status-done: #e2f3e9;
+  --tp-color-status-done-text: #145c38;
+  --tp-color-status-missed: #fde7e4;
+  --tp-color-status-missed-text: #8f1d14;
+  --tp-color-status-unlogged: #eef1f5;
+  --tp-color-status-unlogged-text: #3f4a59;
+  --tp-color-status-active: #e5ecfb;
+  --tp-color-status-active-text: #1f3f99;
+  --tp-color-status-completed: #efe8fb;
+  --tp-color-status-completed-text: #4b2a91;
+  --tp-color-status-archived: #ececec;
+  --tp-color-status-archived-text: #474747;
 
   /* Font */
   --tp-font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

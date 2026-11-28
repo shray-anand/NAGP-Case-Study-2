@@ -46,6 +46,11 @@
         gap: var(--tp-space-2);
         margin: 0;
       }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        align-items: start;
+      }
       figcaption {
         color: var(--tp-color-text-muted);
         font-size: var(--tp-font-size-sm);
@@ -58,6 +63,12 @@
 
     <h2>tp-progress-ring</h2>
     <div class="row" id="rings"></div>
+
+    <h2>tp-status-badge</h2>
+    <div class="row" id="badges"></div>
+
+    <h2>tp-habit-card</h2>
+    <div class="row cards" id="cards"></div>
 
     <script type="module">
       // Values 0, 35, 100 and an out-of-range 150 (shown clamped to 100), in all three sizes.
@@ -74,6 +85,47 @@
           figure.append(ring, caption);
           rows.append(figure);
         }
+      }
+
+      // Every badge status, an unknown status (shown as "Not logged") and a custom label.
+      const badges = document.getElementById('badges');
+      for (const [status, label] of [
+        ['done'], ['missed'], ['unlogged'], ['active'], ['completed'], ['archived'], ['unknown-value'], ['done', 'Done today'],
+      ]) {
+        const badge = document.createElement('tp-status-badge');
+        badge.status = status;
+        if (label) {
+          badge.label = label;
+        }
+        badges.append(badge);
+      }
+
+      // A card per habit status, private and shared, with a description and the dashboard's actions.
+      const cards = document.getElementById('cards');
+      const samples = [
+        ['Drink 8 glasses of water', 'Hydration', 'private', 'active', '#water'],
+        ['Lunchtime walk', 'Exercise', 'team-shared', 'completed', '#walk'],
+        ['Evening stretch <b>not bold</b>', 'Mindfulness', 'team-shared', 'archived', undefined],
+      ];
+      for (const [heading, activityType, visibility, status, href] of samples) {
+        const card = document.createElement('tp-habit-card');
+        Object.assign(card, { heading, activityType, visibility, status });
+        if (href) {
+          card.href = href;
+        }
+        const description = document.createElement('span');
+        description.slot = 'description';
+        description.textContent = 'A sample description in the description slot.';
+        card.append(description);
+        if (status === 'active') {
+          for (const text of ['Done', 'Missed']) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = text;
+            card.append(button);
+          }
+        }
+        cards.append(card);
       }
     </script>
   </body>

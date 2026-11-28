@@ -5,9 +5,42 @@
  * It contains typing information for all components that exist in this project.
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
+import { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/tp-habit-card";
 import { ProgressRingSize } from "./components/tp-progress-ring/tp-progress-ring";
+import { BadgeStatus } from "./components/tp-status-badge/tp-status-badge";
+export { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/tp-habit-card";
 export { ProgressRingSize } from "./components/tp-progress-ring/tp-progress-ring";
+export { BadgeStatus } from "./components/tp-status-badge/tp-status-badge";
 export namespace Components {
+    /**
+     * One habit: its name, activity type, visibility and status, with a slot for actions such as the
+     * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
+     * The name is rendered as text, never as HTML.
+     */
+    interface TpHabitCard {
+        /**
+          * The activity type's display label, chosen by the app.
+         */
+        "activityType": string;
+        /**
+          * The habit name.
+         */
+        "heading": string;
+        /**
+          * When set, the heading links here.
+         */
+        "href"?: string;
+        /**
+          * The habit's status, shown through tp-status-badge.
+          * @default 'active'
+         */
+        "status": HabitCardStatus;
+        /**
+          * Who can see the habit.
+          * @default 'private'
+         */
+        "visibility": HabitCardVisibility;
+    }
     /**
      * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
      * the percentage is shown as text, and the host exposes progressbar semantics.
@@ -28,8 +61,33 @@ export namespace Components {
          */
         "value": number;
     }
+    /**
+     * A status pill for an activity day or a habit (specs/003-habits-activity-logging
+     * contracts/ui-components.md). Colours come from the --tp-color-status-* tokens.
+     */
+    interface TpStatusBadge {
+        /**
+          * Replaces the visible text, for example "Done today".
+         */
+        "label"?: string;
+        /**
+          * The status. An unknown value renders as `unlogged`.
+         */
+        "status": BadgeStatus;
+    }
 }
 declare global {
+    /**
+     * One habit: its name, activity type, visibility and status, with a slot for actions such as the
+     * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
+     * The name is rendered as text, never as HTML.
+     */
+    interface HTMLTpHabitCardElement extends Components.TpHabitCard, HTMLStencilElement {
+    }
+    var HTMLTpHabitCardElement: {
+        prototype: HTMLTpHabitCardElement;
+        new (): HTMLTpHabitCardElement;
+    };
     /**
      * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
      * the percentage is shown as text, and the host exposes progressbar semantics.
@@ -40,13 +98,54 @@ declare global {
         prototype: HTMLTpProgressRingElement;
         new (): HTMLTpProgressRingElement;
     };
+    /**
+     * A status pill for an activity day or a habit (specs/003-habits-activity-logging
+     * contracts/ui-components.md). Colours come from the --tp-color-status-* tokens.
+     */
+    interface HTMLTpStatusBadgeElement extends Components.TpStatusBadge, HTMLStencilElement {
+    }
+    var HTMLTpStatusBadgeElement: {
+        prototype: HTMLTpStatusBadgeElement;
+        new (): HTMLTpStatusBadgeElement;
+    };
     interface HTMLElementTagNameMap {
+        "tp-habit-card": HTMLTpHabitCardElement;
         "tp-progress-ring": HTMLTpProgressRingElement;
+        "tp-status-badge": HTMLTpStatusBadgeElement;
     }
 }
 declare namespace LocalJSX {
     type OneOf<K extends string, PropT, AttrT = PropT> = { [P in K]: PropT } & { [P in `attr:${K}`]?: never } | { [P in `attr:${K}`]: AttrT } & { [P in K]?: never };
 
+    /**
+     * One habit: its name, activity type, visibility and status, with a slot for actions such as the
+     * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
+     * The name is rendered as text, never as HTML.
+     */
+    interface TpHabitCard {
+        /**
+          * The activity type's display label, chosen by the app.
+         */
+        "activityType": string;
+        /**
+          * The habit name.
+         */
+        "heading": string;
+        /**
+          * When set, the heading links here.
+         */
+        "href"?: string;
+        /**
+          * The habit's status, shown through tp-status-badge.
+          * @default 'active'
+         */
+        "status"?: HabitCardStatus;
+        /**
+          * Who can see the habit.
+          * @default 'private'
+         */
+        "visibility"?: HabitCardVisibility;
+    }
     /**
      * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
      * the percentage is shown as text, and the host exposes progressbar semantics.
@@ -67,15 +166,42 @@ declare namespace LocalJSX {
          */
         "value"?: number;
     }
+    /**
+     * A status pill for an activity day or a habit (specs/003-habits-activity-logging
+     * contracts/ui-components.md). Colours come from the --tp-color-status-* tokens.
+     */
+    interface TpStatusBadge {
+        /**
+          * Replaces the visible text, for example "Done today".
+         */
+        "label"?: string;
+        /**
+          * The status. An unknown value renders as `unlogged`.
+         */
+        "status": BadgeStatus;
+    }
 
+    interface TpHabitCardAttributes {
+        "heading": string;
+        "activityType": string;
+        "visibility": HabitCardVisibility;
+        "status": HabitCardStatus;
+        "href": string;
+    }
     interface TpProgressRingAttributes {
         "value": number;
         "label": string;
         "size": ProgressRingSize;
     }
+    interface TpStatusBadgeAttributes {
+        "status": BadgeStatus;
+        "label": string;
+    }
 
     interface IntrinsicElements {
+        "tp-habit-card": Omit<TpHabitCard, keyof TpHabitCardAttributes> & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes]?: TpHabitCard[K] } & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes as `attr:${K}`]?: TpHabitCardAttributes[K] } & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes as `prop:${K}`]?: TpHabitCard[K] } & OneOf<"heading", TpHabitCard["heading"], TpHabitCardAttributes["heading"]> & OneOf<"activityType", TpHabitCard["activityType"], TpHabitCardAttributes["activityType"]>;
         "tp-progress-ring": Omit<TpProgressRing, keyof TpProgressRingAttributes> & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes]?: TpProgressRing[K] } & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes as `attr:${K}`]?: TpProgressRingAttributes[K] } & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes as `prop:${K}`]?: TpProgressRing[K] } & OneOf<"label", TpProgressRing["label"], TpProgressRingAttributes["label"]>;
+        "tp-status-badge": Omit<TpStatusBadge, keyof TpStatusBadgeAttributes> & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes]?: TpStatusBadge[K] } & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes as `attr:${K}`]?: TpStatusBadgeAttributes[K] } & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes as `prop:${K}`]?: TpStatusBadge[K] } & OneOf<"status", TpStatusBadge["status"], TpStatusBadgeAttributes["status"]>;
     }
 }
 export { LocalJSX as JSX };
@@ -83,10 +209,21 @@ declare module "@stencil/core" {
     export namespace JSX {
         interface IntrinsicElements {
             /**
+             * One habit: its name, activity type, visibility and status, with a slot for actions such as the
+             * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
+             * The name is rendered as text, never as HTML.
+             */
+            "tp-habit-card": LocalJSX.IntrinsicElements["tp-habit-card"] & JSXBase.HTMLAttributes<HTMLTpHabitCardElement>;
+            /**
              * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
              * the percentage is shown as text, and the host exposes progressbar semantics.
              */
             "tp-progress-ring": LocalJSX.IntrinsicElements["tp-progress-ring"] & JSXBase.HTMLAttributes<HTMLTpProgressRingElement>;
+            /**
+             * A status pill for an activity day or a habit (specs/003-habits-activity-logging
+             * contracts/ui-components.md). Colours come from the --tp-color-status-* tokens.
+             */
+            "tp-status-badge": LocalJSX.IntrinsicElements["tp-status-badge"] & JSXBase.HTMLAttributes<HTMLTpStatusBadgeElement>;
         }
     }
 }

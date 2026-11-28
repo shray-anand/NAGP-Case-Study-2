@@ -11,8 +11,11 @@
     <PackageReference Include="xunit.v3.extensibility.core" />
     <PackageReference Include="xunit.v3.assert" />
     <PackageReference Include="Microsoft.OpenApi.YamlReader" />
+    <!-- One Postgres container per test assembly for Identity, Habit and Tracking (research R15). -->
+    <PackageReference Include="Testcontainers.PostgreSql" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\TeamPulse.BuildingBlocks\TeamPulse.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\TeamPulse.BuildingBlocks.Persistence\TeamPulse.BuildingBlocks.Persistence.csproj" />
   </ItemGroup>
 </Project>

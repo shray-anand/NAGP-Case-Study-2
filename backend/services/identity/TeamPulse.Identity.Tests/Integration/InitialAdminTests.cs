@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using TeamPulse.BuildingBlocks.Testing;
 using TeamPulse.Identity.Domain.Users;
 
 namespace TeamPulse.Identity.Tests.Integration;
 
 /// <summary>The initial administrator (FR-028, FR-030, research R5).</summary>
-public sealed class InitialAdminTests(PostgresFixture postgres)
+public sealed class InitialAdminTests(PostgresContainerFixture postgres)
 {
     #region Tests
 
@@ -96,7 +97,7 @@ public sealed class InitialAdminTests(PostgresFixture postgres)
     [Fact]
     public async Task Two_instances_starting_against_one_empty_database_create_exactly_one_administrator()
     {
-        var database = await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
+        var database = await postgres.CreateDatabaseAsync("identity", TestContext.Current.CancellationToken);
         var settings = new Dictionary<string, string?> { ["InitialAdmin:Password"] = "shared-initial-password-5678" };
         await using var a = IdentityFactory.ForDatabase(postgres, database, settings);
         await using var b = IdentityFactory.ForDatabase(postgres, database, settings);
@@ -118,7 +119,7 @@ public sealed class InitialAdminTests(PostgresFixture postgres)
     [InlineData("eleven-char")]
     public async Task A_missing_or_too_short_initial_password_fails_startup_naming_the_setting(string? password)
     {
-        var database = await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
+        var database = await postgres.CreateDatabaseAsync("identity", TestContext.Current.CancellationToken);
         await using var factory = IdentityFactory.ForDatabase(
             postgres, database, new Dictionary<string, string?> { ["InitialAdmin:Password"] = password });
 

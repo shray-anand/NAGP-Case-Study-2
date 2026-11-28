@@ -12,6 +12,25 @@ declare module 'svelte/elements' {
       /** Visual size only. */
       size?: 'sm' | 'md' | 'lg';
     };
+    'tp-status-badge': HTMLAttributes<HTMLElement> & {
+      /** The status; an unknown value renders as "unlogged". */
+      status: 'done' | 'missed' | 'unlogged' | 'active' | 'completed' | 'archived';
+      /** Replaces the visible text, for example "Done today". */
+      label?: string;
+    };
+    'tp-habit-card': HTMLAttributes<HTMLElement> & {
+      /** The habit name, rendered as text. */
+      heading: string;
+      /** The activity type's display label. */
+      'activity-type'?: string;
+      activityType?: string;
+      /** Who can see the habit. */
+      visibility?: 'private' | 'team-shared';
+      /** The habit's status. */
+      status?: 'active' | 'completed' | 'archived';
+      /** When set, the heading links here. */
+      href?: string;
+    };
   }
 }
 

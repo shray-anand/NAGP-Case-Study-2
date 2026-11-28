@@ -1,6 +1,6 @@
+using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.BuildingBlocks.Security;
 using TeamPulse.Identity.Application.Abstractions;
-using TeamPulse.Identity.Application.Common;
 using TeamPulse.Identity.Application.Validation;
 using TeamPulse.Identity.Domain.Teams;
 using TeamPulse.Identity.Domain.Users;

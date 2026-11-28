@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using TeamPulse.BuildingBlocks.Testing;
 using TeamPulse.Identity.Domain.Users;
 
 namespace TeamPulse.Identity.Tests.Integration;
@@ -9,7 +10,7 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// The platform always keeps an active administrator (FR-023, research R8). Each test gets its own
 /// database, because these tests change the initial administrator.
 /// </summary>
-public sealed class LastAdministratorTests(PostgresFixture postgres)
+public sealed class LastAdministratorTests(PostgresContainerFixture postgres)
 {
     #region Constants and fields
 

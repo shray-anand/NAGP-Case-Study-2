@@ -583,3 +583,34 @@ The Tracking → Habit call uses `HttpClient` from the shared framework, with no
     dispatcher, and the smoke check would still parse logs to rebuild events.
   - **Checking `outbox_messages.published_at` from smoke:** proves the service's view only, and
     needs the service's database password in the smoke volume.
+
+## R18. Implementation findings
+
+Recorded during `/speckit-implement` (2026-11-28). None of these changes a system design decision.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | **`AWSSDK.Core` (T001).** It resolves transitively from `AWSSDK.EventBridge` 4.0.101.12, at 4.0.103, with no warning under warnings-as-errors | No direct pin |
+| 2 | **Microsoft.OpenApi 2.13 under 3.1 (T017).** A component schema keeps its `x-source`, `x-detail-type` and `x-schema-version` keywords in `Extensions`, as `JsonNodeExtension`. `format: date` is kept too. The event file's `$schema` and `$id` are dropped when it is wrapped, so the wrapper has one base URI | `ContractSchema.LoadEventSchema` reads `Extensions`, falling back to `UnrecognizedKeywords`. `EventSchemaTests` cover every event file |
+| 3 | **Habit namespace.** In any `TeamPulse.Habit.*` namespace the simple name `Habit` resolves to the `TeamPulse.Habit` namespace, not the aggregate (CS0118), and an alias can't fix it | The Habit API and test projects use the root namespace `TeamPulse.Habits`. Project, assembly and image names are unchanged |
+| 4 | **Service project references (T002).** EF Core, Relational and Npgsql reach Habit and Tracking through `TeamPulse.BuildingBlocks.Persistence`, as for Identity | Only `Microsoft.EntityFrameworkCore.Design` (`PrivateAssets="all"`) is referenced directly |
+| 5 | **Persistence depends on the core library.** The outbox needs `EventEnvelope`, `CorrelationId` and `TeamPulseServiceDescriptor` | `TeamPulse.BuildingBlocks.Persistence` references `TeamPulse.BuildingBlocks`. The core library still has no EF Core (D18, D20) |
+| 6 | **503 detail.** The platform strips `detail` from every 5xx problem, which would drop R10's "Couldn't check the habit right now. Try again." | `ProblemDetailsSetup` keeps the detail of a 503 only; every other 5xx still has none. A deliberate 503 detail is a fixed, user-facing text |
+| 7 | **Clock in tests.** A `FixedTimeProvider` never lets the outbox backoff expire, so a recovered bus would never be retried | The Habit and Tracking factories use `AdvancingTimeProvider`: noon UTC today, then real time. Dates stay deterministic within a run |
+| 8 | **Options read in constructors.** The publisher read `IOptions<…>.Value`, and the EventBridge client was built from the options, while the host was building its hosted services. Invalid settings then failed outside startup validation, and the host's shutdown failed too | The publisher reads its options when it runs, and `EventBridgeBusClient` creates its AWS client at the first call. Invalid settings fail through `ValidateOnStart`, naming every failing setting |
+| 9 | **Timestamp precision.** Postgres keeps microseconds, so a `201` response showed more digits than a later read of the same row | Handlers and the outbox take the time with `TimeProvider.GetUtcNowToMicroseconds()` (core library) |
+| 10 | **Read-side queries.** The value-object conversions of the write model block `ILIKE` and `= ANY` in LINQ | `HabitQueries` and `EntryQueries` compose LINQ over `Database.SqlQuery<T>` rows of plain columns. The write side keeps the value objects |
+| 11 | **Tracking `Text.cs` (T055).** The Tracking domain has no free-text field, so a text helper would be dead code | Not created |
+| 12 | **Flaky tests found on the way.** `AuthMiddlewareTests` picked the first server span of any test host, because the listener is process-wide. `DatabaseStartupTests` waited a fixed 2 s for a host that can take longer to reach its first connection attempt | The span test filters on its own request path. The startup test waits for the first `DatabaseUnavailable` entry |
+| 13 | **Docker for Testcontainers on this machine.** The WSL daemon had no TCP listener (`specs/002-identity/quickstart.md`, prerequisites) | The tests ran against a user-space forwarder from `127.0.0.1:2375` to the WSL socket, started for the session only. The daemon configuration was not changed |
+| 14 | **Gateway and the bare collection path.** The gateway routed `/api/habits/` by prefix only, so `POST /api/habits` got a 301 to `/api/habits/`, which clients follow as a `GET`. The `habits` smoke check found it | `infra/local/gateway/nginx.conf` adds an exact `location = /api/habits`. The AWS routing (slice 9) must route the bare path to Habit too |
+
+**Verification (T079, 2026-11-28):**
+- `dotnet build`: no warnings. `dotnet test`: 592 passed, 0 failed (BuildingBlocks, Identity, Habit, Tracking and the skeleton services).
+- `npm run build` and `npm run lint`: clean. `npm test`: the app 131, the component library 54, the dispatcher 45, all passed.
+- `docker compose up -d --wait --build`: every container healthy. `smoke all`: every check passed, including `habits`.
+- `smoke habits-load`: 50 day-logs at once, p50 905 ms, **p95 1168 ms**, max 1176 ms (SC-003: under 2 s).
+- Quickstart step 7 (bus stopped): every action succeeded, `event_publish_failed` warnings carried `batchSize`, `detailType`, `errorCode: call_failed` and `attempts` only; after a Tracking restart and the dispatcher's start, every waiting event arrived, with no duplicate `eventId`.
+- Quickstart step 8 (Habit stopped): `503` "Couldn't check the habit right now. Try again.", no entry stored, one `habit_lookup_failed` with `kind: unreachable`; after `start habit` the retry answered `201`.
+- `dotnet ef migrations has-pending-model-changes`: no changes for Identity, Habit and Tracking.
+- gitleaks v8.30.1 (`dir` mode, the 624 files git would commit): no leaks found.

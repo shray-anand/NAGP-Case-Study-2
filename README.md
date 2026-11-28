@@ -8,6 +8,20 @@ The system is six .NET services behind a gateway, a SvelteKit single-page app bu
 component library, and event-driven processing. The full design is in
 [docs/architecture/system-design.md](docs/architecture/system-design.md).
 
+### How the services work together
+
+| Service | Owns | Talks to |
+|---|---|---|
+| **Identity** | Accounts, teams, roles, sessions (RS256 tokens) | Every other service validates its tokens with the public key; nothing calls it at request time |
+| **Habit** | Private and team-shared habits | Publishes `HabitCreated`, `HabitCompleted` and `HabitArchived` to the event bus |
+| **Event Tracking** | One entry per habit per day, done or missed | Asks Habit about the habit with the member's own token before storing an entry, then publishes `ActivityLogged` |
+| **Challenge**, **Insight**, **Notification** | Team challenges, analytics, reminders | Consume the events in later releases |
+
+Each service has its own database. A change and its event are written in one transaction (a
+transactional outbox), and a background publisher sends the events to the bus: EventBridge in AWS,
+the local `event-dispatcher` stand-in under Compose. If the bus is down, nothing is lost: the
+events wait in the database and go out once it is back.
+
 ## Repository layout
 
 | Folder | Contents |
@@ -53,12 +67,16 @@ docker compose run --rm smoke
 ```
 
 Every line should read `PASS`. The checks cover every component's health, gateway routing, the
-API descriptions, correlation IDs, database isolation, the event bus stand-in, and the identity
-walkthrough: signing in, teams, registration, roles, and a search of the logs for any password,
-email address or session token.
+API descriptions, correlation IDs, database isolation, the event bus stand-in, the identity
+walkthrough (signing in, teams, registration, roles), and the habits walkthrough: two members
+create a private and a shared habit, log a day done then missed, complete the habit, check what the
+teammate sees, and follow every step's event onto the bus. Both walkthroughs end with a search of
+the logs for any password, email address, session token or habit name.
 
-`docker compose run --rm smoke signin-load` also signs in 50 times at once and reports the 95th
-percentile time. It isn't part of the default run.
+Two load checks aren't part of the default run. Each reports its 95th percentile time:
+- `docker compose run --rm smoke signin-load` signs in 50 times at once.
+- `docker compose run --rm smoke habits-load` has 50 members log a day at once. 95% must finish
+  within 2 seconds.
 
 ### Local addresses
 
@@ -71,7 +89,16 @@ Both are bound to `127.0.0.1`, so they're reachable from your machine only.
 
 Each service's API description is at `http://localhost:8080/api/<service>/openapi/v1.json`,
 where `<service>` is `identity`, `habits`, `tracking`, `challenges` or `insights`. The same
-contracts are in [`contracts/openapi/`](contracts/openapi/).
+contracts are in [`contracts/openapi/`](contracts/openapi/):
+
+| Contract | Operations |
+|---|---|
+| [`identity.yaml`](contracts/openapi/identity.yaml) | Sign-in, registration, teams, `/me`, administration |
+| [`habit.yaml`](contracts/openapi/habit.yaml) | Own habits (list, create, read, edit, complete or archive) and the team's shared habits |
+| [`tracking.yaml`](contracts/openapi/tracking.yaml) | Log a day as done or missed, and the activity history |
+
+The events and their payloads are in [`contracts/events/`](contracts/events/): one JSON Schema per
+event, plus the envelope every event shares.
 
 ### Stop and reset
 
@@ -174,13 +201,58 @@ old role until it expires, at most 60 minutes later.
 or deactivating the only one is refused. An administrator can step down once another active
 administrator exists.
 
+### Habits and activity logging
+
+Every role has **Habits** in the navigation. A habit is one wellness activity you track daily:
+exercise, hydration, sleep, mindfulness or nutrition. The type is fixed once the habit exists.
+
+**The walkthrough: register → create an Activity → mark it missed / done / completed → view the history**
+
+1. **Register** as in **Registering** above. You land on the dashboard, which says you have no
+   habits yet.
+2. **Create an Activity:** open **Habits → New habit**. Enter a name (up to 80 characters), an
+   optional description, the activity type, and who can see it: **Only me** (the default) or
+   **My team**, which shows the habit read-only to your teammates.
+3. **Mark it done or missed:** the dashboard's **Today** list has **Done** and **Missed** for each
+   active habit, and the progress ring shows how many you've done today. On the habit's page you can
+   log today and the 7 days before, and change a day's status. If the service is briefly
+   unreachable, the button says "Couldn't save. Try again." and nothing changes until you retry.
+4. **Mark it completed:** on the habit's page, **Mark completed** finishes the habit for good. Its
+   days stay in your history but can no longer be logged. **Archive** puts a habit away instead.
+5. **View the history:** **Habits → Activity history** lists your entries, newest day first, with
+   filters for the habit, activity type, status and date range (the last 30 days by default).
+
+Search, filters and paging are kept in the address, so a filtered view survives a reload and can be
+bookmarked. **Habits → Team habits** shows what your teammates share with the team.
+
+**Privacy:** a private habit and every daily entry are visible to you only. A shared habit shows its
+name, description, type and status to your teammates, never your entries. A manager's role, or an
+administrator's, shows nothing more. Events and logs never carry a habit's name or description.
+
+**Limits:** at most 50 active habits per member. Completed and archived habits don't count.
+
+### Inspecting the event bus
+
+The local bus stand-in keeps the last 500 events it accepted. Read them from inside the Compose
+network (the dispatcher has no published port):
+
+```bash
+docker compose exec -T event-dispatcher node -e \
+  "fetch('http://127.0.0.1:8080/_local/events?limit=10').then(r=>r.text()).then(console.log)"
+```
+
+Filter with `detailType=ActivityLogged` or `correlationId=<the X-Correlation-ID of a request>`.
+Every event in this release is logged as `event_unrouted`: the processors that consume them arrive
+in the next release.
+
 ## Develop
 
 Developers also need the .NET SDK pinned in [`backend/global.json`](backend/global.json) and the
 Node.js version in [`.nvmrc`](.nvmrc).
 
 ```bash
-# .NET: run from backend/
+# .NET: run from backend/. The Identity, Habit and Tracking integration tests start a Postgres
+# container with Testcontainers, so Docker must be reachable.
 cd backend && dotnet test
 
 # Node workspaces: run from the repository root

@@ -1,5 +1,5 @@
 using System.Globalization;
-using TeamPulse.Identity.Application.Common;
+using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.Identity.Domain.Common;
 using TeamPulse.Identity.Domain.Teams;
 using TeamPulse.Identity.Domain.Users;
