@@ -1,20 +1,151 @@
 openapi: 3.1.1
 info:
   title: TeamPulse Event Tracking API
-  version: 0.1.0
+  version: 1.0.0
   description: |
-    Activity logging, activity history and streak reads.
+    Activity logging and activity history (slice 4, specs/003-habits-activity-logging). Streak
+    reads arrive in slice 5.
 
     - Every path is served under `/api/tracking`.
-    - Business operations are added by slice 4 (Habits and activity logging).
-    - Outside this contract: `GET /health` (on the container only) and this
-      document itself, served at `/api/tracking/openapi/v1.json`.
+    - Every operation needs a signed-in caller of any role. No operation takes a user
+      identifier. Entries are always the caller's own (constitution Principle I).
+    - Before storing an entry, the service reads the habit from the Habit service with the
+      caller's own token (system design section 4.2). Only the habit's owner may log it, and only
+      while it is active. The activity type comes from the Habit service, never from the caller.
+    - Every stored or changed entry publishes `ActivityLogged` through the outbox
+      (contracts/events). Repeating the current status publishes nothing.
+    - Any operation may also return `500` with problem details. Details are logged, never
+      returned.
+    - Outside this contract: `GET /health` (on the container only) and this document itself,
+      served at `/api/tracking/openapi/v1.json`.
 servers:
   - url: /
     description: The gateway (http://localhost:8080 locally, the CloudFront URL in AWS)
 security:
   - bearerAuth: []
-paths: {}
+
+paths:
+  /api/tracking/habits/{habitId}/entries/{activityDate}:
+    put:
+      operationId: logActivity
+      summary: Log one day of one of the caller's habits as done or missed.
+      description: |
+        Creates the day's entry (`201`) or changes its status (`200`, with `previousStatus` set to
+        the status before). Sending the status it already has changes nothing (`200`).
+
+        `activityDate` is the member's calendar day. The service accepts dates from 8 days
+        before to 1 day after its own UTC date, and not earlier than the day before the habit was
+        created in UTC, so every time zone's "today and the previous 7 days" fits. The app offers
+        exactly today and the previous 7 days from the device's local date.
+      tags: [Entries]
+      parameters:
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: activityDate
+          in: path
+          required: true
+          description: '`YYYY-MM-DD`.'
+          schema:
+            type: string
+            format: date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogActivityRequest'
+      responses:
+        '200':
+          description: The entry existed. Its status was changed, or already had this value.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityEntry'
+        '201':
+          description: The entry was created.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityEntry'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotOwner'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/HabitNotActive'
+        '503':
+          $ref: '#/components/responses/HabitUnavailable'
+
+  /api/tracking/entries:
+    get:
+      operationId: listEntries
+      summary: List the caller's own activity entries, a page at a time.
+      description: |
+        Newest day first, then by habit. `from` defaults to 29 days before today (UTC) and `to`
+        to tomorrow (UTC), so the default covers the last 30 days in every time zone. `to` must
+        not be before `from`, and the range must not span more than 366 days. A `habitId` that
+        isn't the caller's matches nothing.
+      tags: [Entries]
+      parameters:
+        - name: habitId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: activityType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ActivityType'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/EntryStatus'
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of the caller's entries.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityEntryPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -28,7 +159,80 @@ components:
       schema:
         type: string
         pattern: '^[A-Za-z0-9._-]{1,64}$'
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Page number, starting at 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
   schemas:
+    ActivityType:
+      description: Copy of the canonical list in habit.yaml (`ActivityType`), checked by a test.
+      type: string
+      enum: [exercise, hydration, sleep, mindfulness, nutrition]
+    EntryStatus:
+      type: string
+      enum: [done, missed]
+    LogActivityRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/EntryStatus'
+    ActivityEntry:
+      description: One day of one habit. Carries no habit name; the app joins names from the Habit API.
+      type: object
+      required: [id, habitId, activityType, activityDate, status, previousStatus, updatedAt]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        habitId:
+          type: string
+          format: uuid
+        activityType:
+          $ref: '#/components/schemas/ActivityType'
+        activityDate:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/EntryStatus'
+        previousStatus:
+          description: The status before the last change. `null` until the status first changes.
+          oneOf:
+            - $ref: '#/components/schemas/EntryStatus'
+            - type: 'null'
+        updatedAt:
+          type: string
+          format: date-time
+    ActivityEntryPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityEntry'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
     Problem:
       type: object
       description: RFC 9457 problem details, returned by every error response.
@@ -54,7 +258,30 @@ components:
         traceId:
           type: string
           pattern: '^[0-9a-f]{32}$'
+    ValidationProblem:
+      description: Problem details with one or more messages per request field.
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: object
+              description: Keyed by the field name, for example `activityDate` or `status`.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
   responses:
+    ValidationFailed:
+      description: One or more fields are invalid, including a day outside the logging window.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
     Unauthorized:
       description: Missing or invalid access token.
       headers:
@@ -64,8 +291,8 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-    Forbidden:
-      description: Valid token, but the caller's role is not allowed.
+    NotOwner:
+      description: The habit is a teammate's shared habit. Only its owner can log it.
       headers:
         X-Correlation-ID:
           $ref: '#/components/headers/X-Correlation-ID'
@@ -74,7 +301,25 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     NotFound:
-      description: No such resource or route.
+      description: No such habit, or a habit the caller can't see.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    HabitNotActive:
+      description: The habit is completed or archived, so its days can't be logged or changed.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    HabitUnavailable:
+      description: The Habit service couldn't be reached in time. Nothing was stored; try again.
       headers:
         X-Correlation-ID:
           $ref: '#/components/headers/X-Correlation-ID'

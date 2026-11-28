@@ -1,20 +1,242 @@
 openapi: 3.1.1
 info:
   title: TeamPulse Habit API
-  version: 0.1.0
+  version: 1.0.0
   description: |
-    Private and team-shared wellness habits.
+    Private and team-shared wellness habits (slice 4, specs/003-habits-activity-logging).
 
     - Every path is served under `/api/habits`.
-    - Business operations are added by slice 4 (Habits and activity logging).
-    - Outside this contract: `GET /health` (on the container only) and this
-      document itself, served at `/api/habits/openapi/v1.json`.
+    - Every operation needs a signed-in caller of any role. No operation takes a user
+      identifier. The caller is always the token's `sub` and `team_id`.
+    - A private habit is visible only to its owner. A team-shared habit is also visible, read-only,
+      to members of the owner's team while it is active or completed. A manager's managed team
+      and the admin role grant nothing more (constitution Principle I).
+    - A habit the caller can't see gets `404`, exactly like one that doesn't exist. A teammate who
+      can see a shared habit but tries to change it gets `403`.
+    - No response contains the owner's identifier.
+    - Creating, completing and archiving publish `HabitCreated`, `HabitCompleted` and
+      `HabitArchived` through the outbox (contracts/events). Edits publish nothing.
+    - Any operation may also return `500` with problem details. Details are logged, never
+      returned.
+    - Outside this contract: `GET /health` (on the container only) and this document itself,
+      served at `/api/habits/openapi/v1.json`.
 servers:
   - url: /
     description: The gateway (http://localhost:8080 locally, the CloudFront URL in AWS)
 security:
   - bearerAuth: []
-paths: {}
+
+paths:
+  /api/habits:
+    get:
+      operationId: listOwnHabits
+      summary: List the caller's own habits, a page at a time.
+      description: |
+        Newest first (creation time, then identifier). Without `status`, active and completed
+        habits are listed. Repeat `status` to list several, for example
+        `?status=active&status=completed&status=archived`.
+      tags: [Habits]
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - name: activityType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ActivityType'
+        - name: status
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/HabitStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of the caller's habits.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HabitPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createHabit
+      summary: Create a habit owned by the caller.
+      description: |
+        The habit starts as `active`, in the caller's team. `visibility` defaults to `private`.
+        Rejected with `409` when the caller already has 50 active habits. Publishes
+        `HabitCreated`.
+      tags: [Habits]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateHabitRequest'
+      responses:
+        '201':
+          description: The new habit.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+            Location:
+              description: '`/api/habits/{habitId}` of the new habit.'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Habit'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/habits/team:
+    get:
+      operationId: listTeamHabits
+      summary: List the habits the caller's teammates share with the team.
+      description: |
+        Team-shared habits of the caller's own team that are active or completed, excluding the
+        caller's own habits. Newest first. Never includes activity entries or owners.
+      tags: [Habits]
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - name: activityType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ActivityType'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of teammates' shared habits.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamHabitPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/habits/{habitId}:
+    get:
+      operationId: getHabit
+      summary: Read one habit the caller owns, or a teammate's shared habit.
+      description: |
+        The owner can read the habit in any status. A teammate can read a team-shared habit while
+        it is active or completed, with `ownedByCaller: false`. Everyone else gets `404`. The
+        Event Tracking service calls this operation with the caller's own token before storing an
+        entry (system design section 4.2).
+      tags: [Habits]
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+      responses:
+        '200':
+          description: The habit.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Habit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateHabit
+      summary: Change a habit's name, description and visibility.
+      description: |
+        Owner only, while the habit is active or completed. `activityType` may be sent back
+        unchanged; a different value is rejected with `400`. An archived habit, or a habit
+        changed by another request at the same moment, gets `409`. Publishes nothing.
+      tags: [Habits]
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateHabitRequest'
+      responses:
+        '200':
+          description: The habit after the change.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Habit'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotOwner'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/habits/{habitId}/status:
+    put:
+      operationId: setHabitStatus
+      summary: Complete or archive a habit.
+      description: |
+        Owner only. Allowed changes: active → completed (publishes `HabitCompleted`),
+        active → archived and completed → archived (publish `HabitArchived`). Setting the
+        current status again changes nothing and publishes nothing. Any other change gets `409`.
+        Completion is final.
+      tags: [Habits]
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetHabitStatusRequest'
+      responses:
+        '200':
+          description: The habit after the change.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Habit'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NotOwner'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -28,7 +250,174 @@ components:
       schema:
         type: string
         pattern: '^[A-Za-z0-9._-]{1,64}$'
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Page number, starting at 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Search:
+      name: q
+      in: query
+      required: false
+      description: Case-insensitive text that the habit name must contain.
+      schema:
+        type: string
+        maxLength: 80
+    HabitId:
+      name: habitId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
+    ActivityType:
+      description: |
+        The platform-wide list of activity types. **This is the canonical definition** (FR-002).
+        The copies in tracking.yaml, the event schemas and the services' code are checked against
+        it by tests.
+      type: string
+      enum: [exercise, hydration, sleep, mindfulness, nutrition]
+    Visibility:
+      description: '`private`: the owner only. `team-shared`: also the owner''s team, read-only.'
+      type: string
+      enum: [private, team-shared]
+    HabitStatus:
+      type: string
+      enum: [active, completed, archived]
+    Habit:
+      type: object
+      required: [id, name, description, activityType, visibility, status, createdAt, completedOn, archivedAt, ownedByCaller]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        description:
+          description: '`null` when the habit has no description.'
+          type: [string, 'null']
+          maxLength: 500
+        activityType:
+          $ref: '#/components/schemas/ActivityType'
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+        status:
+          $ref: '#/components/schemas/HabitStatus'
+        createdAt:
+          type: string
+          format: date-time
+        completedOn:
+          description: The UTC date the habit was completed. `null` unless it was completed.
+          type: [string, 'null']
+          format: date
+        archivedAt:
+          description: '`null` unless the habit is archived.'
+          type: [string, 'null']
+          format: date-time
+        ownedByCaller:
+          description: '`true` for the owner. `false` for a teammate reading a shared habit.'
+          type: boolean
+    HabitPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Habit'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    TeamHabit:
+      description: A teammate's shared habit. Carries no owner and no activity entries.
+      type: object
+      required: [id, name, description, activityType, status]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        activityType:
+          $ref: '#/components/schemas/ActivityType'
+        status:
+          description: '`active` or `completed`. Archived habits are never listed.'
+          $ref: '#/components/schemas/HabitStatus'
+    TeamHabitPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamHabit'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    CreateHabitRequest:
+      type: object
+      required: [name, activityType]
+      properties:
+        name:
+          description: 1–80 characters after trimming.
+          type: string
+        description:
+          description: Up to 500 characters after trimming. Empty or absent means none.
+          type: [string, 'null']
+        activityType:
+          $ref: '#/components/schemas/ActivityType'
+        visibility:
+          description: Defaults to `private`.
+          $ref: '#/components/schemas/Visibility'
+    UpdateHabitRequest:
+      type: object
+      required: [name, visibility]
+      properties:
+        name:
+          type: string
+        description:
+          description: Empty, `null` or absent clears the description.
+          type: [string, 'null']
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+        activityType:
+          description: Optional. Must equal the stored value; the activity type can't change.
+          $ref: '#/components/schemas/ActivityType'
+    SetHabitStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          description: '`active` is not accepted: nothing returns to active.'
+          type: string
+          enum: [completed, archived]
     Problem:
       type: object
       description: RFC 9457 problem details, returned by every error response.
@@ -54,7 +443,42 @@ components:
         traceId:
           type: string
           pattern: '^[0-9a-f]{32}$'
+    ValidationProblem:
+      description: Problem details with one or more messages per request field.
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: object
+              description: Keyed by the request's field name, for example `name` or `activityType`.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
   responses:
+    ValidationFailed:
+      description: One or more fields are invalid.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
+    Conflict:
+      description: |
+        The change isn't allowed in the habit's current state (a status change that isn't
+        allowed, editing an archived habit), the caller already has 50 active habits, or another
+        request changed the habit at the same moment.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     Unauthorized:
       description: Missing or invalid access token.
       headers:
@@ -64,8 +488,8 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-    Forbidden:
-      description: Valid token, but the caller's role is not allowed.
+    NotOwner:
+      description: The caller can see this team-shared habit but doesn't own it, so can't change it.
       headers:
         X-Correlation-ID:
           $ref: '#/components/headers/X-Correlation-ID'
@@ -74,7 +498,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     NotFound:
-      description: No such resource or route.
+      description: No such habit, or a habit the caller can't see.
       headers:
         X-Correlation-ID:
           $ref: '#/components/headers/X-Correlation-ID'

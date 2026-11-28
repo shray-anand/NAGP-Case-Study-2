@@ -236,11 +236,11 @@ sequenceDiagram
   participant A as λ analytics-aggregator
   participant N as Notification
   E->>W: Mark habit as done
-  W->>T: POST /api/tracking/activities (JWT)
+  W->>T: PUT /api/tracking/habits/{id}/entries/{date} (JWT)
   T->>H: GET /api/habits/{id} (forwarded JWT)
-  H-->>T: owner, activityType
-  T->>DB: insert entry + outbox row (one transaction)
-  T-->>W: 201 Created
+  H-->>T: ownedByCaller, status, activityType
+  T->>DB: insert or update entry + outbox row (one transaction)
+  T-->>W: 201 Created / 200 OK
   T->>B: ActivityLogged (outbox publisher)
   par streaks
     B->>S: ActivityLogged
@@ -337,7 +337,10 @@ which is null for Notification. It contains:
 - OpenAPI setup
 - Path-prefix configuration
 - Typed options binding
-- The outbox and EventBridge publisher, including the event envelope
+- The event envelope, `EventEnvelope<TData>` (D17). The outbox that writes it lives in
+  Persistence (D20)
+- Handler results (`Result<T>`, `Failure`, `FieldErrors`) and their mapping to ProblemDetails.
+  They moved here from Identity in slice 4, when Habit and Event Tracking needed them
 - The caller middleware (`TeamPulseAuthMiddleware`): after JwtBearer has validated the token, it
   resolves the `CallerContext` once per request and adds the caller's opaque IDs and role to the
   log scope and the trace (D19)
@@ -352,6 +355,9 @@ and Npgsql out of Insight and Notification (D18). It contains:
   seeders before the web server starts
 - Unique-violation detection for `DbUpdateException`
 - EF Core log filters that keep migrations and drop per-command logs
+- The transactional outbox (D10, D20): the `outbox_messages` mapping each publishing service adds
+  to its own `DbContext`, recording events in the same transaction as the change, and the
+  background publisher that sends them to EventBridge with `PutEvents`
 
 **Rules for the library:**
 - Cross-cutting plumbing only.
@@ -380,7 +386,8 @@ defined here once.
 - **Routes:**
   - `/signin` and `/register` (public; a signed-in user goes to `/`)
   - `/` dashboard
-  - `/habits`
+  - `/habits`, with `/habits/new`, `/habits/[habitId]`, `/habits/team` and `/habits/history`
+    (slice 4, `specs/003-habits-activity-logging/contracts/web-routes.md`)
   - `/challenges`
   - `/analytics`
   - `/admin`, with `/admin/teams` and `/admin/users` (administrators only)
@@ -417,6 +424,9 @@ defined here once.
 - It routes events using `contracts/events/routing.json`.
 - It invokes the Lambda handlers in-process, with EventBridge-shaped events.
 - It forwards to ElasticMQ queues and emits `ReminderDue` on the schedule.
+- Locally only, it keeps the newest 500 accepted events in memory and serves them at
+  `GET /_local/events`. The smoke checks read them there (slice 4). EventBridge has no
+  equivalent, and no service calls it.
 
 Services and Lambdas reach the stand-ins by overriding the AWS SDK endpoint through
 configuration.
@@ -651,6 +661,7 @@ tsconfig.base.json            shared TypeScript settings
 | D17 | **Generic contract primitives may be shared in BuildingBlocks; business DTOs may not** (section 7). `EventEnvelope<TData>` and `PagedResponse<T>` are shared. Each service owns its request, response and event-payload types; the frontend generates its types from the OpenAPI files | Accepted | A shared business-DTO library: one change forces every service that references it to rebuild and redeploy together (breaks Principle II), and the C# classes become a second source of truth beside `contracts/` (Principle III). Most event consumers are Node Lambdas, which couldn't use C# DTOs anyway |
 | D18 | **Shared plumbing is split by dependency: `TeamPulse.BuildingBlocks` (ASP.NET Core only) and `TeamPulse.BuildingBlocks.Persistence` (EF Core and Npgsql).** The database options and initializer live in Persistence; password hashing, the signing options, the token issuer and client-address resolution live in BuildingBlocks, although only Identity issues tokens today, so security code exists and is reviewed once (section 7) | Accepted | Keep them in Identity until a second service needs them: duplicates the database plumbing in slice 4 and scatters security code. One library with EF Core in it: drags EF Core and Npgsql into Insight and Notification, which have no Postgres database |
 | D19 | **`TeamPulseAuthMiddleware` resolves the caller once per request**, after JwtBearer and before authorization. JwtBearer still validates the signature, lifetime and required claims; the middleware stores the `CallerContext` as a request feature and adds `callerId`, `callerRole` and `callerTeamId` to every log entry (names that never clash with an audit event's own `userId` and `role`) and to the trace. Every service gets it through `UseTeamPulseDefaults` | Accepted | Hand-written JWT validation in the middleware: re-implements security-critical code the framework gets right. Moving the required-claims check into the middleware: the fallback policy re-runs JwtBearer and would restore the rejected principal, and anonymous endpoints would start refusing requests that carry a stale token |
+| D20 | **The transactional outbox and its EventBridge publisher live in `TeamPulse.BuildingBlocks.Persistence`**, which therefore also references `AWSSDK.EventBridge`. `EventEnvelope<TData>` stays in `TeamPulse.BuildingBlocks`, so code without EF Core can read and write envelopes. Every event publisher among the services (Habit, Event Tracking, Challenge) owns a Postgres database, and the outbox row must share that database's transaction (section 7). Added 2026-11-28 by slice 4 (`specs/003-habits-activity-logging/research.md`, R3) | Accepted | The outbox in `TeamPulse.BuildingBlocks`, as section 7 first listed it: drags EF Core into Insight and Notification, which D18 rejected. A third `Messaging` library: one more project for code that only the three Postgres services use, and the outbox can't be separated from its `DbContext` mapping anyway |
 
 The constitution was amended to v1.2.0 to match this design: event payload and notification
 log rules in Principle I, Lambda ownership in Principle II, and CDK in the platform

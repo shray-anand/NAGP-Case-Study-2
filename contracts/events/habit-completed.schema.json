@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:teampulse:contracts:events:HabitCompleted",
+  "title": "HabitCompleted data",
+  "description": "Published when a member marks a whole habit as completed. Completion is final. This schema constrains the envelope's `data` (envelope.schema.json). Identifiers and categorical fields only: never a habit name or description (constitution Principle I).",
+  "x-source": "teampulse.habit",
+  "x-detail-type": "HabitCompleted",
+  "x-schema-version": 1,
+  "type": "object",
+  "required": [
+    "habitId",
+    "userId",
+    "teamId",
+    "activityType"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "habitId": {
+      "description": "The habit.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "description": "The habit owner (token `sub`).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "teamId": {
+      "description": "The owner's team (token `team_id`).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "activityType": {
+      "description": "Copy of the canonical list in contracts/openapi/habit.yaml (`ActivityType`), checked by a test.",
+      "type": "string",
+      "enum": [
+        "exercise",
+        "hydration",
+        "sleep",
+        "mindfulness",
+        "nutrition"
+      ]
+    }
+  }
+}
