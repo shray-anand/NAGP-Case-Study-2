@@ -3,8 +3,8 @@ namespace TeamPulse.BuildingBlocks.Persistence.Outbox;
 /// <summary>
 /// One recorded event in a service's <c>outbox_messages</c> table (specs/003-habits-activity-logging
 /// data-model.md section 3, D20). It is inserted in the same transaction as the change it announces
-/// (FR-022), and only the publisher changes it afterwards: it sets <see cref="PublishedAt"/>, or
-/// counts a failure and pushes <see cref="NextAttemptAt"/> back.
+/// (FR-022), and only the publisher changes it afterwards: it leases the row, then sets
+/// <see cref="PublishedAt"/>, or counts a failure and pushes <see cref="NextAttemptAt"/> back.
 /// </summary>
 public sealed class OutboxMessage
 {
@@ -65,6 +65,18 @@ public sealed class OutboxMessage
     /// <summary>The last <c>PutEvents</c> error code, or <c>call_failed</c>. Never a message or a payload.</summary>
     public string? LastError { get; private set; }
 
+    /// <summary>
+    /// The publisher run that holds the row while it sends it, or null. Two publishers on one
+    /// database never hold the same row (research R4, revised in R18).
+    /// </summary>
+    public Guid? LeaseId { get; private set; }
+
+    /// <summary>
+    /// When the lease ends. A publisher that dies while holding a row leaves the lease to run out,
+    /// and the row is sent again by the next run, with the same envelope (FR-024).
+    /// </summary>
+    public DateTimeOffset? LeasedUntil { get; private set; }
+
     #endregion
 
     #region Public methods
@@ -103,6 +115,7 @@ public sealed class OutboxMessage
     {
         PublishedAt = now;
         LastError = null;
+        ReleaseLease();
     }
 
     /// <summary>Counts a failed attempt and schedules the next one with <see cref="Backoff"/>.</summary>
@@ -116,6 +129,18 @@ public sealed class OutboxMessage
         Attempts++;
         NextAttemptAt = now + Backoff(Attempts, maxBackoff);
         LastError = errorCode.Length <= LastErrorMaxLength ? errorCode : errorCode[..LastErrorMaxLength];
+        ReleaseLease();
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Gives the row back once its outcome is recorded.</summary>
+    private void ReleaseLease()
+    {
+        LeaseId = null;
+        LeasedUntil = null;
     }
 
     #endregion

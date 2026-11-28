@@ -1,8 +1,7 @@
 using Microsoft.Extensions.Options;
 using TeamPulse.BuildingBlocks.Persistence;
 using TeamPulse.BuildingBlocks.Persistence.Outbox;
-using TeamPulse.Tracking.Application;
-using TeamPulse.Tracking.Application.Habits;
+using TeamPulse.Tracking.Application.Abstractions;
 using TeamPulse.Tracking.Domain.Entries;
 using TeamPulse.Tracking.Infrastructure.Habits;
 using TeamPulse.Tracking.Infrastructure.Persistence;

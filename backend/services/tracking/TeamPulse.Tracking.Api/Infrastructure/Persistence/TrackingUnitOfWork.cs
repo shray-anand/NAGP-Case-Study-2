@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using TeamPulse.BuildingBlocks.Persistence;
 using TeamPulse.BuildingBlocks.Persistence.Outbox;
-using TeamPulse.Tracking.Application;
-using TeamPulse.Tracking.Application.Events;
+using TeamPulse.Tracking.Application.Abstractions;
+using TeamPulse.Tracking.Application.IntegrationEvents;
 using TeamPulse.Tracking.Domain.Entries;
 using TeamPulse.Tracking.Infrastructure.Persistence.Configurations;
 

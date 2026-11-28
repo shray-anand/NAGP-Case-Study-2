@@ -1,8 +1,9 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
+using TeamPulse.BuildingBlocks.Persistence;
 using TeamPulse.BuildingBlocks.Persistence.Outbox;
-using TeamPulse.Habits.Application;
-using TeamPulse.Habits.Application.Events;
+using TeamPulse.Habits.Application.Abstractions;
+using TeamPulse.Habits.Application.IntegrationEvents;
 using TeamPulse.Habits.Domain.Habits;
 
 namespace TeamPulse.Habits.Infrastructure.Persistence;
@@ -17,6 +18,12 @@ public sealed class HabitUnitOfWork : IHabitUnitOfWork
 {
     #region Constants and fields
 
+    /// <summary>How often a serializable unit runs before a lost race is reported.</summary>
+    public const int MaxSerializableAttempts = 5;
+
+    /// <summary>The base wait between attempts; each retry waits a random multiple of it.</summary>
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(20);
+
     /// <summary>The request's context, shared with the repository and the outbox.</summary>
     private readonly HabitDbContext _db;
 
@@ -26,8 +33,8 @@ public sealed class HabitUnitOfWork : IHabitUnitOfWork
     /// <summary>Wakes the publisher after commit.</summary>
     private readonly OutboxSignal _signal;
 
-    /// <summary>The open transaction, if any; events saved inside it are signalled at its commit.</summary>
-    private Transaction? _transaction;
+    /// <summary>Whether a save inside the open transaction recorded events, to signal at its commit.</summary>
+    private bool _signalOnCommit;
 
     #endregion
 
@@ -63,29 +70,45 @@ public sealed class HabitUnitOfWork : IHabitUnitOfWork
 
         if (recorded > 0)
         {
-            if (_transaction is null)
+            if (_db.Database.CurrentTransaction is null)
             {
                 _signal.Pulse();
             }
             else
             {
-                _transaction.SignalOnCommit = true;
+                _signalOnCommit = true;
             }
         }
     }
 
     /// <inheritdoc />
-    public async Task<IUnitOfWorkTransaction> BeginTransactionAsync(CancellationToken cancellationToken)
+    public async Task<T> ExecuteSerializableAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
     {
-        _transaction = new Transaction(this, await _db.Database.BeginTransactionAsync(cancellationToken));
-        return _transaction;
-    }
+        ArgumentNullException.ThrowIfNull(operation);
+        for (var attempt = 1; ; attempt++)
+        {
+            _signalOnCommit = false;
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            try
+            {
+                var result = await operation(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                if (_signalOnCommit)
+                {
+                    _signal.Pulse();
+                }
 
-    /// <inheritdoc />
-    public async Task AcquireOwnerLockAsync(Guid ownerId, CancellationToken cancellationToken)
-    {
-        var key = $"habit-owner:{ownerId:D}";
-        await _db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+                return result;
+            }
+            catch (Exception e) when (e.IsSerializationFailure() && attempt < MaxSerializableAttempts)
+            {
+                // A concurrent transaction won, or both lost. The failed transaction is rolled back
+                // when it is disposed; forget this attempt's changes, wait a random moment so the
+                // retries don't collide again, and run it again so its reads see the winner's commit.
+                _db.ChangeTracker.Clear();
+                await Task.Delay(RetryDelay * Random.Shared.Next(1, 1 + (2 * attempt)), cancellationToken);
+            }
+        }
     }
 
     #endregion
@@ -110,36 +133,6 @@ public sealed class HabitUnitOfWork : IHabitUnitOfWork
         }
 
         return count;
-    }
-
-    #endregion
-
-    #region Nested types
-
-    /// <summary>Adapts an EF Core transaction and signals the publisher after a commit that recorded events.</summary>
-    /// <param name="owner">The unit of work that opened it.</param>
-    /// <param name="inner">The EF Core transaction.</param>
-    private sealed class Transaction(HabitUnitOfWork owner, IDbContextTransaction inner) : IUnitOfWorkTransaction
-    {
-        /// <summary>Whether a save inside this transaction recorded events.</summary>
-        public bool SignalOnCommit { get; set; }
-
-        /// <inheritdoc />
-        public async Task CommitAsync(CancellationToken cancellationToken)
-        {
-            await inner.CommitAsync(cancellationToken);
-            if (SignalOnCommit)
-            {
-                owner._signal.Pulse();
-            }
-        }
-
-        /// <inheritdoc />
-        public async ValueTask DisposeAsync()
-        {
-            owner._transaction = null;
-            await inner.DisposeAsync();
-        }
     }
 
     #endregion

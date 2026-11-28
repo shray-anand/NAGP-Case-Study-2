@@ -1,11 +1,15 @@
 using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.BuildingBlocks.Authentication;
-using TeamPulse.Habits.Application;
+using TeamPulse.Habits.Application.Habits;
+using TeamPulse.Habits.Application.Habits.Models;
 using TeamPulse.Habits.Domain.Habits;
 
 namespace TeamPulse.Habits.Tests.Unit;
 
-/// <summary>Every row of the access table in data-model.md section 1 (FR-010 to FR-013).</summary>
+/// <summary>
+/// Every row of the access table in data-model.md section 1 (FR-010 to FR-013): the domain decision
+/// (<see cref="Habit.AccessFor"/>) and the failure each use case returns for it.
+/// </summary>
 public sealed class HabitAccessTests
 {
     #region Constants and fields
@@ -47,11 +51,11 @@ public sealed class HabitAccessTests
     {
         var habit = NewHabit(visibility, status);
 
-        var level = HabitAccess.For(habit, new HabitCaller(OwnerId, TeamId));
+        var level = habit.AccessFor(OwnerId, TeamId);
 
-        Assert.Equal(HabitAccessLevel.Owner, level);
-        Assert.Null(HabitAccess.ReadFailure(level));
-        Assert.Null(HabitAccess.WriteFailure(level));
+        Assert.Equal(HabitAccess.Owner, level);
+        Assert.Null(HabitAccessFailures.ForRead(level));
+        Assert.Null(HabitAccessFailures.ForWrite(level));
     }
 
     /// <summary>
@@ -67,11 +71,11 @@ public sealed class HabitAccessTests
         var habit = NewHabit(visibility, status);
         var readable = visibility == "team-shared" && status != "archived";
 
-        var level = HabitAccess.For(habit, new HabitCaller(Guid.NewGuid(), TeamId));
+        var level = habit.AccessFor(Guid.NewGuid(), TeamId);
 
-        Assert.Equal(readable ? HabitAccessLevel.Teammate : HabitAccessLevel.None, level);
-        Assert.Equal(readable ? null : FailureKind.NotFound, HabitAccess.ReadFailure(level)?.Kind);
-        Assert.Equal(readable ? FailureKind.Forbidden : FailureKind.NotFound, HabitAccess.WriteFailure(level)?.Kind);
+        Assert.Equal(readable ? HabitAccess.Teammate : HabitAccess.None, level);
+        Assert.Equal(readable ? null : FailureKind.NotFound, HabitAccessFailures.ForRead(level)?.Kind);
+        Assert.Equal(readable ? FailureKind.Forbidden : FailureKind.NotFound, HabitAccessFailures.ForWrite(level)?.Kind);
     }
 
     /// <summary>A member of another team gets 404 for every habit.</summary>
@@ -81,11 +85,11 @@ public sealed class HabitAccessTests
     [MemberData(nameof(Habits))]
     public void Another_team_gets_nothing(string visibility, string status)
     {
-        var level = HabitAccess.For(NewHabit(visibility, status), new HabitCaller(Guid.NewGuid(), Guid.NewGuid()));
+        var level = NewHabit(visibility, status).AccessFor(Guid.NewGuid(), Guid.NewGuid());
 
-        Assert.Equal(HabitAccessLevel.None, level);
-        Assert.Equal(FailureKind.NotFound, HabitAccess.ReadFailure(level)?.Kind);
-        Assert.Equal(FailureKind.NotFound, HabitAccess.WriteFailure(level)?.Kind);
+        Assert.Equal(HabitAccess.None, level);
+        Assert.Equal(FailureKind.NotFound, HabitAccessFailures.ForRead(level)?.Kind);
+        Assert.Equal(FailureKind.NotFound, HabitAccessFailures.ForWrite(level)?.Kind);
     }
 
     /// <summary>
@@ -104,7 +108,7 @@ public sealed class HabitAccessTests
 
         foreach (var (visibility, status) in new[] { ("team-shared", "active"), ("private", "active") })
         {
-            Assert.Equal(HabitAccessLevel.None, HabitAccess.For(NewHabit(visibility, status), habitCaller));
+            Assert.Equal(HabitAccess.None, NewHabit(visibility, status).AccessFor(habitCaller.UserId, habitCaller.TeamId));
         }
     }
 

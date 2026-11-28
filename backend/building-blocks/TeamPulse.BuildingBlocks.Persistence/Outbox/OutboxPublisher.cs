@@ -10,12 +10,13 @@ using TeamPulse.BuildingBlocks.Telemetry;
 namespace TeamPulse.BuildingBlocks.Persistence.Outbox;
 
 /// <summary>
-/// Sends recorded events to the bus (specs/003-habits-activity-logging research R4, D20). It wakes on
-/// the after-commit <see cref="OutboxSignal"/> or the poll interval, locks up to 10 due rows with
-/// <c>FOR UPDATE SKIP LOCKED</c>, sends them in one <c>PutEvents</c> call and records each entry's
-/// outcome in the same transaction. Two tasks on one database never send a row twice in normal
-/// operation; a crash between the call and the commit sends the row again with the same envelope
-/// (at least once, FR-024).
+/// Sends recorded events to the bus (specs/003-habits-activity-logging research R4 and R18, D20). It
+/// wakes on the after-commit <see cref="OutboxSignal"/> or the poll interval, leases up to 10 due rows
+/// with one conditional <c>UPDATE</c>, sends them in one <c>PutEvents</c> call, then records each
+/// entry's outcome and releases the lease. Everything goes through EF Core, and no transaction stays
+/// open during the call. Two tasks on one database never send a row twice in normal operation; a
+/// crash while a row is leased sends it again, with the same envelope, once the lease ends (at least
+/// once, FR-024).
 /// </summary>
 /// <typeparam name="TContext">The service's database, which maps the outbox table.</typeparam>
 public sealed class OutboxPublisher<TContext> : BackgroundService
@@ -37,6 +38,9 @@ public sealed class OutboxPublisher<TContext> : BackgroundService
 
     /// <summary>How often the retention pass runs.</summary>
     public static readonly TimeSpan RetentionInterval = TimeSpan.FromMinutes(10);
+
+    /// <summary>How long a run holds its rows: well beyond the bus call's 5 s timeout.</summary>
+    public static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(30);
 
     /// <summary>The source of the <c>outbox publish</c> spans, registered with the tracer.</summary>
     private static readonly ActivitySource Spans = new(TeamPulseActivitySources.Outbox);
@@ -110,62 +114,53 @@ public sealed class OutboxPublisher<TContext> : BackgroundService
 
     #region Public methods
 
-    /// <summary>
-    /// Locks, sends and records one batch of due rows.
-    /// </summary>
+    /// <summary>Leases, sends and records one batch of due rows.</summary>
     /// <param name="cancellationToken">Cancelled when the service stops.</param>
-    /// <returns>The number of rows in the batch; <see cref="BatchSize"/> means more may be due.</returns>
+    /// <returns>The number of due rows found; <see cref="BatchSize"/> means more may be due.</returns>
     public async Task<int> PublishBatchAsync(CancellationToken cancellationToken)
     {
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TContext>();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var messages = db.Set<OutboxMessage>();
 
-        var due = _time.GetUtcNow();
-        var rows = await db.Set<OutboxMessage>()
-            .FromSql($"SELECT * FROM outbox_messages WHERE published_at IS NULL AND next_attempt_at <= {due} ORDER BY id LIMIT {BatchSize} FOR UPDATE SKIP LOCKED")
+        var now = _time.GetUtcNow();
+        var due = await messages.AsNoTracking()
+            .Where(m => m.PublishedAt == null && m.NextAttemptAt <= now && (m.LeasedUntil == null || m.LeasedUntil < now))
+            .OrderBy(m => m.Id)
+            .Select(m => m.Id)
+            .Take(BatchSize)
             .ToListAsync(cancellationToken);
-        if (rows.Count == 0)
+        if (due.Count == 0)
         {
             return 0;
         }
 
-        using var span = Spans.StartActivity("outbox publish", ActivityKind.Producer, default(ActivityContext), links: Links(rows));
-        span?.SetTag("messaging.system", "aws_eventbridge");
-        span?.SetTag("messaging.batch.message_count", rows.Count);
-
-        var busName = _events.Value.BusName;
-        var entries = rows.Select(r => new BusEntry(_source, r.DetailType, r.Detail, busName, r.OccurredAt)).ToList();
-        IReadOnlyList<BusEntryResult>? results = null;
+        // One conditional UPDATE claims the rows. Postgres re-checks the condition on every row it
+        // had to wait for, so a row another publisher leased in the meantime no longer matches.
+        Guid? leaseId = Guid.NewGuid();
+        DateTimeOffset? leasedUntil = now + LeaseDuration;
+        await messages
+            .Where(m => due.Contains(m.Id) && m.PublishedAt == null && (m.LeasedUntil == null || m.LeasedUntil < now))
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(m => m.LeaseId, leaseId).SetProperty(m => m.LeasedUntil, leasedUntil),
+                cancellationToken);
         try
         {
-            results = await _bus.PutEventsAsync(entries, cancellationToken);
+            await PublishLeasedAsync(db, leaseId, cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // The call itself failed: bus down, timeout or a refused request. Every row waits.
+            // The service is stopping: give the rows back at once, so the next run (another task,
+            // or this one after a restart) sends them without waiting for the lease to end.
+            await messages
+                .Where(m => m.LeaseId == leaseId && m.PublishedAt == null)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(m => m.LeaseId, (Guid?)null).SetProperty(m => m.LeasedUntil, (DateTimeOffset?)null),
+                    CancellationToken.None);
+            throw;
         }
 
-        var now = _time.GetUtcNow();
-        if (results is null)
-        {
-            foreach (var row in rows)
-            {
-                row.MarkFailed(CallFailedCode, now, _options.Value.MaxBackoff);
-            }
-
-            var types = string.Join(',', rows.Select(r => r.DetailType).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
-            OutboxLog.BatchPublishFailed(_logger, rows.Count, types, CallFailedCode, rows.Max(r => r.Attempts));
-            span?.SetStatus(ActivityStatusCode.Error, CallFailedCode);
-        }
-        else
-        {
-            Record(rows, results, now);
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return rows.Count;
+        return due.Count;
     }
 
     /// <summary>Deletes up to <see cref="RetentionBatchSize"/> rows published more than 7 days ago.</summary>
@@ -175,10 +170,15 @@ public sealed class OutboxPublisher<TContext> : BackgroundService
     {
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TContext>();
+        var messages = db.Set<OutboxMessage>();
         var cutoff = _time.GetUtcNow() - Retention;
-        return await db.Database.ExecuteSqlAsync(
-            $"DELETE FROM outbox_messages WHERE id IN (SELECT id FROM outbox_messages WHERE published_at < {cutoff} ORDER BY published_at LIMIT {RetentionBatchSize})",
-            cancellationToken);
+        var expired = await messages.AsNoTracking()
+            .Where(m => m.PublishedAt < cutoff)
+            .OrderBy(m => m.PublishedAt)
+            .Select(m => m.Id)
+            .Take(RetentionBatchSize)
+            .ToListAsync(cancellationToken);
+        return expired.Count == 0 ? 0 : await messages.Where(m => expired.Contains(m.Id)).ExecuteDeleteAsync(cancellationToken);
     }
 
     #endregion
@@ -238,6 +238,51 @@ public sealed class OutboxPublisher<TContext> : BackgroundService
     #endregion
 
     #region Private methods
+
+    /// <summary>Sends the rows held by <paramref name="leaseId"/> and records each outcome.</summary>
+    private async Task PublishLeasedAsync(TContext db, Guid? leaseId, CancellationToken cancellationToken)
+    {
+        var rows = await db.Set<OutboxMessage>().Where(m => m.LeaseId == leaseId).OrderBy(m => m.Id).ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        using var span = Spans.StartActivity("outbox publish", ActivityKind.Producer, default(ActivityContext), links: Links(rows));
+        span?.SetTag("messaging.system", "aws_eventbridge");
+        span?.SetTag("messaging.batch.message_count", rows.Count);
+
+        var busName = _events.Value.BusName;
+        var entries = rows.Select(r => new BusEntry(_source, r.DetailType, r.Detail, busName, r.OccurredAt)).ToList();
+        IReadOnlyList<BusEntryResult>? results = null;
+        try
+        {
+            results = await _bus.PutEventsAsync(entries, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The call itself failed: bus down, timeout or a refused request. Every row waits.
+        }
+
+        var finished = _time.GetUtcNow();
+        if (results is null)
+        {
+            foreach (var row in rows)
+            {
+                row.MarkFailed(CallFailedCode, finished, _options.Value.MaxBackoff);
+            }
+
+            var types = string.Join(',', rows.Select(r => r.DetailType).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+            OutboxLog.BatchPublishFailed(_logger, rows.Count, types, CallFailedCode, rows.Max(r => r.Attempts));
+            span?.SetStatus(ActivityStatusCode.Error, CallFailedCode);
+        }
+        else
+        {
+            Record(rows, results, finished);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
 
     /// <summary>Links the batch span to each row's stored request trace, so a member's click can be followed to the bus (FR-027).</summary>
     private static List<ActivityLink> Links(List<OutboxMessage> rows)

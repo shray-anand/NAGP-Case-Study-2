@@ -133,9 +133,17 @@ These apply to every C# file in `backend/`. EF Core migrations (generated) are e
 **Service layout** (system design section 3.1, D16).
 - Domain-model services (Identity, Habit, Event Tracking, Challenge) use one project with four folders:
   - `Domain/`: aggregates, value objects and repository interfaces. Only the base class library.
+    - Aggregates derive from the service's own `Domain/Common/AggregateRoot` and raise domain events through it.
+    - Business rules live in the aggregates (for example `Habit.AccessFor`, `ActivityEntry.Log`), not in handlers. The aggregate throws `DomainException` with a `DomainRule`; the handler maps the rule to a failure.
   - `Application/`: one handler class per use case. Handlers return `Result<T>`, never HTTP types.
+    - `Abstractions/`: the ports Infrastructure implements (unit of work, read-side queries, clients of other services) and their exceptions.
+    - `<Feature>/Commands/` and `<Feature>/Queries/`: one command or query record plus its handler per use case.
+    - `<Feature>/Models/`: what the use cases return. Never put models, ports or handlers flat in `Application/`.
+    - `IntegrationEvents/` (event `data` records and the domain-to-integration mapper) and `Validation/` (field rules).
   - `Infrastructure/`: EF Core, repositories and read-side queries.
   - `Api/`: endpoint mapping, request records, and mapping results to responses.
+    - `Api/<Feature>/`: the endpoints. `Api/<Feature>/Contracts/`: the request and response records, mapped from the application models.
+- **Data access is EF Core only:** LINQ, `ExecuteUpdate` and `ExecuteDelete`. No raw SQL (`FromSql`, `ExecuteSql`, `SqlQuery`) and no hand-opened `NpgsqlConnection` in services or libraries. For a value object that queries must filter on as text, map it as a complex property. For a check that spans rows, use `ExecuteSerializableAsync` (serializable transaction, retried on 40001). Identity's administrator-change lock and sign-in throttle still use `ExecuteSql`, from slice 3; replace them when Identity is next changed.
 - Shared plumbing lives in two libraries:
   - `building-blocks/TeamPulse.BuildingBlocks`: ASP.NET Core only.
   - `building-blocks/TeamPulse.BuildingBlocks.Persistence`: EF Core and Npgsql.

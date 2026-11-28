@@ -28,7 +28,8 @@ public sealed class EntryPrivacyTests(TrackingFactory factory) : IClassFixture<T
         {
             foreach (var offset in new[] { 0, -1, -2 })
             {
-                var entry = ActivityEntry.Log(owner.UserId, owner.TeamId, habit, ActivityType.Exercise, factory.Today.AddDays(offset), EntryStatus.Done, factory.Clock.GetUtcNow());
+                var tracked = new TrackedHabit(habit, ActivityType.Exercise, IsActive: true, OwnedByCaller: true, factory.Clock.Start.AddDays(-30));
+                var entry = ActivityEntry.Log(owner.UserId, owner.TeamId, tracked, factory.Today.AddDays(offset), EntryStatus.Done, factory.Clock.GetUtcNow());
                 entry.ClearDomainEvents();
                 db.ActivityEntries.Add(entry);
             }

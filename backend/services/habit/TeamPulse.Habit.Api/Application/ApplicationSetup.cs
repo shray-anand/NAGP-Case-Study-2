@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TeamPulse.Habits.Application.Habits.Commands;
+using TeamPulse.Habits.Application.Habits.Queries;
 
 namespace TeamPulse.Habits.Application;
 

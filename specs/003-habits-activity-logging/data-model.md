@@ -158,6 +158,8 @@ The same mapping in each publishing database, from `TeamPulse.BuildingBlocks.Per
 | `attempts` | `integer` | Failed publish attempts. Starts at 0 |
 | `next_attempt_at` | `timestamptz` | Starts at `occurred_at`. After a failure: now + `min(2^attempts, Outbox__MaxBackoffMs / 1000)` seconds |
 | `last_error` | `varchar(64)` NULL | The `PutEvents` error code, or `call_failed`. Never a message or a payload |
+| `lease_id` | `uuid` NULL | The publisher run holding the row while it sends it (research R18). Set by one conditional `UPDATE`, cleared with the outcome |
+| `leased_until` | `timestamptz` NULL | When the lease ends: claim time + 30 s. A row whose lease has ended is due again, so a crashed publisher's rows are resent |
 
 **Indexes:** a partial index on `(next_attempt_at, id) WHERE published_at IS NULL`, for the
 publisher's query.
@@ -165,7 +167,7 @@ publisher's query.
 **Rules:**
 - A row is inserted in the same transaction as the change it announces (FR-022).
 - Only the publisher updates rows. It only ever sets `published_at`, `attempts`,
-  `next_attempt_at` and `last_error`.
+  `next_attempt_at`, `last_error` and the lease columns. A stopping publisher releases its leases.
 - Rows published more than 7 days ago are deleted by the publisher, in batches of 500 every 10
   minutes (research R4).
 

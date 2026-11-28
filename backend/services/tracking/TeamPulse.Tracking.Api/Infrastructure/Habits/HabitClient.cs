@@ -2,7 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
-using TeamPulse.Tracking.Application.Habits;
+using TeamPulse.Tracking.Application.Abstractions;
+using TeamPulse.Tracking.Domain.Entries;
 
 namespace TeamPulse.Tracking.Infrastructure.Habits;
 
@@ -16,6 +17,9 @@ namespace TeamPulse.Tracking.Infrastructure.Habits;
 public sealed class HabitClient : IHabitLookup
 {
     #region Constants and fields
+
+    /// <summary>Habit's status of a habit that accepts entries (contracts/openapi/habit.yaml <c>HabitStatus</c>).</summary>
+    private const string ActiveStatus = "active";
 
     /// <summary>The web defaults, for reading Habit's answer.</summary>
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -65,7 +69,7 @@ public sealed class HabitClient : IHabitLookup
             using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             return response.StatusCode switch
             {
-                HttpStatusCode.OK => await ReadAsync(response, timeout.Token),
+                HttpStatusCode.OK => await ReadAsync(habitId, response, timeout.Token),
                 HttpStatusCode.NotFound => HabitLookupResult.NotFound,
                 HttpStatusCode.Unauthorized => HabitLookupResult.Unauthorized,
                 _ => HabitLookupResult.Unavailable(HabitLookupResult.ServerError),
@@ -85,14 +89,18 @@ public sealed class HabitClient : IHabitLookup
 
     #region Private methods
 
-    /// <summary>Reads the four fields Tracking needs; an unusable body counts as a server error.</summary>
-    private static async Task<HabitLookupResult> ReadAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    /// <summary>
+    /// Reads the four fields Tracking needs into the domain's <see cref="TrackedHabit"/>. An unusable
+    /// body, or an activity type this service doesn't know, counts as a server error.
+    /// </summary>
+    private static async Task<HabitLookupResult> ReadAsync(Guid habitId, HttpResponseMessage response, CancellationToken cancellationToken)
     {
         try
         {
             var habit = await response.Content.ReadFromJsonAsync<HabitAnswer>(Web, cancellationToken);
-            return habit is { Status: not null, ActivityType: not null, CreatedAt: { } createdAt, OwnedByCaller: { } owned }
-                ? HabitLookupResult.Found(new HabitSnapshot(owned, habit.Status, habit.ActivityType, createdAt))
+            return habit is { Status: { } status, CreatedAt: { } createdAt, OwnedByCaller: { } owned }
+                && ActivityType.TryParse(habit.ActivityType, out var type)
+                ? HabitLookupResult.Found(new TrackedHabit(habitId, type, status == ActiveStatus, owned, createdAt))
                 : HabitLookupResult.Unavailable(HabitLookupResult.ServerError);
         }
         catch (JsonException)

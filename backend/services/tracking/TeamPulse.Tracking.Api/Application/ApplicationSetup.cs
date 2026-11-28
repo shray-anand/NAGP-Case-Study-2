@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TeamPulse.Tracking.Application.Entries.Commands;
+using TeamPulse.Tracking.Application.Entries.Queries;
 
 namespace TeamPulse.Tracking.Application;
 

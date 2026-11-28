@@ -1,10 +1,8 @@
 using System.Diagnostics;
-using System.Net.Sockets;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 
 namespace TeamPulse.BuildingBlocks.Persistence;
 
@@ -81,30 +79,25 @@ public sealed class DatabaseInitializer<TContext> : IHostedService
     #region Private methods
 
     /// <summary>
-    /// Opens a connection until one succeeds or <see cref="WaitLimit"/> has passed, backing off from
-    /// 0.5 to 5 seconds. A plain connection, because EF wraps transient errors in
-    /// <see cref="InvalidOperationException"/>.
+    /// Asks EF Core whether the database accepts connections until it does or <see cref="WaitLimit"/>
+    /// has passed, backing off from 0.5 to 5 seconds. <c>CanConnectAsync</c> catches every connection
+    /// error itself, so no error message, which could name the host or the user, reaches a log.
     /// </summary>
+    /// <exception cref="TimeoutException">The database didn't accept connections within <see cref="WaitLimit"/>.</exception>
     private async Task WaitForDatabaseAsync(TContext db, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
         var delay = TimeSpan.FromMilliseconds(500);
-        while (true)
+        while (!await db.Database.CanConnectAsync(cancellationToken))
         {
-            try
+            if (Stopwatch.GetElapsedTime(started) >= WaitLimit)
             {
-                await using var connection = new NpgsqlConnection(db.Database.GetConnectionString());
-                await connection.OpenAsync(cancellationToken);
-                return;
+                throw new TimeoutException($"The database of {typeof(TContext).Name} didn't accept connections within {WaitLimit.TotalSeconds:0} seconds.");
             }
-            catch (Exception e) when (e is NpgsqlException or SocketException or TimeoutException
-                && Stopwatch.GetElapsedTime(started) < WaitLimit)
-            {
-                // Only the type: a connection error message can name the host or the user.
-                PersistenceLog.DatabaseUnavailable(_logger, e.GetType().Name);
-                await Task.Delay(delay, cancellationToken);
-                delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxDelay.Ticks));
-            }
+
+            PersistenceLog.DatabaseUnavailable(_logger);
+            await Task.Delay(delay, cancellationToken);
+            delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxDelay.Ticks));
         }
     }
 

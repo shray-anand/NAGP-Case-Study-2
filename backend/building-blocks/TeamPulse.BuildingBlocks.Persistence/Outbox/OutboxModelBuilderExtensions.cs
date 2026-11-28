@@ -42,6 +42,8 @@ public static class OutboxModelBuilderExtensions
             builder.Property(m => m.Attempts).HasColumnName("attempts");
             builder.Property(m => m.NextAttemptAt).HasColumnName("next_attempt_at");
             builder.Property(m => m.LastError).HasColumnName("last_error").HasMaxLength(OutboxMessage.LastErrorMaxLength);
+            builder.Property(m => m.LeaseId).HasColumnName("lease_id");
+            builder.Property(m => m.LeasedUntil).HasColumnName("leased_until");
             builder.HasIndex(m => new { m.NextAttemptAt, m.Id })
                 .HasDatabaseName(UnpublishedIndexName)
                 .HasFilter("published_at IS NULL");

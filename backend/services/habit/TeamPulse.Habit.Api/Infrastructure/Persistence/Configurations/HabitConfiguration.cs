@@ -5,9 +5,10 @@ using TeamPulse.Habits.Domain.Habits;
 namespace TeamPulse.Habits.Infrastructure.Persistence.Configurations;
 
 /// <summary>
-/// Maps <see cref="Habit"/> to the <c>habits</c> table (data-model.md section 1). Value objects are
-/// stored as their string values, CHECK constraints repeat the lists and the status rules, and the
-/// Postgres <c>xmin</c> system column is the concurrency token (research R7).
+/// Maps <see cref="Habit"/> to the <c>habits</c> table (data-model.md section 1). The name is a
+/// complex property, the other value objects are stored as their string values, CHECK constraints
+/// repeat the lists and the status rules, and the Postgres <c>xmin</c> system column is the
+/// concurrency token (research R7).
 /// </summary>
 public sealed class HabitConfiguration : IEntityTypeConfiguration<Habit>
 {
@@ -46,8 +47,9 @@ public sealed class HabitConfiguration : IEntityTypeConfiguration<Habit>
         builder.Property(h => h.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(h => h.OwnerId).HasColumnName("owner_id");
         builder.Property(h => h.TeamId).HasColumnName("team_id");
-        builder.Property(h => h.Name).HasColumnName("name").HasMaxLength(HabitName.MaxLength).IsRequired()
-            .HasConversion(name => name.Value, value => HabitName.Create(value));
+        // A complex property rather than a conversion, so queries can filter on the name's text (ILIKE).
+        builder.ComplexProperty(h => h.Name, name =>
+            name.Property(n => n.Value).HasColumnName("name").HasMaxLength(HabitName.MaxLength).IsRequired());
         builder.Property(h => h.Description).HasColumnName("description").HasMaxLength(HabitDescription.MaxLength)
             .HasConversion(description => description!.Value, value => HabitDescription.Create(value)!);
         builder.Property(h => h.ActivityType).HasColumnName("activity_type").HasMaxLength(ActivityType.MaxLength).IsRequired()

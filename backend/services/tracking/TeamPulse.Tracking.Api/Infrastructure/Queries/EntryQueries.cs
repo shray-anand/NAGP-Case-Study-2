@@ -1,14 +1,17 @@
 using Microsoft.EntityFrameworkCore;
 using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.BuildingBlocks.Contracts;
-using TeamPulse.Tracking.Application;
+using TeamPulse.Tracking.Application.Abstractions;
+using TeamPulse.Tracking.Application.Entries.Models;
+using TeamPulse.Tracking.Domain.Entries;
 using TeamPulse.Tracking.Infrastructure.Persistence;
 
 namespace TeamPulse.Tracking.Infrastructure.Queries;
 
 /// <summary>
-/// The EF Core <see cref="IEntryQueries"/> (data-model.md section 2 "Lists"): always
-/// <c>owner_id = sub</c>, ordered by <c>activity_date DESC, habit_id, id</c>.
+/// The EF Core <see cref="IEntryQueries"/> (data-model.md section 2 "Lists"): LINQ over the
+/// <see cref="ActivityEntry"/> aggregates, read without tracking, always <c>owner_id = sub</c>, ordered
+/// by <c>activity_date DESC, habit_id, id</c>.
 /// </summary>
 public sealed class EntryQueries : IEntryQueries
 {
@@ -33,55 +36,38 @@ public sealed class EntryQueries : IEntryQueries
     #region Public methods
 
     /// <inheritdoc />
-    public async Task<PagedResponse<ActivityEntryView>> ListAsync(
+    public async Task<PagedResponse<ActivityEntryModel>> ListAsync(
         Guid ownerId, EntryListFilter filter, PageRequest page, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentNullException.ThrowIfNull(page);
-        var from = filter.From;
-        var to = filter.To;
-        var rows = Rows().Where(r => r.OwnerId == ownerId && r.ActivityDate >= from && r.ActivityDate <= to);
+        var entries = _db.ActivityEntries.AsNoTracking()
+            .Where(e => e.OwnerId == ownerId && e.ActivityDate >= filter.From && e.ActivityDate <= filter.To);
         if (filter.HabitId is { } habitId)
         {
-            rows = rows.Where(r => r.HabitId == habitId);
+            entries = entries.Where(e => e.HabitId == habitId);
         }
 
         if (filter.ActivityType is { } type)
         {
-            var value = type.Value;
-            rows = rows.Where(r => r.ActivityType == value);
+            entries = entries.Where(e => e.ActivityType == type);
         }
 
         if (filter.Status is { } status)
         {
-            var value = status.Value;
-            rows = rows.Where(r => r.Status == value);
+            entries = entries.Where(e => e.Status == status);
         }
 
-        var total = await rows.CountAsync(cancellationToken);
-        var items = await rows
-            .OrderByDescending(r => r.ActivityDate)
-            .ThenBy(r => r.HabitId)
-            .ThenBy(r => r.Id)
+        var total = await entries.CountAsync(cancellationToken);
+        var items = await entries
+            .OrderByDescending(e => e.ActivityDate)
+            .ThenBy(e => e.HabitId)
+            .ThenBy(e => e.Id)
             .Skip(page.Skip)
             .Take(page.Size)
-            .Select(r => new ActivityEntryView(r.Id, r.HabitId, r.ActivityType, r.ActivityDate, r.Status, r.PreviousStatus, r.UpdatedAt))
             .ToListAsync(cancellationToken);
-        return new PagedResponse<ActivityEntryView>(items, page.Page, page.Size, total);
+        return new PagedResponse<ActivityEntryModel>(items.Select(ActivityEntryModel.From).ToList(), page.Page, page.Size, total);
     }
-
-    #endregion
-
-    #region Private methods
-
-    /// <summary>Every row of <c>activity_entries</c> as plain values.</summary>
-    private IQueryable<EntryRow> Rows() => _db.Database.SqlQuery<EntryRow>(
-        $"""
-        SELECT id AS "Id", owner_id AS "OwnerId", habit_id AS "HabitId", activity_type AS "ActivityType",
-               activity_date AS "ActivityDate", status AS "Status", previous_status AS "PreviousStatus",
-               updated_at AS "UpdatedAt"
-        FROM activity_entries
-        """);
 
     #endregion
 }

@@ -10,9 +10,10 @@ namespace TeamPulse.Habits.Domain.Habits;
 ///   returns to active, and repeating the current status is a no-op with no event;
 /// - edits (name, description, visibility) only while active or completed;
 /// - a fixed owner, team and activity type: no member changes them after creation (FR-004).
-/// Creating, completing and archiving raise domain events; edits raise none (FR-021).
+/// It also owns the access rule (<see cref="AccessFor"/>). Creating, completing and archiving raise
+/// domain events; edits raise none (FR-021).
 /// </summary>
-public sealed class Habit
+public sealed class Habit : AggregateRoot
 {
     #region Constants and fields
 
@@ -21,9 +22,6 @@ public sealed class Habit
 
     /// <summary>The detail of a refused change in the current status.</summary>
     public const string InvalidTransitionDetail = "This habit can't be changed in its current status.";
-
-    /// <summary>The domain events raised since the last save.</summary>
-    private readonly List<IDomainEvent> _domainEvents = [];
 
     #endregion
 
@@ -94,9 +92,6 @@ public sealed class Habit
     /// <summary>When the habit was archived, or null.</summary>
     public DateTimeOffset? ArchivedAt { get; private set; }
 
-    /// <summary>The domain events raised since the last save, in order.</summary>
-    public IReadOnlyList<IDomainEvent> DomainEvents => _domainEvents;
-
     #endregion
 
     #region Public methods
@@ -117,8 +112,30 @@ public sealed class Habit
         ArgumentNullException.ThrowIfNull(activityType);
         ArgumentNullException.ThrowIfNull(visibility);
         var habit = new Habit(ownerId, teamId, name, description, activityType, visibility, now);
-        habit._domainEvents.Add(new HabitCreated(habit.Id, ownerId, teamId, activityType, visibility));
+        habit.Raise(new HabitCreated(habit.Id, ownerId, teamId, activityType, visibility));
         return habit;
+    }
+
+    /// <summary>
+    /// What <paramref name="userId"/> of team <paramref name="teamId"/> may do with this habit
+    /// (data-model.md section 1 "Access"): the owner everything; a member of the habit's team may read
+    /// it while it is team-shared and active or completed; anyone else nothing. The role is never an
+    /// input, so managing a team or being an administrator grants nothing (FR-012).
+    /// </summary>
+    /// <param name="userId">The member's token <c>sub</c>.</param>
+    /// <param name="teamId">The member's token <c>team_id</c>.</param>
+    /// <returns>The member's access.</returns>
+    public HabitAccess AccessFor(Guid userId, Guid teamId)
+    {
+        if (userId == OwnerId)
+        {
+            return HabitAccess.Owner;
+        }
+
+        var sharedWithTeam = teamId == TeamId
+            && Visibility == Visibility.TeamShared
+            && (Status == HabitStatus.Active || Status == HabitStatus.Completed);
+        return sharedWithTeam ? HabitAccess.Teammate : HabitAccess.None;
     }
 
     /// <summary>Changes the name, description and visibility (FR-004). Raises nothing (FR-021).</summary>
@@ -165,7 +182,7 @@ public sealed class Habit
         Status = HabitStatus.Completed;
         CompletedOn = today;
         UpdatedAt = now;
-        _domainEvents.Add(new HabitCompleted(Id, OwnerId, TeamId, ActivityType));
+        Raise(new HabitCompleted(Id, OwnerId, TeamId, ActivityType));
         return true;
     }
 
@@ -185,12 +202,9 @@ public sealed class Habit
         Status = HabitStatus.Archived;
         ArchivedAt = now;
         UpdatedAt = now;
-        _domainEvents.Add(new HabitArchived(Id, OwnerId, TeamId, ActivityType, Visibility));
+        Raise(new HabitArchived(Id, OwnerId, TeamId, ActivityType, Visibility));
         return true;
     }
-
-    /// <summary>Forgets the raised events once the unit of work has recorded them.</summary>
-    public void ClearDomainEvents() => _domainEvents.Clear();
 
     #endregion
 }

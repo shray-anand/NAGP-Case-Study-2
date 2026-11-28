@@ -179,15 +179,25 @@ backend/
 ├── services/habit/
 │   ├── TeamPulse.Habit.Api/              # domain-model layout (D16)
 │   │   ├── Program.cs
-│   │   ├── Domain/          # Habit aggregate, HabitName, HabitDescription, ActivityType,
-│   │   │                    # Visibility, HabitStatus, domain events, IHabitRepository,
-│   │   │                    # DomainException, DomainRule
-│   │   ├── Application/     # handlers: CreateHabit, ListOwnHabits, ListTeamHabits, GetHabit,
-│   │   │                    # UpdateHabit, SetHabitStatus; HabitAccess; field rules;
-│   │   │                    # integration-event data records + mapper; HabitLog; IHabitUnitOfWork
-│   │   ├── Infrastructure/  # HabitDbContext (+ outbox mapping), Migrations/, HabitRepository,
-│   │   │                    # HabitQueries, HabitUnitOfWork (domain events → outbox, advisory lock)
-│   │   └── Api/             # endpoints, request records, Habit/TeamHabit response mapping
+│   │   ├── Domain/
+│   │   │   ├── Common/      # AggregateRoot (domain events), IDomainEvent, DomainException, DomainRule, Text
+│   │   │   └── Habits/      # Habit aggregate (+ AccessFor), HabitAccess, HabitName, HabitDescription,
+│   │   │                    # ActivityType, Visibility, HabitStatus, Events/, IHabitRepository
+│   │   ├── Application/
+│   │   │   ├── Abstractions/        # IHabitUnitOfWork (save, serializable unit), IHabitQueries,
+│   │   │   │                        # ConcurrencyConflictException
+│   │   │   ├── Habits/Commands/     # Create/Update/SetHabitStatus command + handler
+│   │   │   ├── Habits/Queries/      # GetHabit, ListOwnHabits, ListTeamHabits query + handler
+│   │   │   ├── Habits/Models/       # HabitModel, TeamHabitModel, HabitListFilter, HabitCaller
+│   │   │   ├── Habits/HabitAccessFailures.cs   # domain access → 403 / 404
+│   │   │   ├── IntegrationEvents/   # event data records + mapper
+│   │   │   ├── Validation/          # HabitFieldRules
+│   │   │   └── HabitLog.cs, ApplicationSetup.cs
+│   │   ├── Infrastructure/  # HabitDbContext (+ outbox mapping), Configurations/, Migrations/,
+│   │   │                    # HabitRepository, HabitQueries (LINQ), HabitUnitOfWork (domain events →
+│   │   │                    # outbox, serializable unit with retry)
+│   │   └── Api/             # HabitEndpoints; Habits/ (OwnHabitEndpoints, TeamHabitEndpoints);
+│   │                        # Habits/Contracts/ (requests, HabitResponse, TeamHabitResponse); ApiResults
 │   └── TeamPulse.Habit.Tests/
 │       ├── Unit/            # aggregate, value objects, HabitAccess, field rules
 │       ├── Integration/     # HabitFactory, HabitEndpointTests, CompleteHabitTests,
@@ -198,14 +208,23 @@ backend/
 └── services/tracking/
     ├── TeamPulse.Tracking.Api/
     │   ├── Program.cs
-    │   ├── Domain/          # ActivityEntry aggregate, EntryStatus, ActivityType, LoggingWindow,
-    │   │                    # domain event, IActivityEntryRepository, DomainException, DomainRule
-    │   ├── Application/     # handlers: LogActivity (retry once on conflict), ListEntries;
-    │   │                    # IHabitLookup + HabitLookupResult; field rules; event data + mapper;
-    │   │                    # TrackingLog; ITrackingUnitOfWork
-    │   ├── Infrastructure/  # TrackingDbContext (+ outbox), Migrations/, repository, queries,
-    │   │                    # unit of work, Habits/HabitClient (typed HttpClient), HabitApiOptions
-    │   └── Api/             # endpoints, request records, ActivityEntry mapping
+    │   ├── Domain/
+    │   │   ├── Common/      # AggregateRoot, IDomainEvent, DomainException, DomainRule
+    │   │   └── Entries/     # ActivityEntry aggregate (owner, active and window rules), TrackedHabit,
+    │   │                    # EntryStatus, ActivityType, LoggingWindow, Events/, IActivityEntryRepository
+    │   ├── Application/
+    │   │   ├── Abstractions/        # ITrackingUnitOfWork, IEntryQueries, IHabitLookup +
+    │   │   │                        # HabitLookupResult, Duplicate/ConcurrencyConflict exceptions
+    │   │   ├── Entries/Commands/    # LogActivity command + handler (retry once on a lost race)
+    │   │   ├── Entries/Queries/     # ListEntries query + handler
+    │   │   ├── Entries/Models/      # ActivityEntryModel, LoggedEntry, EntryListFilter, TrackingCaller
+    │   │   ├── IntegrationEvents/   # ActivityLogged data + mapper
+    │   │   ├── Validation/          # TrackingFieldRules
+    │   │   └── TrackingLog.cs, ApplicationSetup.cs
+    │   ├── Infrastructure/  # TrackingDbContext (+ outbox), Configurations/, Migrations/, repository,
+    │   │                    # EntryQueries (LINQ), unit of work, Habits/HabitClient, HabitApiOptions
+    │   └── Api/             # TrackingEndpoints; Entries/EntryEndpoints;
+    │                        # Entries/Contracts/ (LogActivityRequest, ActivityEntryResponse); ApiResults
     └── TeamPulse.Tracking.Tests/
         ├── Unit/            # aggregate, LoggingWindow, field rules
         ├── Integration/     # TrackingFactory, FakeHabitApi, LogActivityTests, ListEntriesTests,

@@ -97,16 +97,19 @@ public sealed class ListEntriesTests(TrackingFactory factory) : IClassFixture<Tr
     private static List<EntryDto> Items(JsonElement page) =>
         page.GetProperty("items").Deserialize<List<EntryDto>>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
-    /// <summary>Inserts hydration entries directly, at any day, bypassing the window.</summary>
+    /// <summary>Inserts hydration entries directly, at any day.</summary>
     private Task SeedAsync(TestMember member, params (Guid Habit, int Offset, string Status)[] entries) => SeedAsync(member, "hydration", entries);
 
-    /// <summary>Inserts entries of <paramref name="activityType"/> directly, at any day, bypassing the window.</summary>
+    /// <summary>Inserts entries of <paramref name="activityType"/> directly, at any day, each logged on its own day.</summary>
     private Task SeedAsync(TestMember member, string activityType, params (Guid Habit, int Offset, string Status)[] entries) =>
         factory.WithDbAsync(async db =>
         {
             foreach (var (habit, offset, status) in entries)
             {
-                var entry = ActivityEntry.Log(member.UserId, member.TeamId, habit, ActivityType.Parse(activityType), factory.Today.AddDays(offset), EntryStatus.Parse(status), factory.Clock.GetUtcNow());
+                // Logged on the day itself, so even old days satisfy the window the aggregate enforces.
+                var loggedAt = factory.Clock.Start.AddDays(offset);
+                var tracked = new TrackedHabit(habit, ActivityType.Parse(activityType), IsActive: true, OwnedByCaller: true, loggedAt.AddDays(-30));
+                var entry = ActivityEntry.Log(member.UserId, member.TeamId, tracked, factory.Today.AddDays(offset), EntryStatus.Parse(status), loggedAt);
                 entry.ClearDomainEvents();
                 db.ActivityEntries.Add(entry);
             }

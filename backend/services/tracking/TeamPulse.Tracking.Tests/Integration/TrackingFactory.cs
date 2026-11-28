@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TeamPulse.BuildingBlocks.Persistence.Outbox;
 using TeamPulse.BuildingBlocks.Testing;
-using TeamPulse.Tracking.Application.Habits;
+using TeamPulse.Tracking.Application.Abstractions;
 using TeamPulse.Tracking.Infrastructure.Persistence;
 using TeamPulse.Tracking.Tests.Integration;
 

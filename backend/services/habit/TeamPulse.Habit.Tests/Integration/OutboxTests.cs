@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TeamPulse.BuildingBlocks.Persistence.Outbox;
 using TeamPulse.BuildingBlocks.Testing;
-using TeamPulse.Habits.Application;
+using TeamPulse.Habits.Application.Abstractions;
 using TeamPulse.Habits.Domain.Habits;
 
 namespace TeamPulse.Habits.Tests.Integration;
