@@ -189,9 +189,10 @@ backend/
 │   │   │                    # HabitQueries, HabitUnitOfWork (domain events → outbox, advisory lock)
 │   │   └── Api/             # endpoints, request records, Habit/TeamHabit response mapping
 │   └── TeamPulse.Habit.Tests/
-│       ├── Unit/            # aggregate, value objects, HabitAccess, mapper
-│       ├── Integration/     # HabitFactory, endpoint tests, HabitAccessMatrixTests,
-│       │                    # OutboxTests (outage, restart, two publishers), EventContractTests,
+│       ├── Unit/            # aggregate, value objects, HabitAccess, field rules
+│       ├── Integration/     # HabitFactory, HabitEndpointTests, CompleteHabitTests,
+│       │                    # TeamHabitsTests, HabitAccessMatrixTests, OutboxTests (outage,
+│       │                    # restart, two publishers), HabitEventContractTests,
 │       │                    # ActivityTypeListTests, EndpointEnumerationTests, LogPrivacyTests
 │       └── ConformanceTests.cs, HealthTests.cs
 └── services/tracking/
@@ -206,11 +207,11 @@ backend/
     │   │                    # unit of work, Habits/HabitClient (typed HttpClient), HabitApiOptions
     │   └── Api/             # endpoints, request records, ActivityEntry mapping
     └── TeamPulse.Tracking.Tests/
-        ├── Unit/            # aggregate, LoggingWindow, lookup-result mapping
-        ├── Integration/     # TrackingFactory, FakeHabitApi, endpoint tests, EntryPrivacyTests,
-        │                    # HabitLookupTests (403/404/409/503, forwarded token), OutboxTests,
-        │                    # EventContractTests, ActivityTypeListTests, EndpointEnumerationTests,
-        │                    # LogPrivacyTests
+        ├── Unit/            # aggregate, LoggingWindow, field rules
+        ├── Integration/     # TrackingFactory, FakeHabitApi, LogActivityTests, ListEntriesTests,
+        │                    # EntryPrivacyTests, HabitLookupTests (403/404/409/503, forwarded
+        │                    # token), ActivityLoggedEventTests (contract, timing, bus outage),
+        │                    # ActivityTypeListTests, EndpointEnumerationTests, LogPrivacyTests
         └── ConformanceTests.cs, HealthTests.cs
 
 frontend/

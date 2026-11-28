@@ -238,7 +238,7 @@ sequenceDiagram
   E->>W: Mark habit as done
   W->>T: PUT /api/tracking/habits/{id}/entries/{date} (JWT)
   T->>H: GET /api/habits/{id} (forwarded JWT)
-  H-->>T: ownedByCaller, status, activityType
+  H-->>T: ownedByCaller, status, activityType, createdAt
   T->>DB: insert or update entry + outbox row (one transaction)
   T-->>W: 201 Created / 200 OK
   T->>B: ActivityLogged (outbox publisher)

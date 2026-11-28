@@ -284,9 +284,10 @@ neither habit is listed.
 - **FR-014**: A habit's owner MUST be able to log a day for their own active habit with the status
   done or missed. There MUST be at most one entry per habit per day.
 - **FR-015**: An entry's day MUST NOT be later than the member's current day or earlier than 7 days
-  before it, and MUST NOT be earlier than the day the habit was created. The service MUST accept
-  the member's current day for every time zone. It MAY therefore accept a day up to one day
-  ahead of its own clock.
+  before it, and MUST NOT be earlier than the day the habit was created. The app MUST offer
+  exactly those days. The service MUST accept the member's current day for every time zone. It
+  therefore enforces the window with one day's tolerance on its own clock at each end: from 8 days
+  before to 1 day after its own date, and not before the day before the habit's creation date.
 - **FR-016**: Logging a day that already has an entry MUST update that entry's status and record
   the previous status. Logging the status it already has MUST change nothing.
 - **FR-017**: Before storing an entry, the Event Tracking service MUST confirm with the Habit

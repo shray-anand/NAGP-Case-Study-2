@@ -139,7 +139,8 @@ changed either (FR-006).
 
 **Lists:** always `owner_id = sub`. Optional `habit_id`, `activity_type`, `status`, and
 `activity_date BETWEEN from AND to`. `from` defaults to `utcToday − 29` and `to` to `utcToday + 1`.
-`to` must not be before `from`, and the range must not span more than 366 days. The list is
+`to` must not be before `from`, and the range must not span more than 366 days counting both ends
+(`to − from` at most 365 days). The list is
 ordered by `activity_date DESC, habit_id, id`.
 
 ## 3. Recorded event (`OutboxMessage`, table `outbox_messages`, in `habit` and in `tracking`)
@@ -214,12 +215,17 @@ and habits only by opaque ID. None carries a habit name, a description, a token 
 (FR-036). Request-scoped entries also carry `callerId`, `callerRole` and `callerTeamId` from
 `TeamPulseAuthMiddleware` (D19).
 
+No entry carries a habit's activity type, visibility or status, or an entry's status, either.
+Next to `callerId`, those fields would say what one person tracks and whether they did it. That is
+a wellness detail, which constitution Principle I keeps out of logs. The principle allows
+categorical fields only in event payloads.
+
 | `eventName` | Service | `level` | `fields` | `when` |
 |---|---|---|---|---|
-| `habit_created` | habit | Information | `habitId`, `activityType`, `visibility` | Habit created |
-| `habit_updated` | habit | Information | `habitId`, `visibility` | Habit edited |
-| `habit_status_changed` | habit | Information | `habitId`, `status` | Completed or archived |
-| `activity_logged` | tracking | Information | `activityId`, `habitId`, `status`, `changed` (bool) | Every accepted `PUT`, including no-ops (`changed: false`) |
+| `habit_created` | habit | Information | `habitId` | Habit created |
+| `habit_updated` | habit | Information | `habitId` | Habit edited |
+| `habit_status_changed` | habit | Information | `habitId` | Completed or archived |
+| `activity_logged` | tracking | Information | `activityId`, `habitId`, `changed` (bool) | Every accepted `PUT`, including no-ops (`changed: false`) |
 | `habit_lookup_failed` | tracking | Warning | `habitId`, `kind` = `timeout` \| `unreachable` \| `status_5xx` | The lookup ended in `503` |
 | `event_published` | habit, tracking | Debug | `eventId`, `detailType`, `correlationId` | `PutEvents` accepted the entry |
 | `event_publish_failed` | habit, tracking | Warning | `eventId` (or `batchSize` for a failed call), `detailType`, `errorCode`, `attempts` | An entry, or a whole call, failed |
@@ -270,17 +276,19 @@ Applied by hand in each service's `Application/Validation`, after trimming, as i
 | `activityDate` | log entry | `YYYY-MM-DD`, a real date, inside the window (research R12) | "You can log today and the previous 7 days, from the day the habit was created." |
 | `q` | lists | up to 80 characters | "Use up to 80 characters." |
 | `status`, `activityType` | list filters | values from their lists | "Choose a valid filter." |
-| `from`, `to` | entry list | `YYYY-MM-DD`; `to` ≥ `from`; at most 366 days | "Choose a date range of up to one year." |
+| `from`, `to` | entry list | `YYYY-MM-DD`; `to` ≥ `from`; at most 366 days counting both ends (`to − from` ≤ 365) | "Choose a date range of up to one year." |
 | `page`, `pageSize` | lists | as slice 3 | as slice 3 |
 
 ## 9. App state (`AppHabitState`)
 
 There's no global store. Each page owns its state as runes:
-- **`/habits` and `/habits/team`:**
+- **`/habits`:**
   - `filters`: `$state` initialised from `page.url.searchParams`, with `q`, `type`, `status` and
     `page`.
   - `query`: `$derived` from `filters`, written back to the URL with
     `goto(…, { replace: true, reset: false })`.
+- **`/habits/team`:** the same, with `q`, `type` and `page` only. The team list always shows
+  active and completed habits, so it has no status filter (`listTeamHabits`).
 - **`/habits/history`:**
   - `filters`: `habit`, `type`, `status`, `from`, `to` and `page`, the same way.
   - `habitNames`: a `Map<habitId, name>` loaded once from every page of the member's habits in all
@@ -288,6 +296,8 @@ There's no global store. Each page owns its state as runes:
 - **Dashboard:**
   - `active`: the member's active habits.
   - `today`: today's entries.
-  - `progress`: `$derived`, `round(100 × done today / active.length)`, or 0 with no active habits.
-- **`dates.ts`:** `localToday()` and `loggableDays(createdAt)`, the exact app-side window
-  (research R12).
+  - `progress`: `$derived`, `round(100 × doneActive / active.length)`, or 0 with no active habits.
+    `doneActive` counts only today's `done` entries whose `habitId` is in `active`. A habit logged
+    done and then completed today leaves both counts, so the ring never passes 100%.
+- **`dates.ts`:** `localToday()` and `loggableDays(createdAt, today)`, the exact app-side window
+  (research R12). `today` is passed in, so tests don't depend on the clock.

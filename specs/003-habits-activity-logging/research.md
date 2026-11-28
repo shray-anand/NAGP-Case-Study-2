@@ -344,7 +344,7 @@ The Tracking → Habit call uses `HttpClient` from the shared framework, with no
   | Operation | Purpose |
   |---|---|
   | `PUT /api/tracking/habits/{habitId}/entries/{activityDate}` | Log or change one day: body `{ "status": "done" \| "missed" }`. `201` when created, `200` when changed or unchanged (FR-014 to FR-017) |
-  | `GET /api/tracking/entries` | Own entries, paged, filtered by `habitId`, `activityType`, `status`, `from` and `to` (dates). The range defaults to the last 30 days and allows at most 366 days. Newest day first, then by habit (FR-019) |
+  | `GET /api/tracking/entries` | Own entries, paged, filtered by `habitId`, `activityType`, `status`, `from` and `to` (dates). The range defaults to the last 30 days and allows at most 366 days counting both ends. Newest day first, then by habit (FR-019) |
 
   - **`ActivityEntry` response:** `id`, `habitId`, `activityType`, `activityDate`, `status`,
     `previousStatus` and `updatedAt`. There's no habit name, because Event Tracking doesn't hold
@@ -387,7 +387,10 @@ The Tracking → Habit call uses `HttpClient` from the shared framework, with no
     rule depends on it.
   - **Tests:** `FixedTimeProvider` from slice 2 pins `utcToday` in unit and integration tests.
 - **Rationale:** without a per-user time zone setting, the server can only bound the window
-  tolerantly. A member can at worst log one day "early", for their own private data. Storing a
+  tolerantly. Through the API, a member can log up to two days outside their own window at either
+  end: two days ahead at UTC−12, nine days back at UTC+14, and one day before the habit's local
+  creation date. It is only ever their own private data, and the app never offers those days
+  (FR-015). Storing a
   time zone per user would need an Identity change and a settings page for no requirement.
 - **Alternatives considered:**
   - **The client sends its UTC offset:** the client already chooses the date. An offset adds a
@@ -530,10 +533,13 @@ The Tracking → Habit call uses `HttpClient` from the shared framework, with no
 
 - **Decision:** new log events ([data model](data-model.md) section 6). Every entry identifies
   people and habits only by opaque ID. None carries a habit name, a description or a token
-  (FR-036).
-  - **Habit:** `habit_created`, `habit_updated`, `habit_status_changed`.
-  - **Tracking:** `activity_logged` (with `changed` true or false), `habit_lookup_failed`
-    (Warning).
+  (FR-036). None carries an activity type, a visibility or a status either. Next to the
+  request's `callerId`, those would be an individual's wellness details, which constitution
+  Principle I keeps out of logs. It allows categorical fields only in event payloads.
+  - **Habit:** `habit_created`, `habit_updated`, `habit_status_changed`, each with `habitId`
+    only.
+  - **Tracking:** `activity_logged` (`activityId`, `habitId`, and `changed` true or false) and
+    `habit_lookup_failed` (Warning).
   - **Outbox (shared):** `event_published` (Debug: `eventId`, `detailType`, `correlationId`) and
     `event_publish_failed` (Warning: `eventId`, `detailType`, `errorCode`, `attempts`). A failed
     `PutEvents` call logs one Warning per batch, not one per row.

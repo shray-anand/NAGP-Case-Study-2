@@ -97,7 +97,8 @@ paths:
       description: |
         Newest day first, then by habit. `from` defaults to 29 days before today (UTC) and `to`
         to tomorrow (UTC), so the default covers the last 30 days in every time zone. `to` must
-        not be before `from`, and the range must not span more than 366 days. A `habitId` that
+        not be before `from`, and the range must not span more than 366 days counting both
+        ends (`to` at most 365 days after `from`). A `habitId` that
         isn't the caller's matches nothing.
       tags: [Entries]
       parameters:

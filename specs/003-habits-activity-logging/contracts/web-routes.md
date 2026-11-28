@@ -37,5 +37,5 @@ Any other path keeps slice 2's not-found page.
 | A day control gets `409` | Show the problem's `detail` ("This habit is no longer active") and reload the habit |
 | A form gets `400` | Show each `errors[field]` under its field, plus a summary (slice 3) |
 | Any call gets `401` | Slice 3: clear the session, go to sign-in, return afterwards |
-| Today | `dates.ts` `localToday()` from the device clock. The day strip offers `loggableDays(createdAt)`: today and the previous 7 days, not before the local date of `createdAt` |
+| Today | `dates.ts` `localToday()` from the device clock. The day strip offers `loggableDays(createdAt, localToday())`: today and the previous 7 days, not before the local date of `createdAt` |
 | Habit names in history | Loaded once per visit from `GET /api/habits` with all three statuses, every page, and joined by `habitId` (research R13) |
