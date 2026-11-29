@@ -136,27 +136,25 @@ public sealed class OutboxPublisher<TContext> : BackgroundService
         }
 
         // One conditional UPDATE claims the rows. Postgres re-checks the condition on every row it
-        // had to wait for, so a row another publisher leased in the meantime no longer matches.
+        // had to wait for, so a row another publisher leased in the meantime no longer matches. The
+        // claim isn't cancellable: a cancel can arrive after Postgres committed the lease, and the
+        // rows would then stay leased, unseen by this run, until the lease ends.
         Guid? leaseId = Guid.NewGuid();
         DateTimeOffset? leasedUntil = now + LeaseDuration;
         await messages
             .Where(m => due.Contains(m.Id) && m.PublishedAt == null && (m.LeasedUntil == null || m.LeasedUntil < now))
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(m => m.LeaseId, leaseId).SetProperty(m => m.LeasedUntil, leasedUntil),
-                cancellationToken);
+                CancellationToken.None);
         try
         {
             await PublishLeasedAsync(db, leaseId, cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
             // The service is stopping: give the rows back at once, so the next run (another task,
             // or this one after a restart) sends them without waiting for the lease to end.
-            await messages
-                .Where(m => m.LeaseId == leaseId && m.PublishedAt == null)
-                .ExecuteUpdateAsync(
-                    setters => setters.SetProperty(m => m.LeaseId, (Guid?)null).SetProperty(m => m.LeasedUntil, (DateTimeOffset?)null),
-                    CancellationToken.None);
+            await ReleaseLeaseAsync(leaseId);
             throw;
         }
 
@@ -238,6 +236,22 @@ public sealed class OutboxPublisher<TContext> : BackgroundService
     #endregion
 
     #region Private methods
+
+    /// <summary>
+    /// Releases the unpublished rows held by <paramref name="leaseId"/> when the service stops. It
+    /// uses a new scope, because the cancel may have broken the batch's connection, and runs to the
+    /// end whatever the stopping token says.
+    /// </summary>
+    private async Task ReleaseLeaseAsync(Guid? leaseId)
+    {
+        await using var scope = _scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TContext>();
+        await db.Set<OutboxMessage>()
+            .Where(m => m.LeaseId == leaseId && m.PublishedAt == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(m => m.LeaseId, (Guid?)null).SetProperty(m => m.LeasedUntil, (DateTimeOffset?)null),
+                CancellationToken.None);
+    }
 
     /// <summary>Sends the rows held by <paramref name="leaseId"/> and records each outcome.</summary>
     private async Task PublishLeasedAsync(TContext db, Guid? leaseId, CancellationToken cancellationToken)

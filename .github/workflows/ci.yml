@@ -28,7 +28,10 @@ jobs:
       - run: dotnet build -c Release
       # The Identity integration tests start a postgres container through Testcontainers. GitHub-hosted
       # Ubuntu runners have Docker, so they run here like every other test (specs/002-identity R13).
-      - run: dotnet test -c Release --no-build
+      # The sign-in timing test (Category=Timing) compares latencies, so it runs on its own once the
+      # other test processes have finished. Run in parallel with them, it fails on CPU contention.
+      - run: dotnet test -c Release --no-build --filter-not-trait "Category=Timing"
+      - run: dotnet test -c Release --no-build --project services/identity/TeamPulse.Identity.Tests --filter-trait "Category=Timing"
 
   node:
     name: Node workspaces (lint, test, build)

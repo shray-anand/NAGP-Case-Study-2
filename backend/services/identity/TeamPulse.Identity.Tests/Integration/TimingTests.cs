@@ -8,6 +8,7 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// address still runs a hash, and so does a throttled attempt.
 /// </summary>
 [Collection(nameof(TimingCollection))]
+[Trait("Category", "Timing")]
 public sealed class TimingTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
     #region Constants and fields
