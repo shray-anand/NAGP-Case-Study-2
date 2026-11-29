@@ -3,6 +3,11 @@
     <RootNamespace>TeamPulse.Tracking</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- EF Core and Npgsql come from BuildingBlocks.Persistence; Design is for dotnet-ef only. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks\TeamPulse.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks.Persistence\TeamPulse.BuildingBlocks.Persistence.csproj" />
   </ItemGroup>
 </Project>

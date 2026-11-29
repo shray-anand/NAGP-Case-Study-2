@@ -19,10 +19,9 @@ public static partial class PersistenceLog
 
     /// <summary>The database refused a connection during startup; the initializer retries.</summary>
     /// <param name="logger">The logger.</param>
-    /// <param name="exceptionType">The exception type only: its message can name the host or the user.</param>
     [LoggerMessage(EventId = 1101, EventName = "DatabaseUnavailable", Level = LogLevel.Warning,
-        Message = "The database is not reachable yet ({exceptionType}); retrying")]
-    public static partial void DatabaseUnavailable(ILogger logger, string exceptionType);
+        Message = "The database is not reachable yet; retrying")]
+    public static partial void DatabaseUnavailable(ILogger logger);
 
     /// <summary>Pending migrations, if any, were applied.</summary>
     /// <param name="logger">The logger.</param>

@@ -15,7 +15,7 @@ namespace TeamPulse.BuildingBlocks.Testing;
 /// <remarks>
 /// It checks required properties, undeclared properties (unless the schema has
 /// <c>additionalProperties</c>), JSON types, <c>null</c>, <c>enum</c>, <c>pattern</c>, and the
-/// <c>uuid</c>, <c>date-time</c> and <c>uri-reference</c> formats. It resolves <c>$ref</c>,
+/// <c>uuid</c>, <c>date</c>, <c>date-time</c> and <c>uri-reference</c> formats. It resolves <c>$ref</c>,
 /// <c>allOf</c>, <c>oneOf</c> (including <c>oneOf</c> with <c>null</c>), type lists, <c>items</c>
 /// and <c>additionalProperties</c>. Any other composition keyword is reported as unsupported, so a
 /// gap in the checker can't pass silently.
@@ -103,8 +103,60 @@ public sealed partial class ContractSchema
         var schema = response.Content?.Values.FirstOrDefault()?.Schema
             ?? throw new InvalidOperationException($"{_source}: the {status} response of '{operationId}' has no body schema.");
 
+        return CheckSchema(schema, body);
+    }
+
+    /// <summary>
+    /// Loads <c>contracts/events/&lt;name&gt;.schema.json</c> (specs/003-habits-activity-logging
+    /// research R6). The JSON Schema file is wrapped into an in-memory OpenAPI 3.1 document under
+    /// <c>components/schemas</c>, because OpenAPI 3.1 schemas are JSON Schema 2020-12, so the same
+    /// checker applies.
+    /// </summary>
+    /// <param name="name">The file name without <c>.schema.json</c>, for example <c>habit-created</c> or <c>envelope</c>.</param>
+    /// <returns>The event schema.</returns>
+    /// <exception cref="InvalidOperationException">The file doesn't wrap into a valid OpenAPI document.</exception>
+    public static EventSchema LoadEventSchema(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        var path = RepositoryPaths.Combine("contracts", "events", $"{name}.schema.json");
+        var schema = JsonNode.Parse(File.ReadAllText(path))?.AsObject()
+            ?? throw new InvalidOperationException($"{path} is not a JSON object.");
+
+        // $schema and $id identify the standalone file; inside the wrapper they would only add a
+        // second base URI.
+        schema.Remove("$schema");
+        schema.Remove("$id");
+        var wrapper = new JsonObject
+        {
+            ["openapi"] = "3.1.1",
+            ["info"] = new JsonObject { ["title"] = name, ["version"] = "1" },
+            ["paths"] = new JsonObject(),
+            ["components"] = new JsonObject { ["schemas"] = new JsonObject { [EventSchema.ComponentName] = schema } },
+        };
+
+        var settings = new OpenApiReaderSettings();
+        var result = OpenApiDocument.Parse(wrapper.ToJsonString(), "json", settings);
+        var errors = result.Diagnostic?.Errors ?? [];
+        if (result.Document?.Components?.Schemas is not { } schemas
+            || !schemas.TryGetValue(EventSchema.ComponentName, out var parsed)
+            || errors.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"{path} doesn't wrap into a valid OpenAPI 3.1 document: {string.Join("; ", errors.Select(e => e.Message))}");
+        }
+
+        return new EventSchema(parsed, path);
+    }
+
+    /// <summary>Every difference between <paramref name="value"/> and <paramref name="schema"/>; empty when it matches.</summary>
+    /// <param name="schema">The schema.</param>
+    /// <param name="value">The JSON value.</param>
+    /// <returns>One message per difference, each naming its JSON path.</returns>
+    public static IReadOnlyList<string> CheckSchema(IOpenApiSchema schema, JsonElement value)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
         var differences = new List<string>();
-        Validate(schema, body, "$", differences);
+        Validate(schema, value, "$", differences);
         return differences;
     }
 
@@ -191,6 +243,8 @@ public sealed partial class ContractSchema
         var valid = shape.Format switch
         {
             "uuid" => Guid.TryParseExact(text, "D", out _),
+            "date" => DatePattern().IsMatch(text)
+                && DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
             "date-time" => DateTimePattern().IsMatch(text)
                 && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _),
             "uri-reference" => Uri.TryCreate(text, UriKind.RelativeOrAbsolute, out _),
@@ -271,6 +325,10 @@ public sealed partial class ContractSchema
     /// <summary>The shape of a <c>date-time</c> value, which <c>DateTimeOffset.TryParse</c> alone accepts too loosely.</summary>
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$", RegexOptions.CultureInvariant)]
     private static partial Regex DateTimePattern();
+
+    /// <summary>The shape of a <c>date</c> value (RFC 3339 full-date), checked before parsing so <c>2026-1-5</c> fails.</summary>
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.CultureInvariant)]
+    private static partial Regex DatePattern();
 
     #endregion
 

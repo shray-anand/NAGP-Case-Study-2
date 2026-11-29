@@ -1,5 +1,5 @@
+using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.BuildingBlocks.Contracts;
-using TeamPulse.Identity.Application.Common;
 using TeamPulse.Identity.Application.Validation;
 
 namespace TeamPulse.Identity.Application.Teams;

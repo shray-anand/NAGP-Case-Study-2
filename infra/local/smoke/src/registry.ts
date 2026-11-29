@@ -8,13 +8,14 @@ export interface CheckContext {
 export type Check = (ctx: CheckContext) => Promise<void>;
 
 /** Every check name, in the order `all` runs them. A name with no module prints SKIP. */
-export const CHECK_NAMES = ['health', 'gateway', 'db-isolation', 'api', 'correlation', 'dispatcher', 'identity'] as const;
+export const CHECK_NAMES = ['health', 'gateway', 'db-isolation', 'api', 'correlation', 'dispatcher', 'identity', 'habits'] as const;
 
 /**
  * Checks that run only when named, never in `all`: `signin-load` puts 50 sign-ins on the stack at
- * once, which would make CI on small runners flaky (specs/002-identity research R13).
+ * once, and `habits-load` 50 day-logs, which would make CI on small runners flaky
+ * (specs/002-identity research R13, specs/003-habits-activity-logging research R15).
  */
-export const NAMED_ONLY_CHECK_NAMES = ['signin-load'] as const;
+export const NAMED_ONLY_CHECK_NAMES = ['signin-load', 'habits-load'] as const;
 
 export type CheckName = (typeof CHECK_NAMES)[number] | (typeof NAMED_ONLY_CHECK_NAMES)[number];
 

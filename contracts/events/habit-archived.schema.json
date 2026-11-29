@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:teampulse:contracts:events:HabitArchived",
+  "title": "HabitArchived data",
+  "description": "Published when a member archives a habit, from active or completed. This schema constrains the envelope's `data` (envelope.schema.json). Identifiers and categorical fields only: never a habit name or description (constitution Principle I).",
+  "x-source": "teampulse.habit",
+  "x-detail-type": "HabitArchived",
+  "x-schema-version": 1,
+  "type": "object",
+  "required": [
+    "habitId",
+    "userId",
+    "teamId",
+    "activityType",
+    "visibility"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "habitId": {
+      "description": "The habit.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "description": "The habit owner (token `sub`).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "teamId": {
+      "description": "The owner's team (token `team_id`).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "activityType": {
+      "description": "Copy of the canonical list in contracts/openapi/habit.yaml (`ActivityType`), checked by a test.",
+      "type": "string",
+      "enum": [
+        "exercise",
+        "hydration",
+        "sleep",
+        "mindfulness",
+        "nutrition"
+      ]
+    },
+    "visibility": {
+      "description": "Visibility at the time of the event.",
+      "type": "string",
+      "enum": [
+        "private",
+        "team-shared"
+      ]
+    }
+  }
+}

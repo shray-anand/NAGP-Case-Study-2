@@ -1,0 +1,45 @@
+/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+:host {
+  display: inline-block;
+}
+
+.badge {
+  display: inline-block;
+  padding: var(--tp-space-1) var(--tp-space-3);
+  border-radius: var(--tp-radius-full);
+  font-family: var(--tp-font-family-base);
+  font-size: var(--tp-font-size-sm);
+  font-weight: var(--tp-font-weight-bold);
+  line-height: var(--tp-font-line-height-base);
+  white-space: nowrap;
+}
+
+.done {
+  background: var(--tp-color-status-done);
+  color: var(--tp-color-status-done-text);
+}
+
+.missed {
+  background: var(--tp-color-status-missed);
+  color: var(--tp-color-status-missed-text);
+}
+
+.unlogged {
+  background: var(--tp-color-status-unlogged);
+  color: var(--tp-color-status-unlogged-text);
+}
+
+.active {
+  background: var(--tp-color-status-active);
+  color: var(--tp-color-status-active-text);
+}
+
+.completed {
+  background: var(--tp-color-status-completed);
+  color: var(--tp-color-status-completed-text);
+}
+
+.archived {
+  background: var(--tp-color-status-archived);
+  color: var(--tp-color-status-archived-text);
+}

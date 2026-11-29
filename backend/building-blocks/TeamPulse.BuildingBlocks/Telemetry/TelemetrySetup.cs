@@ -24,8 +24,9 @@ internal static class TelemetrySetup
     #region Public methods
 
     /// <summary>
-    /// Registers tracing of incoming requests (except <c>/health</c>) and outgoing HTTP calls, and
-    /// log export with scopes, exporting both only when an endpoint is configured.
+    /// Registers tracing of incoming requests (except <c>/health</c>), outgoing HTTP calls and the
+    /// platform's own activity sources, and log export with scopes, exporting both only when an
+    /// endpoint is configured.
     /// </summary>
     /// <param name="builder">The application builder.</param>
     /// <param name="service">The service, whose name becomes <c>service.name</c>.</param>
@@ -41,7 +42,8 @@ internal static class TelemetrySetup
                 tracing
                     .AddAspNetCoreInstrumentation(options =>
                         options.Filter = context => !context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
-                    .AddHttpClientInstrumentation();
+                    .AddHttpClientInstrumentation()
+                    .AddSource(TeamPulseActivitySources.Outbox);
                 if (exportEnabled)
                 {
                     tracing.AddOtlpExporter();

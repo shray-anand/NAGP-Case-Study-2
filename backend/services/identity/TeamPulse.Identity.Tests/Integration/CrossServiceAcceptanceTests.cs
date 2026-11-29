@@ -15,7 +15,7 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// Identity stopped (SC-004, research R13). Every other service validates through the same
 /// BuildingBlocks setup this host uses.
 /// </summary>
-public sealed class CrossServiceAcceptanceTests(PostgresFixture postgres)
+public sealed class CrossServiceAcceptanceTests(PostgresContainerFixture postgres)
 {
     #region Constants and fields
 

@@ -35,19 +35,34 @@ public static class OpenApiContractComparer
     /// <summary>Every difference between the two documents; empty when they match.</summary>
     /// <param name="contract">The contract from <c>contracts/openapi/</c>.</param>
     /// <param name="served">The document the service serves.</param>
+    /// <param name="pendingOperationIds">
+    /// Contract operations the service doesn't serve yet (specs/003-habits-activity-logging tasks,
+    /// "Contract test"). They are left out of the comparison, and a path whose operations are all
+    /// pending is too. Serving a pending operation is itself a difference, so the list can't go stale.
+    /// </param>
     /// <returns>One message per difference, naming what the contract has and the service lacks, or the reverse.</returns>
     /// <exception cref="ArgumentNullException">Either document is <c>null</c>.</exception>
-    public static IReadOnlyList<string> Compare(OpenApiDocument contract, OpenApiDocument served)
+    public static IReadOnlyList<string> Compare(
+        OpenApiDocument contract, OpenApiDocument served, IReadOnlySet<string>? pendingOperationIds = null)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(served);
+        var pending = pendingOperationIds ?? new HashSet<string>();
         var differences = new List<string>();
 
         CompareSets("security schemes", SchemeNames(contract), SchemeNames(served), differences);
         CompareSets("document security", SecurityNames(contract.Security), SecurityNames(served.Security), differences);
 
-        var contractPaths = contract.Paths ?? [];
         var servedPaths = served.Paths ?? [];
+        foreach (var operationId in ServedOperationIds(served).Where(pending.Contains).Order(StringComparer.Ordinal))
+        {
+            differences.Add($"pending operations: the service already serves '{operationId}'; remove it from PendingOperationIds");
+        }
+
+        var contractPaths = (contract.Paths ?? [])
+            .Where(p => pending.Count == 0
+                || (p.Value.Operations ?? []).Values.Any(o => o.OperationId is null || !pending.Contains(o.OperationId)))
+            .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         CompareSets("paths", contractPaths.Keys, servedPaths.Keys, differences);
 
         foreach (var (path, contractItem) in contractPaths)
@@ -57,7 +72,9 @@ public static class OpenApiContractComparer
                 continue;
             }
 
-            var contractOps = contractItem.Operations ?? [];
+            var contractOps = (contractItem.Operations ?? [])
+                .Where(o => o.Value.OperationId is null || !pending.Contains(o.Value.OperationId))
+                .ToDictionary(o => o.Key, o => o.Value);
             var servedOps = servedItem.Operations ?? [];
             CompareSets($"operations of {path}", contractOps.Keys.Select(m => m.Method), servedOps.Keys.Select(m => m.Method), differences);
 
@@ -105,6 +122,13 @@ public static class OpenApiContractComparer
 
         return result.Document;
     }
+
+    /// <summary>The <c>operationId</c> of every operation the document describes.</summary>
+    private static IEnumerable<string> ServedOperationIds(OpenApiDocument document) =>
+        (document.Paths ?? [])
+            .SelectMany(p => p.Value.Operations ?? [])
+            .Select(o => o.Value.OperationId)
+            .OfType<string>();
 
     /// <summary>The names of the document's security schemes.</summary>
     private static IEnumerable<string> SchemeNames(OpenApiDocument document) =>

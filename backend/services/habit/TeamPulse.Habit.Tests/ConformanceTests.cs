@@ -1,7 +1,8 @@
 using TeamPulse.BuildingBlocks.Testing;
+using TeamPulse.Habits.Tests.Integration;
 
-namespace TeamPulse.Habit.Tests;
+namespace TeamPulse.Habits.Tests;
 
-/// <summary>The shared platform behaviour and, for a public API, its contract (research R6).</summary>
-public sealed class ConformanceTests(TeamPulseFactory<Program> factory)
-    : ServiceConformanceTests<Program>(factory), IClassFixture<TeamPulseFactory<Program>>;
+/// <summary>The shared platform behaviour and the Habit contract: every operation is served (research R6).</summary>
+public sealed class ConformanceTests(HabitFactory factory)
+    : ServiceConformanceTests<Program>(factory), IClassFixture<HabitFactory>;

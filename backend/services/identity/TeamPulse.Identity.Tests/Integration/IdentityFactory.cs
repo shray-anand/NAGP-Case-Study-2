@@ -14,6 +14,9 @@ using TeamPulse.Identity.Domain.Teams;
 using TeamPulse.Identity.Domain.Users;
 using TeamPulse.Identity.Infrastructure.Persistence;
 
+// One Postgres container for the whole assembly; each test class creates its own database.
+[assembly: AssemblyFixture(typeof(PostgresContainerFixture))]
+
 namespace TeamPulse.Identity.Tests.Integration;
 
 /// <summary>
@@ -47,7 +50,7 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
     private static readonly Lazy<ContractSchema> Contract = new(() => ContractSchema.Load("identity"));
 
     /// <summary>The assembly's Postgres container, which holds this factory's database.</summary>
-    private readonly PostgresFixture _postgres;
+    private readonly PostgresContainerFixture _postgres;
 
     /// <summary>The values that must never appear in a log entry (SC-007), compared ignoring case.</summary>
     private readonly ConcurrentDictionary<string, byte> _sensitive = new(StringComparer.OrdinalIgnoreCase);
@@ -63,7 +66,7 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
     #region Constructors
 
     /// <summary>A factory with a fresh database, as an xUnit class fixture.</summary>
-    public IdentityFactory(PostgresFixture postgres)
+    public IdentityFactory(PostgresContainerFixture postgres)
         : this(postgres, databaseName: null, overrides: null)
     {
     }
@@ -72,7 +75,7 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
     /// A factory against <paramref name="databaseName"/>, or a fresh database when null, with
     /// <paramref name="overrides"/> applied to the settings.
     /// </summary>
-    private IdentityFactory(PostgresFixture postgres, string? databaseName, IReadOnlyDictionary<string, string?>? overrides)
+    private IdentityFactory(PostgresContainerFixture postgres, string? databaseName, IReadOnlyDictionary<string, string?>? overrides)
     {
         _postgres = postgres;
         DatabaseName = databaseName;
@@ -96,7 +99,7 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
     public string DefaultClientAddress { get; }
 
     /// <summary>The Postgres container, so tests can create more databases or start a second factory.</summary>
-    public PostgresFixture Postgres => _postgres;
+    public PostgresContainerFixture Postgres => _postgres;
 
     #endregion
 
@@ -107,13 +110,13 @@ public sealed class IdentityFactory : TeamPulseFactory<Program>, IAsyncLifetime
     /// <paramref name="overrides"/> replace the defaults; a null value removes the setting.
     /// </summary>
     public static IdentityFactory ForDatabase(
-        PostgresFixture postgres, string databaseName, IReadOnlyDictionary<string, string?>? overrides = null) =>
+        PostgresContainerFixture postgres, string databaseName, IReadOnlyDictionary<string, string?>? overrides = null) =>
         new(postgres, databaseName, overrides);
 
     /// <summary>Creates this factory's database before the first test, unless one was given.</summary>
     public async ValueTask InitializeAsync()
     {
-        DatabaseName ??= await _postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken);
+        DatabaseName ??= await _postgres.CreateDatabaseAsync("identity", TestContext.Current.CancellationToken);
     }
 
     /// <summary>Records <paramref name="value"/> for the log scan and returns it.</summary>

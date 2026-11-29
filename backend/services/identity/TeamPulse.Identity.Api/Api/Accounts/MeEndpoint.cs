@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.BuildingBlocks.Authentication;
 using TeamPulse.Identity.Application.Accounts;
 

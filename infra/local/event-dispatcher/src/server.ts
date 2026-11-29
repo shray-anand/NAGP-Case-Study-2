@@ -2,12 +2,16 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { log } from './log.ts';
 import { handlePutEvents } from './put-events.ts';
+import { RecentEvents, handleRecentEvents } from './recent-events.ts';
 import { DEFAULT_ROUTING_FILE, RoutingFileError, loadRouting, type Router } from './routing.ts';
 
 const port = Number(process.env.PORT ?? 8080);
 const routingFile = process.env.ROUTING_FILE ?? DEFAULT_ROUTING_FILE;
 // 10 entries of up to 256 KB each, plus JSON overhead.
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
+
+// The newest accepted entries, for GET /_local/events (local only, research R17).
+const recent = new RecentEvents();
 
 // The routing file is loaded before listening, so /health is only ever healthy once it has loaded.
 let router: Router;
@@ -51,6 +55,13 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    if (req.method === 'GET' && url.pathname === '/_local/events') {
+      const result = handleRecentEvents(url.searchParams, recent);
+      send(res, result.status, result.body);
+      return;
+    }
+
     if (req.method === 'POST' && req.url === '/') {
       const body = await readBody(req);
       if (body === undefined) {
@@ -58,7 +69,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const target = req.headers['x-amz-target'];
-      const result = handlePutEvents(Array.isArray(target) ? target[0] : target, body, router);
+      const result = handlePutEvents(Array.isArray(target) ? target[0] : target, body, router, recent);
       send(res, result.status, result.body, 'application/x-amz-json-1.1');
       return;
     }

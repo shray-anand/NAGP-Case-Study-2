@@ -18,14 +18,21 @@ Slice 3 (identity, `specs/002-identity/`) is built:
 - the app's sign-in, registration and administration pages, with route guards
 - the `identity` and `signin-load` smoke checks
 
+Slice 4 (habits and activity logging, `specs/003-habits-activity-logging/`) is built:
+- the Habit service (habits, the team's shared list, `HabitAccess`) and the Event Tracking service (one entry per habit per day, the history, the Habit lookup with the caller's own token), both in the domain-model layout over their own databases. The Habit service's code uses the root namespace `TeamPulse.Habits`, because a `TeamPulse.Habit` namespace hides the `Habit` aggregate type
+- the transactional outbox and its EventBridge publisher in `TeamPulse.BuildingBlocks.Persistence/Outbox` (D20), `EventEnvelope<TData>`, and `Result<T>`, `Failure` and `FailureResults` in `TeamPulse.BuildingBlocks/Application` (403 and 503 added)
+- the shared test plumbing in `TeamPulse.BuildingBlocks.Testing`: `PostgresContainerFixture`, `TestDatabase`, `RecordingEventBus`, `EventAssertions`, `ContractSchema.LoadEventSchema`, `SensitiveValueScan`, `AdvancingTimeProvider`, and `PendingOperationIds` on the conformance tests
+- the dispatcher's local `GET /_local/events`, the `tp-status-badge` and `tp-habit-card` components with the status tokens, the app's habit pages and the dashboard's "Today"
+- the `habits` and `habits-load` smoke checks
+
 Keep the commands below accurate when they change.
 
 ## Commands
 
 **.NET** (run from `backend/`, because `global.json` is found from the working directory):
 - `dotnet build`. Warnings are errors.
-- `dotnet test`: every test project, on Microsoft.Testing.Platform. The Identity integration tests start a Postgres container with Testcontainers, so Docker must be reachable: on this machine set `DOCKER_HOST=tcp://localhost:2375` with the WSL daemon listening there (`specs/002-identity/quickstart.md`, prerequisites). Without that, run the tests inside an SDK container that mounts `/var/run/docker.sock` from WSL.
-- `dotnet tool restore` once, for `dotnet-ef` (`backend/.config/dotnet-tools.json`). New migration: `dotnet ef migrations add <Name> --project services/identity/TeamPulse.Identity.Api --output-dir Infrastructure/Persistence/Migrations`.
+- `dotnet test`: every test project, on Microsoft.Testing.Platform. The Identity, Habit and Tracking integration tests start a Postgres container with Testcontainers (one per test assembly), so Docker must be reachable: on this machine set `DOCKER_HOST=tcp://localhost:2375` with the WSL daemon listening there (`specs/002-identity/quickstart.md`, prerequisites). Without a daemon listener, a small forwarder run from a WSL shell works too: anything that pipes `127.0.0.1:2375` to `/var/run/docker.sock`.
+- `dotnet tool restore` once, for `dotnet-ef` (`backend/.config/dotnet-tools.json`). New migration, per service (`identity`, `habit`, `tracking`): `dotnet ef migrations add <Name> --project services/<service>/TeamPulse.<Service>.Api --output-dir Infrastructure/Persistence/Migrations`, for example `--project services/habit/TeamPulse.Habit.Api`. Check for a forgotten migration with `dotnet ef migrations has-pending-model-changes --project services/<service>/TeamPulse.<Service>.Api`.
 - One project: `dotnet test --project building-blocks/TeamPulse.BuildingBlocks.Tests`.
 - One test or class (xUnit v3 filter): `dotnet test --project building-blocks/TeamPulse.BuildingBlocks.Tests --filter-class "*TokenValidationTests"` or `--filter-method "*missing_token*"`.
 
@@ -43,7 +50,8 @@ Keep the commands below accurate when they change.
 
 **Local stack.** Docker on this machine runs inside WSL (Ubuntu-24.04). Run compose from a WSL shell in `/mnt/c/Playground/NAGP/case-study-1`, or as `wsl -d Ubuntu-24.04 --cd /mnt/c/Playground/NAGP/case-study-1 -- docker compose …`:
 - `docker compose up -d --wait`. Add `--build` after code changes.
-- `docker compose run --rm smoke [all|health|gateway|db-isolation|api|correlation|dispatcher|identity]`. `smoke signin-load` (50 sign-ins at once) runs only when named.
+- `docker compose run --rm smoke [all|health|gateway|db-isolation|api|correlation|dispatcher|identity|habits]`. `smoke signin-load` (50 sign-ins at once) and `smoke habits-load` (50 day-logs at once, p95 under 2 s) run only when named.
+- What the event bus received: the dispatcher keeps its last 500 accepted entries at `GET http://event-dispatcher:8080/_local/events` (filters `correlationId`, `detailType`, `limit`), reachable only inside the Compose network: `docker compose exec -T event-dispatcher node -e "fetch('http://127.0.0.1:8080/_local/events?limit=5').then(r=>r.text()).then(console.log)"`.
 - The initial administrator is `admin@teampulse.local`. Its password: `docker compose exec identity cat /run/secrets/teampulse/InitialAdmin__Password`.
 - WSL stops an idle distro when no `wsl` session is attached, which restarts Docker and the stack. Keep a WSL shell open while the stack should stay up.
 - `docker compose down`: keeps data and secrets. `docker compose down -v`: full reset.
@@ -78,6 +86,9 @@ Chosen stack (constitution v1.3.0). The versions were pinned in `specs/001-platf
   - ASP.NET Core Identity's `PasswordHasher<T>` from the shared framework, set to 210,000 iterations.
   - `Testcontainers.PostgreSql` 4.16.0 for the integration tests. On this machine `dotnet test` needs `DOCKER_HOST=tcp://localhost:2375`, with the WSL daemon also listening there (`specs/002-identity/quickstart.md`, prerequisites).
   - `openapi-typescript` 7.13.0 generates the app's API types from `contracts/openapi/*.yaml`. Don't add `openapi-fetch`: its maintainers are deprecating it.
+- **Habits slice additions** (`specs/003-habits-activity-logging/research.md`, R1 and R18):
+  - `AWSSDK.EventBridge` 4.0.101.12 for the outbox publisher, referenced by `TeamPulse.BuildingBlocks.Persistence`. `AWSSDK.Core` comes in transitively (4.0.103) and needs no pin. Locally the client points at the dispatcher (`Events__ServiceUrl`) with anonymous credentials; in AWS it uses the region and the task role.
+  - `Testcontainers.PostgreSql` is referenced by `TeamPulse.BuildingBlocks.Testing`, not by the service test projects.
 - **Local infrastructure images:** nginx 1.30.8 (`-otel`), postgres 18.6, DynamoDB Local 3.3.2, ElasticMQ 1.7.1, OTel Collector contrib 0.165.0, Jaeger 2.23.0, Loki 3.7.9 and Grafana 13.3.1.
 
 The authoritative inputs are:
@@ -122,9 +133,17 @@ These apply to every C# file in `backend/`. EF Core migrations (generated) are e
 **Service layout** (system design section 3.1, D16).
 - Domain-model services (Identity, Habit, Event Tracking, Challenge) use one project with four folders:
   - `Domain/`: aggregates, value objects and repository interfaces. Only the base class library.
+    - Aggregates derive from the service's own `Domain/Common/AggregateRoot` and raise domain events through it.
+    - Business rules live in the aggregates (for example `Habit.AccessFor`, `ActivityEntry.Log`), not in handlers. The aggregate throws `DomainException` with a `DomainRule`; the handler maps the rule to a failure.
   - `Application/`: one handler class per use case. Handlers return `Result<T>`, never HTTP types.
+    - `Abstractions/`: the ports Infrastructure implements (unit of work, read-side queries, clients of other services) and their exceptions.
+    - `<Feature>/Commands/` and `<Feature>/Queries/`: one command or query record plus its handler per use case.
+    - `<Feature>/Models/`: what the use cases return. Never put models, ports or handlers flat in `Application/`.
+    - `IntegrationEvents/` (event `data` records and the domain-to-integration mapper) and `Validation/` (field rules).
   - `Infrastructure/`: EF Core, repositories and read-side queries.
   - `Api/`: endpoint mapping, request records, and mapping results to responses.
+    - `Api/<Feature>/`: the endpoints. `Api/<Feature>/Contracts/`: the request and response records, mapped from the application models.
+- **Data access is EF Core only:** LINQ, `ExecuteUpdate` and `ExecuteDelete`. No raw SQL (`FromSql`, `ExecuteSql`, `SqlQuery`) and no hand-opened `NpgsqlConnection` in services or libraries. For a value object that queries must filter on as text, map it as a complex property. For a check that spans rows, use `ExecuteSerializableAsync` (serializable transaction, retried on 40001). Identity's administrator-change lock and sign-in throttle still use `ExecuteSql`, from slice 3; replace them when Identity is next changed.
 - Shared plumbing lives in two libraries:
   - `building-blocks/TeamPulse.BuildingBlocks`: ASP.NET Core only.
   - `building-blocks/TeamPulse.BuildingBlocks.Persistence`: EF Core and Npgsql.

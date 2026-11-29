@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.BuildingBlocks.Contracts;
-using TeamPulse.Identity.Application.Common;
 using TeamPulse.Identity.Application.Users;
 using TeamPulse.Identity.Infrastructure.Persistence;
 

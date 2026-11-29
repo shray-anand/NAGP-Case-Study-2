@@ -15,6 +15,8 @@
     <!-- Npgsql 10.0.3 depends on Relational 10.0.4; referenced directly so it unifies at 10.0.15. -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <!-- Event publishing (habits slice, specs/003-habits-activity-logging/research.md R1) -->
+    <PackageVersion Include="AWSSDK.EventBridge" Version="4.0.101.12" />
     <!-- OpenTelemetry -->
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />

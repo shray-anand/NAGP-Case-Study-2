@@ -8,6 +8,7 @@ namespace TeamPulse.Identity.Tests.Integration;
 /// address still runs a hash, and so does a throttled attempt.
 /// </summary>
 [Collection(nameof(TimingCollection))]
+[Trait("Category", "Timing")]
 public sealed class TimingTests(IdentityFactory factory) : IClassFixture<IdentityFactory>
 {
     #region Constants and fields
@@ -15,7 +16,7 @@ public sealed class TimingTests(IdentityFactory factory) : IClassFixture<Identit
     /// <summary>The number of timed sign-ins per failure cause; odd, so the median is one sample.</summary>
     private const int Samples = 21;
 
-    /// <summary>The largest relative difference allowed between two medians.</summary>
+    /// <summary>The largest relative difference allowed between a cause's time and the wrong-password time.</summary>
     private const double Tolerance = 0.20;
 
     #endregion
@@ -23,8 +24,10 @@ public sealed class TimingTests(IdentityFactory factory) : IClassFixture<Identit
     #region Tests
 
     /// <summary>
-    /// SC-006, FR-012: the median times of unknown-email and throttled failures are within 20% of the
-    /// wrong-password median.
+    /// SC-006, FR-012: unknown-email and throttled failures take within 20% of the time of a wrong
+    /// password. Each round times the three causes back to back, in a rotating order, and the test
+    /// compares the median of the per-round ratios. Requests in one round see the same machine load,
+    /// so other test processes sharing the CPU don't skew one cause more than another.
     /// </summary>
     [Fact]
     public async Task Unknown_email_wrong_password_and_throttled_failures_take_similar_time()
@@ -43,25 +46,37 @@ public sealed class TimingTests(IdentityFactory factory) : IClassFixture<Identit
             await TimeAsync(user.Email, factory.NewPassword(), factory.NewClientAddress());
         }
 
-        var unknown = new List<double>();
-        var wrong = new List<double>();
-        var throttled = new List<double>();
+        var unknownRatios = new List<double>();
+        var throttledRatios = new List<double>();
+        var wrongTimes = new List<double>();
+        var attempts = new Func<Task<double>>[]
+        {
+            () => TimeAsync(factory.NewEmail("nobody"), factory.NewPassword(), factory.NewClientAddress()),
+            () => TimeAsync(user.Email, factory.NewPassword(), factory.NewClientAddress()),
+            () => TimeAsync(user.Email, user.Password, lockedClient),
+        };
         for (var i = 0; i < Samples; i++)
         {
-            unknown.Add(await TimeAsync(factory.NewEmail("nobody"), factory.NewPassword(), factory.NewClientAddress()));
-            wrong.Add(await TimeAsync(user.Email, factory.NewPassword(), factory.NewClientAddress()));
-            throttled.Add(await TimeAsync(user.Email, user.Password, lockedClient));
+            var times = new double[attempts.Length];
+            for (var j = 0; j < attempts.Length; j++)
+            {
+                var cause = (i + j) % attempts.Length;
+                times[cause] = await attempts[cause]();
+            }
+
+            wrongTimes.Add(times[1]);
+            unknownRatios.Add(times[0] / times[1]);
+            throttledRatios.Add(times[2] / times[1]);
         }
 
-        var wrongMedian = Median(wrong);
-        var unknownMedian = Median(unknown);
-        var throttledMedian = Median(throttled);
+        var unknownRatio = Median(unknownRatios);
+        var throttledRatio = Median(throttledRatios);
         // Shown with `dotnet test … --output Detailed`.
         TestContext.Current.TestOutputHelper?.WriteLine(
-            $"Medians: wrong password {wrongMedian:F1} ms, unknown email {unknownMedian:F1} ms, throttled {throttledMedian:F1} ms");
+            $"Wrong password median {Median(wrongTimes):F1} ms; unknown email ×{unknownRatio:F2}, throttled ×{throttledRatio:F2}");
 
-        AssertWithin(unknownMedian, wrongMedian, "unknown email");
-        AssertWithin(throttledMedian, wrongMedian, "throttled");
+        AssertWithin(unknownRatio, "unknown email");
+        AssertWithin(throttledRatio, "throttled");
     }
 
     #endregion
@@ -85,13 +100,13 @@ public sealed class TimingTests(IdentityFactory factory) : IClassFixture<Identit
         return sorted[sorted.Count / 2];
     }
 
-    /// <summary>Asserts that <paramref name="actual"/> is within <see cref="Tolerance"/> of <paramref name="reference"/>.</summary>
-    private static void AssertWithin(double actual, double reference, string what)
+    /// <summary>Asserts that a median time ratio to the wrong-password time is within <see cref="Tolerance"/> of 1.</summary>
+    private static void AssertWithin(double ratio, string what)
     {
-        var difference = Math.Abs(actual - reference) / reference;
+        var difference = Math.Abs(ratio - 1);
         Assert.True(
             difference < Tolerance,
-            $"The {what} median ({actual:F1} ms) differs from the wrong-password median ({reference:F1} ms) by {difference:P0}");
+            $"The {what} failure takes {ratio:F2}× the wrong-password time, a difference of {difference:P0}");
     }
 
     #endregion

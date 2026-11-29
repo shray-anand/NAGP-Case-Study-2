@@ -1,9 +1,12 @@
 // Identity calls through the gateway, shared by the identity and signin-load checks.
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { GATEWAY_URL, expect, expectEqual } from './assert.ts';
 
 export const IDENTITY_URL = `${GATEWAY_URL}/api/identity`;
 export const ADMIN_EMAIL = 'admin@teampulse.local';
+/** The team every smoke user joins. */
+export const SMOKE_TEAM = 'Smoke Checks';
 const SECRETS_DIR = process.env.SECRETS_DIR ?? '/run/secrets/teampulse';
 
 /** The initial administrator's password, from the smoke consumer's own secret volume. */
@@ -56,4 +59,47 @@ export async function signIn(email: string, password: string): Promise<string> {
   expectEqual(response.status, 200, `sign-in status for ${email.startsWith('smoke-') ? 'the smoke user' : 'the administrator'}`);
   expect(typeof body.accessToken === 'string', 'the session has an accessToken');
   return body.accessToken!;
+}
+
+/** Finds the smoke team in every page of a team list. */
+export async function findTeam(path: string, token?: string): Promise<Record<string, unknown> | undefined> {
+  for (let page = 1; ; page++) {
+    const response = await call('GET', `${path}?page=${page}&pageSize=100`, { token });
+    expectEqual(response.status, 200, `GET ${path} status`);
+    const body = (await response.json()) as { items: Array<Record<string, unknown>>; total: number };
+    const team = body.items.find((t) => t.name === SMOKE_TEAM);
+    if (team || body.items.length === 0 || page * 100 >= body.total) {
+      return team;
+    }
+  }
+}
+
+/** The smoke team's ID, creating the team as the administrator when it doesn't exist yet. */
+export async function ensureSmokeTeam(adminToken: string): Promise<string> {
+  const created = await call('POST', '/admin/teams', { token: adminToken, body: { name: SMOKE_TEAM } });
+  expect(created.status === 201 || created.status === 409, `create team: expected 201 or 409, got ${created.status}`);
+  const team = await findTeam('/teams');
+  expect(team, `"${SMOKE_TEAM}" is not in GET /api/identity/teams`);
+  return String(team.id);
+}
+
+/** A smoke user, registered into a team: its session and the generated credentials. */
+export interface SmokeUser {
+  token: string;
+  userId: string;
+  email: string;
+  password: string;
+}
+
+/** Registers a new employee into `teamId` with a random address and password. */
+export async function registerSmokeUser(teamId: string, displayName = 'Smoke Check'): Promise<SmokeUser> {
+  const email = `smoke-${randomBytes(6).toString('hex')}@teampulse.local`;
+  const password = randomBytes(15).toString('base64url');
+  const response = await call('POST', '/registrations', {
+    body: { email, displayName, password, teamId },
+    timeoutMs: 30_000,
+  });
+  expectEqual(response.status, 201, 'registration status');
+  const token = ((await response.json()) as { accessToken: string }).accessToken;
+  return { token, userId: claims(token).sub, email, password };
 }

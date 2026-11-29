@@ -3,7 +3,8 @@
 import { randomBytes } from 'node:crypto';
 import { register } from '../registry.ts';
 import { expect, expectEqual, sleep } from '../assert.ts';
-import { ADMIN_EMAIL, adminPassword, call, claims, signIn } from '../identity-client.ts';
+import { ADMIN_EMAIL, SMOKE_TEAM, adminPassword, call, claims, findTeam, signIn } from '../identity-client.ts';
+import { lokiCount } from '../loki.ts';
 
 register('identity', async (ctx) => {
   const password = await adminPassword();
@@ -126,37 +127,3 @@ register('identity', async (ctx) => {
     }
   });
 });
-
-const SMOKE_TEAM = 'Smoke Checks';
-
-/** Finds the smoke team in every page of a team list. */
-async function findTeam(path: string, token?: string): Promise<Record<string, unknown> | undefined> {
-  for (let page = 1; ; page++) {
-    const response = await call('GET', `${path}?page=${page}&pageSize=100`, { token });
-    expectEqual(response.status, 200, `GET ${path} status`);
-    const body = (await response.json()) as { items: Array<Record<string, unknown>>; total: number };
-    const team = body.items.find((t) => t.name === SMOKE_TEAM);
-    if (team || body.items.length === 0 || page * 100 >= body.total) {
-      return team;
-    }
-  }
-}
-
-const LOKI_URL = process.env.LOKI_URL ?? 'http://loki:3100';
-
-/** Log lines from any service in the last 10 minutes that contain `value`. */
-async function lokiCount(value: string): Promise<number> {
-  const end = BigInt(Date.now()) * 1_000_000n;
-  const start = end - 10n * 60n * 1_000_000_000n;
-  const query = `{service_name=~".+"} |= ${JSON.stringify(value)}`;
-  const url = `${LOKI_URL}/loki/api/v1/query_range?${new URLSearchParams({
-    query,
-    start: String(start),
-    end: String(end),
-    limit: '100',
-  })}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-  expectEqual(response.status, 200, 'Loki query status');
-  const body = (await response.json()) as { data: { result: Array<{ values: unknown[] }> } };
-  return body.data.result.reduce((n, stream) => n + stream.values.length, 0);
-}

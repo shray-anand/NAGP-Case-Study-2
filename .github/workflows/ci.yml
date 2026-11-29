@@ -28,7 +28,10 @@ jobs:
       - run: dotnet build -c Release
       # The Identity integration tests start a postgres container through Testcontainers. GitHub-hosted
       # Ubuntu runners have Docker, so they run here like every other test (specs/002-identity R13).
-      - run: dotnet test -c Release --no-build
+      # The sign-in timing test (Category=Timing) compares latencies, so it runs on its own once the
+      # other test processes have finished. Run in parallel with them, it fails on CPU contention.
+      - run: dotnet test -c Release --no-build --filter-not-trait "Category=Timing"
+      - run: dotnet test -c Release --no-build --project services/identity/TeamPulse.Identity.Tests --filter-trait "Category=Timing"
 
   node:
     name: Node workspaces (lint, test, build)
@@ -53,8 +56,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The runner image ships about 30 GB of toolchains the stack never uses. Without removing them,
+      # the service images and their build cache push the disk past 90%, and Loki's WAL then stops
+      # taking writes, which fails the smoke checks' Loki searches.
+      - name: Free runner disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Start the stack
-        run: docker compose up -d --build --wait --quiet-pull
+        run: |
+          docker compose up -d --build --wait --quiet-pull
+          docker builder prune -af > /dev/null
+          df -h /
 
       # `all` includes the identity walkthrough. signin-load is named-only: too heavy for CI runners.
       - name: Smoke checks

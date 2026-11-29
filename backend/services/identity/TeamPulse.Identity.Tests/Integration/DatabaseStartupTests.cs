@@ -1,9 +1,10 @@
 using Npgsql;
+using TeamPulse.BuildingBlocks.Testing;
 
 namespace TeamPulse.Identity.Tests.Integration;
 
 /// <summary>Startup waits for the database (research R5).</summary>
-public sealed class DatabaseStartupTests(PostgresFixture postgres)
+public sealed class DatabaseStartupTests(PostgresContainerFixture postgres)
 {
     #region Tests
 
@@ -19,7 +20,15 @@ public sealed class DatabaseStartupTests(PostgresFixture postgres)
         await using var factory = IdentityFactory.ForDatabase(postgres, name);
 
         var starting = Task.Run(() => factory.Services, TestContext.Current.CancellationToken);
-        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        // Wait until the service reports that it is waiting, rather than for a fixed time: a cold
+        // host can take longer than a few seconds to reach its first connection attempt.
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (factory.Logs.WithEvent("DatabaseUnavailable").Count == 0 && !starting.IsCompleted && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
         Assert.False(starting.IsCompleted, "startup finished before the database existed");
 
         await using (var connection = new NpgsqlConnection(postgres.ConnectionString("postgres")))
