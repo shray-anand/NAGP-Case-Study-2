@@ -81,10 +81,12 @@ streak keeps their best run.
 consumer produces data a member sees. It proves the case study's flow from logging through the
 event bus to derived data and back to the app.
 
-**Independent Test**: With a new habit, mark three consecutive days as done and check that the
-dashboard, the habit list and the habit page show a current streak of 3 and a longest streak of 3,
-and that a `StreakUpdated` event reached the bus. Mark the next day as missed and check that the
-current streak shows 0 and the longest still shows 3.
+**Independent Test**: For a habit whose two previous days are done (seeded on the bus, see
+Assumptions), mark today as done and check that the dashboard, the habit list and the habit page
+show a current streak of 3 and a longest streak of 3, and that a `StreakUpdated` event reached
+the bus. Change today to missed and check that the current streak shows 0 and the longest shows 2.
+On a brand-new habit, marking today and then yesterday as done shows the streak appear at 1 and
+grow to 2.
 
 **Acceptance Scenarios**:
 
@@ -122,7 +124,8 @@ refinement.
 **Independent Test**: Log a gap day late and check that the streak joins up. Change a done day
 inside a run to missed and check that both streaks are recomputed. Then deliver the same set of
 events again, in a shuffled order and with repeats, and check that the final streaks are identical
-and no extra `StreakUpdated` was published.
+and no extra `StreakUpdated` was published. Days before the habit's creation are seeded on the bus
+(see Assumptions).
 
 **Acceptance Scenarios**:
 
@@ -159,9 +162,12 @@ and parking failed events have to be right once, here, so those slices only add 
 consumers.
 
 **Independent Test**: Publish an `ActivityLogged` and check that it reaches the streak processor
-and that the resulting `StreakUpdated` is accepted by the bus. Then send an event the streak
-processor can't process and check that it is retried, parked in the dead-letter queue with
-the reason, and that a valid event sent afterwards is still processed.
+and that the resulting `StreakUpdated` is accepted by the bus. Then:
+- make the streak processor fail on a valid event (for example with its store unavailable) and
+  check that the event is retried with growing delays and then parked in the dead-letter queue
+  with the reason;
+- send an invalid event and check that it is parked at once, without retries;
+- check that a valid event sent afterwards is still processed.
 
 **Acceptance Scenarios**:
 
@@ -397,8 +403,11 @@ under that identifier in the logs and in one trace.
   streak are refused, for every role.
 - **SC-007**: A search of every event, dead-lettered event and log entry produced by the full test
   suite and a walkthrough run finds zero habit names, descriptions or session tokens.
-- **SC-008**: An evaluator following the README sees a streak appear and grow after logging done
-  days, and can list the dead-letter queue, in under 5 minutes on a fresh local installation.
+- **SC-008**: An evaluator following the README on a fresh local installation, in under 5 minutes:
+  - sees a streak appear after marking today as done;
+  - sees it grow to 2 after logging yesterday with the README's API command (the app offers only
+    days from the habit's creation date);
+  - can list the dead-letter queue.
 
 ## Assumptions
 
@@ -425,6 +434,14 @@ under that identifier in the logs and in one trace.
 - **Retry policy values:** locally, a few retries with delays of seconds keep the smoke checks fast.
   In AWS, slice 9 sets the cloud bus's retry policy and maximum event age. The repeat records
   outlive both.
+- **Past days in checks and demos are seeded on the bus:** slice 4's logging window accepts no day
+  before the day before a habit was created, and the app offers none before its creation date. On
+  a fresh installation, a streak longer than 2 can't be built through Tracking's API. The
+  automated checks therefore publish valid `ActivityLogged` events for earlier days of the
+  member's own habit straight to the local bus. They are exactly what Tracking would publish, so
+  routing, the streak processor and the reads are exercised unchanged. At least one day per
+  check still goes through Tracking's API, so the full path from the member's request is
+  covered.
 - **Dead-lettered events are inspected, not replayed:** the operator can list them. Sending them
   again uses the queue's standard tooling and isn't built here.
 - **Teammates and managers see no streaks:** team-level streak figures, if any, come from the

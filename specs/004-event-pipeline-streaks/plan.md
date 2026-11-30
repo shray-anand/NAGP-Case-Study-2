@@ -199,8 +199,8 @@ backend/
 │   │   └── Api/Streaks/                  # StreakEndpoints; Contracts/StreakResponse
 │   └── TeamPulse.Tracking.Tests/
 │       ├── Unit/                         # StreakSnapshotCasesTests (cases.json), StreakDayTests
-│       └── Integration/                  # StreakReadTests, StreakPrivacyTests, StreakStoreOutageTests,
-│                                         # StreakContractTests; + EndpointEnumeration, LogPrivacy
+│       └── Integration/                  # StreakReadTests (+ contract shapes), StreakPrivacyTests,
+│                                         # StreakStoreOutageTests; + EndpointEnumeration, LogPrivacy
 └── lambdas/                              # NEW (system design section 10)
     ├── shared/                           # @teampulse/lambda-shared (contracts/consumer-module.md)
     │   ├── package.json

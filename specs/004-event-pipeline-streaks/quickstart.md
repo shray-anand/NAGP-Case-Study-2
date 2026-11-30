@@ -32,20 +32,35 @@ starts).
 2. On the dashboard, the card shows **No streak yet**.
 3. Mark today as **Done**. Within a few seconds, without reloading, the card shows
    **1-day streak · Best: 1 day**.
-4. On the habit's page, log yesterday and the day before as done. The page shows **3-day streak ·
-   Best: 3 days**. So do `/habits` and the dashboard.
-5. Change today to **Missed**. The card shows **No current streak · Best: 2 days** (US1 independent
-   test). The longest streak follows the entries as they now stand: only yesterday and the day
-   before are still done.
+4. Log yesterday as done through the API. The app offers only days from the habit's creation date,
+   but slice 4's window accepts the day before it (spec Assumptions). Take the token from the
+   browser's session storage and the habit ID from the URL:
+
+   ```bash
+   curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"status":"done"}' "http://localhost:8080/api/tracking/habits/$HABIT_ID/entries/$(date -d yesterday +%F)"
+   ```
+
+   Reload the dashboard after a few seconds: it shows **2-day streak · Best: 2 days**. So do
+   `/habits` and the habit's page. The app re-reads by itself only after a log made in the app.
+5. Change today to **Missed**. The card shows **No current streak · Best: 1 day**. The longest
+   streak follows the entries as they now stand: only yesterday is still done.
+
+The 3-day version of this test (two earlier days seeded on the bus, then today logged through the
+API) is automated in the `streaks` smoke check (section 7).
 
 ## 3. Corrections and late logging (US2)
 
-1. With days −3 and −1 done and day −2 unlogged, the streak is 1, ending yesterday. Log day −2 as
-   done: the streak becomes 3 (US2-1).
-2. Change day −2 to missed: the current streak becomes 1, and the longest streak drops if that run
-   was the best (US2-2).
-3. Check the bus: each change that moved a value has exactly one `StreakUpdated`. A repeat of the
-   same status published nothing at all, not even `ActivityLogged`, as in slice 4:
+A fresh habit can't have days far enough back to show a late correction by hand. The `streaks`
+smoke check covers US2 with seeded days (spec Assumptions). Its steps:
+
+1. With days −3 and −1 done and day −2 unlogged, the streak is 1, ending yesterday. Day −2 then
+   arrives as done: the streak becomes 3 (US2-1).
+2. Day −2 changes to missed: the current streak becomes 1, and the longest streak drops to 1
+   (US2-2).
+3. Each change that moved a value has exactly one `StreakUpdated`, which you can list after the
+   check has run. A repeat of the same status publishes nothing at all, not even `ActivityLogged`,
+   as in slice 4:
 
 ```bash
 docker compose exec -T event-dispatcher node -e "fetch('http://127.0.0.1:8080/_local/events?detailType=StreakUpdated&limit=10').then(r=>r.text()).then(console.log)"
@@ -118,10 +133,14 @@ docker compose run --rm smoke                # everything in `all`
 ```
 
 **Expect:** every step prints PASS.
-- **`streaks`:** the streak grows to 3, `StreakUpdated` arrives under the request's correlation ID,
-  the invalid event is dead-lettered, a later valid event is still processed, and Loki holds no
-  habit name or token.
-- **`streaks-load`:** every `StreakUpdated` arrives within 10 s of its `ActivityLogged`.
+- **`streaks`:**
+  - The streak grows to 3: two days are seeded on the bus and today is logged through the API.
+  - `StreakUpdated` arrives under the request's correlation ID.
+  - The late fill and the correction give the expected values (section 3).
+  - The invalid event is dead-lettered, and a later valid event is still processed.
+  - Loki and the dead-letter listing hold no habit name or token.
+- **`streaks-load`:** every `StreakUpdated` arrives within 10 s of its `ActivityLogged`, and the
+  updated streak is readable within 5 s of the log in at least 95% of cases.
 
 ## 8. Automated tests (FR-015, FR-027, FR-028, SC-002, SC-003, SC-006)
 
@@ -148,5 +167,10 @@ orderings, all matching (SC-002). The redelivery test reports zero changed strea
 docker compose down -v && docker compose up -d --build --wait
 ```
 
-Follow the README: register, create a habit, mark days done, and watch the streak appear and grow.
-Then list the dead-letter queue (section 5). **Expect:** under 5 minutes in all.
+Follow the README:
+1. Register and create a habit.
+2. Mark today as done, and watch the streak appear.
+3. Log yesterday with the API command, and watch it grow to 2.
+4. List the dead-letter queue (section 5).
+
+**Expect:** under 5 minutes in all.

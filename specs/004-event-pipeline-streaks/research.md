@@ -493,9 +493,11 @@ slice 2.
   abort), and the unavailable state on each page. `@stencil/vitest` for `tp-streak` and the card
   slot. The contrast test covers the new tokens.
 - **Stack (smoke):**
-  - **`streaks`** (also run by `all`) logs three consecutive days and waits for a streak of 3
-    within 10 s. It finds `StreakUpdated` in `/_local/events` under the logging request's
-    `correlationId`, and checks the event against its schema.
+  - **`streaks`** (also run by `all`) seeds two earlier days as `ActivityLogged` events on the
+    bus, logs today through Tracking's API, and waits for a streak of 3 within 10 s. Slice 4's
+    logging window doesn't allow earlier days on a new habit (spec Assumptions). It finds
+    `StreakUpdated` in `/_local/events` under the logging request's `correlationId`, and checks
+    the event against its schema. The late-fill and correction steps also use seeded days.
   - It then sends an invalid `ActivityLogged` straight to the dispatcher. It finds the event in
     `/_local/dead-letters` with its reason within 2 minutes, and checks that a valid event sent
     afterwards is still processed (SC-005).
