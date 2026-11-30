@@ -209,12 +209,21 @@ credentials. No service reads another's database (Principle II).
 - `previousStatus` is set when an entry's status changes (for example missed → done), so
   aggregators can reverse the old count.
 
+- `StreakUpdated.currentStreak` is the run ending on the habit's latest done day, as the entries
+  stand after the change (0 after a later missed day). It isn't adjusted for time passing: Event
+  Tracking's streak reads decide whether a run is still current on the member's calendar
+  (`specs/004-event-pipeline-streaks` research R7).
+
 **Delivery:**
-- **Lambda targets:** asynchronous invoke with a retry policy and an SQS dead-letter queue.
+- **Lambda targets:** asynchronous invoke with a retry policy (2 retries, 6-hour maximum event
+  age) and the function's own SQS dead-letter queue, `<function>-dlq` (D22).
+- **Events that can never succeed** (failed envelope or schema check, unsupported schema
+  version) are sent to that queue by the consumer itself, without retries (D22).
 - **Notification:** consumes its SQS queue, which also has a dead-letter queue.
 - **Idempotency:** consumers record each `eventId` with a conditional write and a TTL. Counter
   updates and the marker are written in one `TransactWriteItems` call, so a redelivered event
-  is a no-op (Principle IV).
+  is a no-op (Principle IV). The marker also holds the events the change publishes, until the
+  bus accepts them, so a crash between the commit and `PutEvents` can't lose them (D21).
 
 **Outbox:** Habit, Event Tracking and Challenge write events to an outbox table in the same
 transaction as their data change. A background publisher from BuildingBlocks forwards them to
@@ -374,8 +383,15 @@ and Npgsql out of Insight and Notification (D18). It contains:
 - Code moves into a library when a second service needs it, or when it is security or
   infrastructure plumbing that should exist once and be reviewed once (D18).
 
-**`backend/lambdas/shared`** is a small Node module bundled into each Lambda. It provides envelope
-parsing, the idempotency helper, a JSON logger and the event publisher.
+**`backend/lambdas/shared`** (`@teampulse/lambda-shared`) is a small Node module bundled into each
+Lambda. Its `createConsumer` wraps a consumer's `process` function with:
+- envelope and schema checks, dead-lettering invalid events without retries (D22)
+- the idempotency marker with the consumer outbox (D21)
+- the event publisher
+- a JSON logger
+- trace propagation
+
+The contract is `specs/004-event-pipeline-streaks/contracts/consumer-module.md`.
 
 **`frontend/ui-components`** is the Stencil library. Design tokens are CSS custom properties
 defined here once.
@@ -422,11 +438,22 @@ defined here once.
 **How `event-dispatcher` works:**
 - It implements EventBridge's `PutEvents` API.
 - It routes events using `contracts/events/routing.json`.
-- It invokes the Lambda handlers in-process, with EventBridge-shaped events.
+- It invokes the Lambda handlers in-process, with EventBridge-shaped events, after answering
+  `PutEvents`. Each delivery is independent.
+- It retries a failed invocation as Lambda's async invoke does (2 retries, with delays of seconds
+  instead of minutes). Then it sends the event to the function's dead-letter queue in ElasticMQ,
+  in Lambda's dead-letter message format (D22).
+- At startup it creates the DynamoDB tables in `infra/local/dynamodb/tables.json`, standing in for
+  the CDK.
+- It exports its own and the hosted functions' logs and spans over OTLP to the collector, so
+  they reach Loki and Jaeger like the services' do.
 - It forwards to ElasticMQ queues and emits `ReminderDue` on the schedule.
 - Locally only, it keeps the newest 500 accepted events in memory and serves them at
-  `GET /_local/events`. The smoke checks read them there (slice 4). EventBridge has no
-  equivalent, and no service calls it.
+  `GET /_local/events`. It also lists a function's dead-letter queue, without removing anything,
+  at `GET /_local/dead-letters`. The smoke checks read both (slices 4 and 5). EventBridge has no
+  equivalent, and no service calls them.
+- Pending retries live in memory and are lost if the dispatcher restarts. ElasticMQ keeps its
+  messages in memory. Both are local-only limitations.
 
 Services and Lambdas reach the stand-ins by overriding the AWS SDK endpoint through
 configuration.
@@ -537,7 +564,8 @@ from the internet even when they have public addresses (constitution Principle V
 | Insight | Read `insight-*` |
 | Notification | Consume its SQS queue + read/write `notification-reminders` |
 
-- Each Lambda has its own role covering only its tables and `events:PutEvents`.
+- Each Lambda has its own role covering only its tables, `events:PutEvents`, and
+  `sqs:SendMessage` on its own dead-letter queue (D22).
 
 **Compute and data:**
 - **ECS Fargate:** desired count 1 per service, with target-tracking auto scaling up to a
@@ -662,6 +690,8 @@ tsconfig.base.json            shared TypeScript settings
 | D18 | **Shared plumbing is split by dependency: `TeamPulse.BuildingBlocks` (ASP.NET Core only) and `TeamPulse.BuildingBlocks.Persistence` (EF Core and Npgsql).** The database options and initializer live in Persistence; password hashing, the signing options, the token issuer and client-address resolution live in BuildingBlocks, although only Identity issues tokens today, so security code exists and is reviewed once (section 7) | Accepted | Keep them in Identity until a second service needs them: duplicates the database plumbing in slice 4 and scatters security code. One library with EF Core in it: drags EF Core and Npgsql into Insight and Notification, which have no Postgres database |
 | D19 | **`TeamPulseAuthMiddleware` resolves the caller once per request**, after JwtBearer and before authorization. JwtBearer still validates the signature, lifetime and required claims; the middleware stores the `CallerContext` as a request feature and adds `callerId`, `callerRole` and `callerTeamId` to every log entry (names that never clash with an audit event's own `userId` and `role`) and to the trace. Every service gets it through `UseTeamPulseDefaults` | Accepted | Hand-written JWT validation in the middleware: re-implements security-critical code the framework gets right. Moving the required-claims check into the middleware: the fallback policy re-runs JwtBearer and would restore the rejected principal, and anonymous endpoints would start refusing requests that carry a stale token |
 | D20 | **The transactional outbox and its EventBridge publisher live in `TeamPulse.BuildingBlocks.Persistence`**, which therefore also references `AWSSDK.EventBridge`. `EventEnvelope<TData>` stays in `TeamPulse.BuildingBlocks`, so code without EF Core can read and write envelopes. Every event publisher among the services (Habit, Event Tracking, Challenge) owns a Postgres database, and the outbox row must share that database's transaction (section 7). Added 2026-11-28 by slice 4 (`specs/003-habits-activity-logging/research.md`, R3) | Accepted | The outbox in `TeamPulse.BuildingBlocks`, as section 7 first listed it: drags EF Core into Insight and Notification, which D18 rejected. A third `Messaging` library: one more project for code that only the three Postgres services use, and the outbox can't be separated from its `DbContext` mapping anyway |
+| D21 | **Consumers keep their own outbox in the idempotency marker.** The marker that a consumer writes in the same `TransactWriteItems` as its state change also holds the full envelopes of the events that change publishes. They are published after the commit, and the marker is then marked sent. A redelivered event whose marker is still unsent republishes them with the same `eventId`s and changes nothing else. Added 2026-11-30 by slice 5 (`specs/004-event-pipeline-streaks/research.md`, R5) | Accepted | Publish first, then commit: an event can go out for a change that then fails to commit. Accept the loss: badges, challenge progress and analytics would silently miss changes. DynamoDB Streams: a second Lambda and stream setup per table, with no practical local stand-in |
+| D22 | **Each Lambda has its own SQS dead-letter queue (`<function>-dlq`), set as its async invoke `DeadLetterConfig`, and the consumer sends never-retry failures there itself.** Lambda's async invoke can't be told to skip retries, so a consumer that receives an event failing its envelope or schema check sends it to its queue with `ErrorCode: InvalidEvent` and returns. Locally the dispatcher reproduces the retries and the same message format in ElasticMQ. Each Lambda role adds `sqs:SendMessage` on its own queue. Added 2026-11-30 by slice 5 (research R3) | Accepted | `OnFailure` destinations: a second, wrapped message format to reproduce locally. One shared dead-letter queue: the "DLQ not empty" alarm couldn't say which consumer fails. Throwing on invalid events: three pointless attempts, minutes apart in AWS |
 
 The constitution was amended to v1.2.0 to match this design: event payload and notification
 log rules in Principle I, Lambda ownership in Principle II, and CDK in the platform

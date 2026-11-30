@@ -47,6 +47,26 @@ This spec doesn't reopen any of them.
   failed and follow one event through the system. Locally this is the evaluator or a developer.
 - **Evaluator:** a grader who runs the submission locally and follows the walkthrough.
 
+## Clarifications
+
+### Session 2026-11-30
+
+- Q: How does the streak read find out what "today" is for the member, so it can tell whether
+  their current streak has lapsed? → A: The app sends its local date with each read. The service
+  accepts it only within ±1 day of its own UTC date and applies the lapse rule itself.
+- Q: What should happen when the streak processor saves the new streak but crashes or fails
+  before it publishes `StreakUpdated`? → A: The outgoing `StreakUpdated` is saved with the streak
+  change and the processed record, and marked sent once the bus accepts it. A redelivery finding it
+  unsent publishes it again with the same event identifier; a redelivery finding it sent publishes
+  nothing.
+- Q: How much of a habit's day-status history does the streak processor keep? → A: Every day status
+  for the habit's whole life, with no expiry, so the longest streak is always computed from the
+  entries as they stand (simplest design that meets FR-013).
+- Q: How does the app show the new streak after the member logs a day, given the streak is computed
+  asynchronously? → A: The app keeps showing the previous value and re-reads that habit's streak
+  about once a second, stopping when the value changes or after 10 seconds. The app never computes
+  streaks itself.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See my streak for each habit (Priority: P1)
@@ -113,8 +133,12 @@ and no extra `StreakUpdated` was published.
    reflects the entries as they now stand, even if that makes it smaller.
 3. **Given** a missed day changed to done and then back to missed, **When** all three changes have
    been processed, in any order, **Then** the streak is the one the final status describes.
-4. **Given** an event that has already been processed, **When** it is delivered again, **Then**
-   nothing changes and no `StreakUpdated` is published.
+4. **Given** an event that has already been processed and whose `StreakUpdated`, if any, the bus
+   has accepted, **When** it is delivered again, **Then** nothing changes and no `StreakUpdated` is
+   published.
+7. **Given** the processor saved a streak change but failed before the bus accepted its
+   `StreakUpdated`, **When** the event is delivered again, **Then** the streak is not changed again
+   and the saved `StreakUpdated` is published with its original event identifier.
 5. **Given** a change to a habit's entry that doesn't alter either streak, for example a missed day
    logged after an already-missed day, **When** it is processed, **Then** no `StreakUpdated` is
    published.
@@ -192,7 +216,8 @@ under that identifier in the logs and in one trace.
   member's latest done day. It is shown as current while that day is today or yesterday on the
   member's own calendar. After that it shows 0 until they log a done day again.
 - **Today not logged yet:** before the member logs today, a run ending yesterday still counts as
-  current, so the streak doesn't drop to 0 every morning.
+  current, so the streak doesn't drop to 0 every morning. Logging today as missed ends it: the
+  current streak shows 0.
 - **Lapsing publishes nothing:** a streak that lapses because the member stopped logging changes
   what is *shown*, but no event happens and no `StreakUpdated` is published. Consumers learn about
   the change when the next entry is processed.
@@ -203,6 +228,12 @@ under that identifier in the logs and in one trace.
   wrong order, the one made later wins, judged by when the change happened, not when it arrived.
 - **Repeated events:** an event delivered twice, or published twice by slice 4's outbox after a
   crash, has the same event identifier and changes nothing the second time.
+- **Crash between saving and publishing:** if the processor saves a streak change but the bus never
+  accepts its `StreakUpdated`, the event fails and is redelivered. The redelivery publishes the
+  saved `StreakUpdated` with its original event identifier and changes nothing else. Downstream
+  consumers that already saw it discard it as a repeat.
+- **Logging that doesn't move the streak:** the app stops re-reading after 10 seconds and keeps
+  showing the value it has, for example after a missed day following a missed day.
 - **Completed and archived habits:** their entries can't change any more (slice 4), so their streaks
   stop updating. The longest streak stays visible. The current streak lapses like any other.
 - **Habit created today:** a new habit has no streak until its first done day.
@@ -249,7 +280,9 @@ under that identifier in the logs and in one trace.
 - **FR-009**: Every consumer MUST record each event identifier it has processed, in the same
   all-or-nothing step as the state change the event causes, and MUST treat an already recorded
   identifier as a no-op. The record MUST expire after a period comfortably longer than the bus's
-  longest redelivery period.
+  longest redelivery period. Any event the consumer must publish as a result MUST be saved in that
+  same step and marked sent once the bus accepts it. A redelivered event whose saved event is still
+  unsent MUST publish it again, with the same event identifier, and change nothing else.
 - **FR-010**: Every event a consumer publishes MUST use the platform envelope and carry the
   correlation identifier and trace context of the event that caused it.
 - **FR-011**: These foundations (envelope check, repeat detection, structured logging and
@@ -263,8 +296,8 @@ under that identifier in the logs and in one trace.
   - A run is a sequence of consecutive calendar days whose entries are all done. A missed day or
     a day with no entry ends a run.
   - The current streak is the length of the run that ends on the habit's latest done day. It
-    counts as current only while that day is the member's today or yesterday. Otherwise the
-    current streak is 0.
+    counts as current only while that day is the member's today or yesterday, and while no
+    missed day is logged after it. Otherwise the current streak is 0.
   - The longest streak is the length of the longest run in the habit's entries as they currently
     stand.
 - **FR-014**: The streak MUST be derived from the habit's entries as they stand after every
@@ -277,8 +310,9 @@ under that identifier in the logs and in one trace.
 - **FR-016**: Streaks MUST be computed by an asynchronous consumer of `ActivityLogged`, never in the
   member's request to log a day (Principle IV).
 - **FR-017**: When a processed change alters a habit's current or longest streak, the consumer MUST
-  publish exactly one `StreakUpdated` carrying the member, their team, the habit, the current
-  streak and the longest streak. When nothing changed, it MUST publish nothing.
+  publish exactly one `StreakUpdated` (one event identifier, published again only under FR-009's
+  unsent rule) carrying the member, their team, the habit, the current streak and the longest
+  streak. When nothing changed, it MUST publish nothing.
 - **FR-018**: The streak consumer MUST belong to Event Tracking's boundary and use only Event
   Tracking's streak store (Principle II). It MUST NOT call other services.
 
@@ -286,9 +320,11 @@ under that identifier in the logs and in one trace.
 
 - **FR-019**: A member MUST be able to read the current and longest streak of each of their own
   habits, one habit at a time and for all their habits at once.
-- **FR-020**: A streak read MUST decide whether the current streak is still current using the
-  member's own calendar day, accepting the same one-day tolerance on the service's clock as slice
-  4's logging window.
+- **FR-020**: Every streak read MUST carry the member's own calendar day, which the app takes from
+  the device's local date. The service MUST accept that day only within one day either side of its
+  own UTC date, the same tolerance as slice 4's logging window, and MUST reject any other day as
+  invalid input. The service, not the app, MUST decide from that day whether the current streak is
+  still current, and return 0 when it has lapsed.
 - **FR-021**: Streaks MUST be readable only by the habit's owner, through every operation and for
   every role. A request for a habit the caller doesn't own MUST get the same response as for a
   habit with no streak data, and MUST NOT reveal whether the habit exists.
@@ -299,8 +335,9 @@ under that identifier in the logs and in one trace.
 
 - **FR-023**: The app MUST show the current and longest streak on each habit card on the dashboard,
   in the habit list and on the habit's own page, with a clear "no streak yet" state.
-- **FR-024**: After a member logs a day, the app MUST refresh the affected streak without a page
-  reload, so the new value appears once the consumer has processed the change.
+- **FR-024**: After a member logs a day, the app MUST keep showing the habit's previous streak and
+  re-read that habit's streak about once a second, without a page reload, until the value changes
+  or 10 seconds have passed. The app MUST NOT compute streaks itself.
 - **FR-025**: If streaks can't be loaded, the app MUST show the rest of the page normally and mark
   only the streak area as temporarily unavailable.
 - **FR-026**: Any reusable streak display MUST live in the shared component library and use its
@@ -330,10 +367,12 @@ under that identifier in the logs and in one trace.
   streak, the longest streak, the latest done day, and when it was last recomputed. It belongs to
   Event Tracking and is written only by the streak consumer.
 - **Day status (consumer's copy):** the consumer's own record of each day's status for a habit, with
-  the time of the change that set it. It lets the consumer recompute the streak whatever order
-  changes arrive in. It is derived from `ActivityLogged` events and belongs to Event Tracking.
+  the time of the change that set it (the event's `occurredAt`). It lets the consumer recompute the
+  streak whatever order changes arrive in. It is derived from `ActivityLogged` events, kept for the
+  habit's whole life with no expiry, and belongs to Event Tracking.
 - **Processed-event record:** an event identifier a consumer has already processed, with an
-  expiry. Each consumer keeps its own.
+  expiry, and the event it must publish as a result, if any, with whether the bus has accepted
+  it. Each consumer keeps its own.
 - **Routing rule:** a source and event type, and the consumer that receives matching events.
 - **Dead-lettered event:** an event that couldn't be processed, kept with its original content,
   the consumer it was meant for, and the failure reason.
@@ -377,7 +416,9 @@ under that identifier in the logs and in one trace.
 - **The consumer keeps its own copy of day statuses:** it can't read Event Tracking's relational
   store (the streak consumer is outside the request path, and the system design gives it only the
   streak store). It rebuilds the habit's runs from the `ActivityLogged` events it has processed.
-  Each event carries the day, the status and the time of the change.
+  Each event carries the day and the status in `data`, and the time of the change in the
+  envelope's `occurredAt`. It keeps every day status, which is at most one small record per habit
+  per day.
 - **Streaks start with this slice:** entries logged before this slice was deployed were published to
   a bus with no consumers, so they aren't replayed. Locally, a fresh installation has no earlier
   entries. In AWS, slice 9 deploys this slice before any real use. No backfill tool is needed.

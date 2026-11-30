@@ -3,12 +3,15 @@ info:
   title: TeamPulse Event Tracking API
   version: 1.0.0
   description: |
-    Activity logging and activity history (slice 4, specs/003-habits-activity-logging). Streak
-    reads arrive in slice 5.
+    Activity logging and activity history (slice 4, specs/003-habits-activity-logging), and streak
+    reads (slice 5, specs/004-event-pipeline-streaks).
 
     - Every path is served under `/api/tracking`.
     - Every operation needs a signed-in caller of any role. No operation takes a user
-      identifier. Entries are always the caller's own (constitution Principle I).
+      identifier. Entries and streaks are always the caller's own (constitution Principle I).
+    - Streaks are computed asynchronously by `streak-processor` from `ActivityLogged` events, so
+      a streak read can trail a just-logged day by a few seconds. Streak reads answer from Event
+      Tracking's own streak store and never call the Habit service.
     - Before storing an entry, the service reads the habit from the Habit service with the
       caller's own token (system design section 4.2). Only the habit's owner may log it, and only
       while it is active. The activity type comes from the Habit service, never from the caller.
@@ -147,6 +150,73 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/tracking/habits/{habitId}/streak:
+    get:
+      operationId: getStreak
+      summary: Read the caller's current and longest streak for one habit.
+      description: |
+        The current streak counts only while the habit's latest done day is `today` or the day
+        before, and no missed day is logged after it. Otherwise it is 0. The longest streak is
+        the longest run in the habit's entries as they stand.
+
+        A habit with no streak data, a habit that doesn't exist, and another person's habit all
+        get the same response: `currentStreak` and `longestStreak` of 0. Nothing in the
+        response tells them apart (constitution Principle I).
+      tags: [Streaks]
+      parameters:
+        - name: habitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/Today'
+      responses:
+        '200':
+          description: The streak, or zeros when there is no streak data for the caller.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Streak'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/StreaksUnavailable'
+
+  /api/tracking/streaks:
+    get:
+      operationId: listStreaks
+      summary: List the caller's streaks, a page at a time.
+      description: |
+        One item per habit of the caller's that has streak data, ordered by `habitId`. A habit
+        that isn't listed has no streak yet. `today` applies to every item, as in `getStreak`.
+      tags: [Streaks]
+      parameters:
+        - $ref: '#/components/parameters/Today'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of the caller's streaks.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StreakPage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/StreaksUnavailable'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -179,6 +249,16 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    Today:
+      name: today
+      in: query
+      required: true
+      description: |
+        The member's calendar day, `YYYY-MM-DD`, from the device's local date. Accepted from one
+        day before to one day after the service's own UTC date, so every time zone's today fits.
+      schema:
+        type: string
+        format: date
   schemas:
     ActivityType:
       description: Copy of the canonical list in habit.yaml (`ActivityType`), checked by a test.
@@ -228,6 +308,37 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ActivityEntry'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    Streak:
+      description: |
+        One habit's streak for the caller, in days. Carries no owner and no habit name.
+        `longestStreak` is always at least `currentStreak`. Both 0 means "no streak yet".
+      type: object
+      required: [habitId, currentStreak, longestStreak]
+      additionalProperties: false
+      properties:
+        habitId:
+          type: string
+          format: uuid
+        currentStreak:
+          type: integer
+          minimum: 0
+        longestStreak:
+          type: integer
+          minimum: 0
+    StreakPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Streak'
         page:
           type: integer
         pageSize:
@@ -321,6 +432,15 @@ components:
             $ref: '#/components/schemas/Problem'
     HabitUnavailable:
       description: The Habit service couldn't be reached in time. Nothing was stored; try again.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    StreaksUnavailable:
+      description: The streak store couldn't be reached in time. Try again.
       headers:
         X-Correlation-ID:
           $ref: '#/components/headers/X-Correlation-ID'

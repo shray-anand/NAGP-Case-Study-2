@@ -1,5 +1,12 @@
 {
   "$schema": "./routing.schema.json",
   "bus": "teampulse",
-  "rules": []
+  "rules": [
+    {
+      "name": "activity-logged-to-streak-processor",
+      "source": "teampulse.tracking",
+      "detailType": "ActivityLogged",
+      "targets": [{ "type": "lambda", "function": "streak-processor" }]
+    }
+  ]
 }
