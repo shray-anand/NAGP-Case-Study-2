@@ -10,8 +10,10 @@ namespace TeamPulse.Tracking.Infrastructure.Streaks;
 /// signs and opens a connection, which in a small container can take longer than
 /// <c>Streaks__TimeoutMs</c>, so without this the first member's streak read would answer <c>503</c>.
 /// It never blocks startup or health, and any failure is ignored: the store may not exist yet.
+/// A <see cref="BackgroundService"/> owns the stopping token, so stopping before start, stopping
+/// twice and stopping after disposal (all seen in test hosts, for example after a failed start) are safe.
 /// </summary>
-public sealed class StreakStoreWarmup : IHostedService, IDisposable
+public sealed class StreakStoreWarmup : BackgroundService
 {
     #region Constants and fields
 
@@ -28,9 +30,6 @@ public sealed class StreakStoreWarmup : IHostedService, IDisposable
     /// </summary>
     private readonly IServiceProvider _services;
 
-    /// <summary>Stops the read when the service stops first.</summary>
-    private readonly CancellationTokenSource _stopping = new();
-
     #endregion
 
     #region Constructors
@@ -44,38 +43,16 @@ public sealed class StreakStoreWarmup : IHostedService, IDisposable
 
     #endregion
 
-    #region Public methods
+    #region Protected methods
 
-    /// <summary>Starts the read in the background and returns at once.</summary>
-    /// <param name="cancellationToken">Unused: startup never waits for the read.</param>
-    /// <returns>A completed task.</returns>
-    public Task StartAsync(CancellationToken cancellationToken)
-    {
-        _ = Task.Run(WarmAsync, CancellationToken.None);
-        return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Cancels a read still running. Safe to call more than once: a host can stop its hosted services
-    /// twice (the test host does on shutdown), so the token source is disposed only in <see cref="Dispose"/>.
-    /// </summary>
-    /// <param name="cancellationToken">Unused.</param>
-    /// <returns>A task that completes once the cancellation is signalled.</returns>
-    public Task StopAsync(CancellationToken cancellationToken) => _stopping.CancelAsync();
-
-    /// <summary>Releases the token source when the container disposes the service, after the host has stopped.</summary>
-    public void Dispose() => _stopping.Dispose();
-
-    #endregion
-
-    #region Private methods
-
-    /// <summary>Reads a key that never exists, ignoring every outcome.</summary>
-    private async Task WarmAsync()
+    /// <summary>Reads a key that never exists, ignoring every outcome. Runs in the background from .NET 10 on.</summary>
+    /// <param name="stoppingToken">Cancels the read when the service stops first.</param>
+    /// <returns>A task that completes when the read has finished, failed or been cancelled.</returns>
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             timeout.CancelAfter(WarmupTimeout);
             var dynamo = _services.GetRequiredService<IAmazonDynamoDB>();
             var options = _services.GetRequiredService<IOptions<StreaksOptions>>().Value;
