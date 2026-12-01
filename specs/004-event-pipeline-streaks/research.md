@@ -639,3 +639,27 @@ Recorded while implementing (tasks T001, T054, T060, T065).
   services, and the host's `StopAsync` then threw on a null list instead of failing cleanly. The
   conformance test `Missing_public_key_fails_startup` caught it. The warm-up now resolves the client
   only inside its background read.
+- **T066, a fresh installation (2026-12-01):** after `docker compose down -v`,
+  `docker compose up -d --build --wait` was healthy in about 5 minutes, including Grafana's
+  first-start migrations. `docker compose run --rm smoke` passed 66 of 66 steps.
+- **`streaks-load` on the fresh stack: still failing. This corrects the T065 note above, which put
+  it down to table growth.** Measured from inside the dispatcher against a fresh `tracking-streaks`:
+  - **Reads:** DynamoDB Local serves 34 `GetItem`s a second one at a time, and about 120 a second
+    at 50 at once.
+  - **Writes:** 8 two-item `TransactWriteItems` a second one at a time (p50 155 ms), and 16 a
+    second at 10 at once.
+  - **What one event costs:** two writes, the transaction plus marking the processed-event record
+    sent (D21). So 50 simultaneous events need at least 6 to 12 s of writes, before any reads.
+  - **What the check adds:** its 50 clients each read their streak once a second, which competes
+    for the same store.
+  - **The result:** 18 handler attempts passed the 10 s timeout and 31 of Tracking's reads passed
+    the 5 s timeout, so SC-001 and SC-004 aren't met with 50 members at once on the local platform.
+
+  This is DynamoDB Local's own ceiling (file-backed SQLite with one writer, on the WSL disk), not a
+  limit of the design. DynamoDB on-demand in AWS has no such ceiling. Single-member latency is
+  within the targets: the `streaks` smoke check sees the streak within its 10 s wait every time.
+- **Local load targets scaled (decided 2026-12-01):** SC-001 and SC-004 are measured locally with 10
+  members at once, which fits DynamoDB Local's write throughput. The 50-member figure stays the
+  target for AWS (slice 9). `streaks-load` reads `STREAKS_LOAD_MEMBERS` (default 10). On the fresh
+  stack it passed: streak visible at p50 3.1 s and p95 3.3 s, and the slowest `StreakUpdated` reached
+  the bus 2.2 s after its `ActivityLogged`.

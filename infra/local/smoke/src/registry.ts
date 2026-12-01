@@ -12,7 +12,7 @@ export const CHECK_NAMES = ['health', 'gateway', 'db-isolation', 'api', 'correla
 
 /**
  * Checks that run only when named, never in `all`: `signin-load` puts 50 sign-ins on the stack at
- * once, `habits-load` 50 day-logs and `streaks-load` 50 day-logs followed through the pipeline,
+ * once, `habits-load` 50 day-logs and `streaks-load` 10 day-logs followed through the pipeline,
  * which would make CI on small runners flaky
  * (specs/002-identity research R13, specs/003-habits-activity-logging research R15,
  * specs/004-event-pipeline-streaks research R14).

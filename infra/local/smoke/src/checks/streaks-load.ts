@@ -1,6 +1,8 @@
-// 50 members log today at once (specs/004-event-pipeline-streaks SC-001 and SC-004, task T061):
+// 10 members log today at once (specs/004-event-pipeline-streaks SC-001 and SC-004, task T061):
 // every StreakUpdated reaches the bus within 10 s of its ActivityLogged, and the updated streak is
 // readable within 5 s of the log in at least 95% of cases. Named-only, never in `all`.
+// 10, not 50: DynamoDB Local serves only about 8-16 writes a second, so the 50-member target is for
+// AWS (slice 9). Set STREAKS_LOAD_MEMBERS to try another number (research R17).
 import { randomBytes } from 'node:crypto';
 import { register } from '../registry.ts';
 import { expect, expectEqual, sleep } from '../assert.ts';
@@ -8,7 +10,7 @@ import { HABITS_URL, TRACKING_URL, api, recentEvents, utcToday } from '../habit-
 import { ADMIN_EMAIL, adminPassword, ensureSmokeTeam, registerSmokeUser, signIn } from '../identity-client.ts';
 import { readStreak } from '../streak-client.ts';
 
-const CONCURRENCY = 50;
+const CONCURRENCY = Number(process.env.STREAKS_LOAD_MEMBERS ?? 10);
 const SETUP_BATCH = 10;
 const BUS_LIMIT_MS = 10_000;
 const VISIBLE_P95_LIMIT_MS = 5_000;

@@ -95,7 +95,8 @@ Three load checks aren't part of the default run. Each reports its 95th percenti
 - `docker compose run --rm smoke signin-load` signs in 50 times at once.
 - `docker compose run --rm smoke habits-load` has 50 members log a day at once. 95% must finish
   within 2 seconds.
-- `docker compose run --rm smoke streaks-load` has 50 members log a day at once. Every
+- `docker compose run --rm smoke streaks-load` has 10 members log a day at once (DynamoDB Local
+  can't take the 50 that AWS can; set `STREAKS_LOAD_MEMBERS` to try more). Every
   `StreakUpdated` must reach the bus within 10 seconds, and 95% of the new streaks must be readable
   within 5 seconds.
 

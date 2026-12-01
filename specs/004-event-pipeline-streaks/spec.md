@@ -388,14 +388,17 @@ under that identifier in the logs and in one trace.
 ### Measurable Outcomes
 
 - **SC-001**: After a member marks a day as done, the updated streak is visible in the app within 5
-  seconds in 95% of cases on the local platform, without reloading the page.
+  seconds in 95% of cases on the local platform, without reloading the page, with up to 10 members
+  logging at once.
 - **SC-002**: In the automated tests, for every shared example case and for at least 100 shuffled
   orderings with repeated events, the final streaks equal those computed directly from the final
   entries. That holds in 100% of runs.
 - **SC-003**: Delivering every event of a test run a second time changes zero streaks and publishes
   zero additional `StreakUpdated` events.
-- **SC-004**: With 50 members logging at once on the local platform, every resulting `StreakUpdated`
-  reaches the bus within 10 seconds of its `ActivityLogged`.
+- **SC-004**: With 10 members logging at once on the local platform, every resulting `StreakUpdated`
+  reaches the bus within 10 seconds of its `ActivityLogged`. On AWS (slice 9) the same holds with 50
+  members at once. The local figure is lower because DynamoDB Local serves only about 8–16 writes a
+  second (research R17).
 - **SC-005**: An event the consumer can't process is in the dead-letter queue, with its reason,
   within 2 minutes on the local platform, and events sent after it are processed normally during
   that time.

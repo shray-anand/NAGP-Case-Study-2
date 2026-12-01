@@ -56,7 +56,7 @@ The layout is in [plan.md](plan.md) under Project Structure (system design secti
 
 Run `dotnet` commands from `backend/` and npm commands from the repository root. On this machine
 Docker runs inside WSL: run `docker …` as
-`wsl -d Ubuntu-24.04 --cd /mnt/c/Playground/NAGP/case-study-1 -- docker …`. The .NET and Node
+`wsl -d Ubuntu-24.04 --cd "/mnt/c/Users/shrayanand/OneDrive - Nagarro/Documents/NAGP/ShrayAnand_3182153_TeamPulse" -- docker …`. The .NET and Node
 integration tests need Docker (CLAUDE.md, `dotnet test`).
 
 Every C# file follows the CLAUDE.md conventions: XML documentation, regions in the fixed order,
@@ -626,7 +626,7 @@ the delivery, the processor's run and `StreakUpdated` under it in Loki and in on
 **Purpose**: load, documentation and the final checks that span every story.
 
 - [X] T061 [P] Write the named-only `streaks-load` smoke check in `infra/local/smoke/src/checks/streaks-load.ts`, and add it to `NAMED_ONLY_CHECK_NAMES` in `infra/local/smoke/src/registry.ts` (SC-004):
-  - Have 50 members log today as done at once, through the API.
+  - Have 10 members (`STREAKS_LOAD_MEMBERS`, the local figure of SC-004) log today as done at once, through the API.
   - For each `ActivityLogged`, find its `StreakUpdated` under the same correlation ID within 10 s
     of the `ActivityLogged`'s `receivedAt`.
   - SC-001: each member polls `getStreak` every 1 s, as the app does from the moment its `PUT` returns. Record
@@ -657,7 +657,7 @@ the delivery, the processor's run and `StreakUpdated` under it in Loki and in on
   - `npm run build`, `npm run lint` and `npm test` from the root.
   - `docker compose up -d --build --wait`, then `docker compose run --rm smoke`, `smoke streaks`
     and `smoke streaks-load`.
-- [ ] T066 Run [quickstart.md](quickstart.md) end to end on a fresh installation (`docker compose down -v` first), including the timed walkthrough (SC-008, under 5 minutes). Fix anything that doesn't match, in the code or in quickstart.md.
+- [X] T066 Run [quickstart.md](quickstart.md) end to end on a fresh installation (`docker compose down -v` first), including the timed walkthrough (SC-008, under 5 minutes). Fix anything that doesn't match, in the code or in quickstart.md.
 
 ---
 

@@ -5,7 +5,7 @@ proves. Details live in the [contracts](contracts/README.md) and the [data model
 and aren't repeated here.
 
 Commands for the stack run from a WSL shell in the repository, or prefixed with
-`wsl -d Ubuntu-24.04 --cd /mnt/c/Playground/NAGP/case-study-1 --` (CLAUDE.md, "Local stack").
+`wsl -d Ubuntu-24.04 --cd "/mnt/c/Users/shrayanand/OneDrive - Nagarro/Documents/NAGP/ShrayAnand_3182153_TeamPulse" --` (CLAUDE.md, "Local stack").
 
 ## Prerequisites
 
@@ -132,7 +132,7 @@ never waits for the consumer. Start DynamoDB Local again afterwards.
 
 ```bash
 docker compose run --rm smoke streaks        # also part of `all`
-docker compose run --rm smoke streaks-load   # named only: 50 members at once
+docker compose run --rm smoke streaks-load   # named only: 10 members at once
 docker compose run --rm smoke                # everything in `all`
 ```
 

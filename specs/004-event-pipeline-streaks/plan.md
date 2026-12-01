@@ -72,8 +72,9 @@ local infrastructure change and the static SPA, inside the existing monorepo.
 
 **Performance Goals**:
 - A streak visible in the app within 5 s of logging, in 95% of cases (SC-001).
-- With 50 members logging at once, every `StreakUpdated` reaches the bus within 10 s of its
-  `ActivityLogged` (SC-004).
+- With 10 members logging at once locally (50 on AWS), every `StreakUpdated` reaches the bus within
+  10 s of its `ActivityLogged` (SC-004). DynamoDB Local's write throughput sets the local figure
+  (research R17).
 - An unprocessable event is in the dead-letter queue within 2 minutes (SC-005). With the local
   defaults, about 6 s.
 
