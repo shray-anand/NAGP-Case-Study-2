@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   CreateTableCommand,
   DescribeTableCommand,
+  DescribeTimeToLiveCommand,
   UpdateTimeToLiveCommand,
   type CreateTableCommandInput,
 } from '@aws-sdk/client-dynamodb';
@@ -42,26 +43,39 @@ async function exists(client: TableClient, tableName: string): Promise<boolean> 
 
 async function ensureTable(client: TableClient, table: TableDefinition): Promise<'created' | 'exists'> {
   const { timeToLiveAttribute, ...input } = table;
-  if (await exists(client, input.TableName as string)) {
-    return 'exists';
-  }
-  try {
-    await client.send(new CreateTableCommand(input));
-  } catch (error) {
-    if (named(error, 'ResourceInUseException')) {
-      return 'exists';
+  const tableName = input.TableName as string;
+  let result: 'created' | 'exists' = 'exists';
+  if (!(await exists(client, tableName))) {
+    try {
+      await client.send(new CreateTableCommand(input));
+      result = 'created';
+    } catch (error) {
+      if (!named(error, 'ResourceInUseException')) {
+        throw error;
+      }
     }
-    throw error;
   }
+  // Checked on an existing table too: a TTL step that failed after CreateTable is retried here.
   if (timeToLiveAttribute) {
-    await client.send(
-      new UpdateTimeToLiveCommand({
-        TableName: input.TableName,
-        TimeToLiveSpecification: { AttributeName: timeToLiveAttribute, Enabled: true },
-      }),
-    );
+    await ensureTimeToLive(client, tableName, timeToLiveAttribute);
   }
-  return 'created';
+  return result;
+}
+
+async function ensureTimeToLive(client: TableClient, tableName: string, attribute: string): Promise<void> {
+  const described = (await client.send(new DescribeTimeToLiveCommand({ TableName: tableName }))) as {
+    TimeToLiveDescription?: { TimeToLiveStatus?: string };
+  };
+  const status = described.TimeToLiveDescription?.TimeToLiveStatus;
+  if (status === 'ENABLED' || status === 'ENABLING') {
+    return;
+  }
+  await client.send(
+    new UpdateTimeToLiveCommand({
+      TableName: tableName,
+      TimeToLiveSpecification: { AttributeName: attribute, Enabled: true },
+    }),
+  );
 }
 
 export interface EnsureOptions {

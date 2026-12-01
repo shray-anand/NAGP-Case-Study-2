@@ -267,6 +267,51 @@ describe('dashboard streaks', () => {
     expect(signal(1).aborted).toBe(true);
   });
 
+  it('follows every reading when a log replaces a watch that had not finished, so an intermediate value is not kept', async () => {
+    watchStreak.mockImplementation(() => new Promise(() => {}));
+    let status = 'done';
+    stubDashboard([habit({ id: 'a' })], [], [
+      [method('GET', '/api/tracking/streaks'), () => pageOf([streak('a', 2, 2)], 1, 1, 100)],
+      [PUT_A, () => json(entry({ habitId: 'a', activityDate: today, status }), 201)],
+    ]);
+    const { container } = render(Dashboard);
+    await waitFor(() => expect(streakOf(container, 'a').state).toBe('ready'));
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(watchStreak).toHaveBeenCalledTimes(1));
+    status = 'missed';
+    await fireEvent.click(screen.getByRole('button', { name: 'Missed' }));
+    await waitFor(() => expect(watchStreak).toHaveBeenCalledTimes(2));
+
+    const options = (n: number) => watchStreak.mock.calls[n]![3] as { follow?: (s: Streak) => void };
+    expect(options(0).follow).toBeUndefined();
+    const follow = options(1).follow!;
+    follow(streak('a', 3, 3));
+    await waitFor(() => expect(streakOf(container, 'a').current).toBe('3'));
+    follow(streak('a', 0, 2));
+    await waitFor(() => expect(streakOf(container, 'a')).toMatchObject({ current: '0', longest: '2' }));
+  });
+
+  it('watches a habit logged while the streaks were loading, once they arrive', async () => {
+    const gate = deferred<Response>();
+    stubDashboard([habit({ id: 'a' })], [], [
+      [method('GET', '/api/tracking/streaks'), () => gate.promise as unknown as Response],
+      [PUT_A, () => json(entry({ habitId: 'a', activityDate: today, status: 'done' }), 201)],
+    ]);
+    const { container } = render(Dashboard);
+    await waitFor(() => expect(streakOf(container, 'a').state).toBe('loading'));
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Done' }).getAttribute('aria-pressed')).toBe('true'));
+    expect(watchStreak).not.toHaveBeenCalled();
+
+    gate.resolve(pageOf([streak('a', 2, 2)], 1, 1, 100));
+    await waitFor(() => expect(watchStreak).toHaveBeenCalledTimes(1));
+    const [habitId, previous, , options] = watchStreak.mock.calls[0]!;
+    expect([habitId, previous]).toEqual(['a', streak('a', 2, 2)]);
+    expect(typeof (options as { follow?: unknown }).follow).toBe('function');
+  });
+
   it('does not watch while the streaks are unavailable', async () => {
     stubDashboard([habit({ id: 'a' })], [], [
       [method('GET', '/api/tracking/streaks'), () => problem(503)],

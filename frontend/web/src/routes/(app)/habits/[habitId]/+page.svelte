@@ -36,6 +36,8 @@
   let streakState = $state<'loading' | 'ready' | 'unavailable'>('loading');
   /** The watch after a log: aborted by the next log, a reload and leaving the page. */
   let watch: AbortController | null = null;
+  /** A day was logged while the streak was loading: the reading may predate it, so it is watched once loaded. */
+  let watchAfterLoad = false;
 
   let name = $state('');
   let description = $state('');
@@ -53,7 +55,10 @@
     void load(habitId);
   });
 
-  onDestroy(() => stopWatch());
+  onDestroy(() => {
+    watchAfterLoad = false;
+    stopWatch();
+  });
 
   async function load(id: string) {
     stopWatch();
@@ -78,6 +83,7 @@
   async function loadStreak(id: string) {
     streak = null;
     streakState = 'loading';
+    watchAfterLoad = false;
     try {
       const value = await trackingApi.getStreak(id, today);
       if (id === habit?.id) {
@@ -89,6 +95,10 @@
         streakState = 'unavailable';
       }
     }
+    if (id === habit?.id && watchAfterLoad) {
+      watchAfterLoad = false;
+      void refreshStreak(true);
+    }
   }
 
   function stopWatch() {
@@ -97,19 +107,35 @@
   }
 
   // The streak trails the log by a few seconds: re-read it until it changes (clarification Q4).
-  async function refreshStreak() {
+  // When the baseline may be out of date (an earlier watch hadn't seen its change yet, or the streak
+  // was loading during the log), the first change may not be this log's: the watch then follows
+  // every reading until its timeout, so the page ends on the latest value.
+  async function refreshStreak(outdatedBaseline = false) {
+    if (habit && streakState === 'loading') {
+      watchAfterLoad = true;
+      return;
+    }
     if (!habit || !streak || streakState !== 'ready') {
       return;
     }
+    const running = watch !== null;
     stopWatch();
     const current = new AbortController();
     watch = current;
-    const next = await watchStreak(habit.id, streak, today, { signal: current.signal });
+    const show = (value: Streak) => {
+      if (!current.signal.aborted) {
+        streak = value;
+      }
+    };
+    const next = await watchStreak(habit.id, streak, today, {
+      signal: current.signal,
+      ...(outdatedBaseline || running ? { follow: show } : {}),
+    });
     if (current.signal.aborted) {
       return;
     }
     watch = null;
-    streak = next;
+    show(next);
   }
 
   function show(value: Habit) {

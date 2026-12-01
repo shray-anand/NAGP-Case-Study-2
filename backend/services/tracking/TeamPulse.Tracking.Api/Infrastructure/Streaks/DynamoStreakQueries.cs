@@ -143,6 +143,12 @@ public sealed class DynamoStreakQueries : IStreakQueries
         {
             throw new StreakStoreUnavailableException(StreakStoreUnavailableException.Unreachable, ex);
         }
+        catch (AmazonServiceException ex)
+        {
+            // An error DynamoDB answered with: throttling, an internal error, access denied. It doesn't
+            // derive from AmazonClientException, so it needs its own catch to become a 503.
+            throw new StreakStoreUnavailableException(StreakStoreUnavailableException.Error, ex);
+        }
         catch (AmazonClientException ex)
         {
             throw new StreakStoreUnavailableException(StreakStoreUnavailableException.Error, ex);

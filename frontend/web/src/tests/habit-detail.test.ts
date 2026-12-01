@@ -274,6 +274,32 @@ describe('habit page streak', () => {
     unmount();
     expect(signal(1).aborted).toBe(true);
   });
+
+  it('follows every reading when a log replaces a watch that had not finished, so an intermediate value is not kept', async () => {
+    watchStreak.mockImplementation(() => new Promise(() => {}));
+    stubRoutes(
+      [method('GET', '/api/habits/habit-1'), () => json(habit())],
+      ['/api/tracking/entries', () => pageOf([])],
+      streakRoute(() => json(streak(2, 2))),
+      [method('PUT', '/api/tracking/habits/habit-1/entries/'), (url) => json(entry({ activityDate: url.split('/').at(-1), status: 'done' }), 201)],
+    );
+    const { container } = render(HabitPage);
+    await waitFor(() => expect(shownStreak(container)?.state).toBe('ready'));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Done' }).length).toBe(8));
+
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Done' })[0]!);
+    await waitFor(() => expect(watchStreak).toHaveBeenCalledTimes(1));
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Done' })[1]!);
+    await waitFor(() => expect(watchStreak).toHaveBeenCalledTimes(2));
+
+    const options = (n: number) => watchStreak.mock.calls[n]![3] as { follow?: (s: Streak) => void };
+    expect(options(0).follow).toBeUndefined();
+    const follow = options(1).follow!;
+    follow(streak(3, 3));
+    await waitFor(() => expect(shownStreak(container)?.current).toBe('3'));
+    follow(streak(4, 4));
+    await waitFor(() => expect(shownStreak(container)).toEqual({ state: 'ready', current: '4', longest: '4' }));
+  });
 });
 
 describe('new habit page', () => {

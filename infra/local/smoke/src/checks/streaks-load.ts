@@ -10,12 +10,19 @@ import { HABITS_URL, TRACKING_URL, api, recentEvents, utcToday } from '../habit-
 import { ADMIN_EMAIL, adminPassword, ensureSmokeTeam, registerSmokeUser, signIn } from '../identity-client.ts';
 import { readStreak } from '../streak-client.ts';
 
-const CONCURRENCY = Number(process.env.STREAKS_LOAD_MEMBERS ?? 10);
+// Empty or unset means the default. Compose passes it from the host shell (`smoke` in compose.yaml).
+const CONCURRENCY = Number(process.env.STREAKS_LOAD_MEMBERS?.trim() || 10);
 const SETUP_BATCH = 10;
 const BUS_LIMIT_MS = 10_000;
 const VISIBLE_P95_LIMIT_MS = 5_000;
 
 register('streaks-load', async (ctx) => {
+  if (!Number.isInteger(CONCURRENCY) || CONCURRENCY < 1) {
+    await ctx.step('STREAKS_LOAD_MEMBERS is a whole number from 1', async () => {
+      expect(false, `STREAKS_LOAD_MEMBERS is "${process.env.STREAKS_LOAD_MEMBERS}"`);
+    });
+    return;
+  }
   const run = randomBytes(4).toString('hex');
   const members: Array<{ token: string; habitId: string; correlationId: string }> = [];
 

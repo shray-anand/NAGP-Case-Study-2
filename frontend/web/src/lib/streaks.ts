@@ -19,6 +19,13 @@ export interface WatchStreakOptions {
   timeoutMs?: number;
   /** Stops the watch at once; it then resolves with `previous`. */
   signal?: AbortSignal;
+  /**
+   * Follow mode: the watch doesn't stop at the first change. It passes every successful reading to
+   * `follow` and resolves with the last one at the timeout. For a log whose baseline may be out of
+   * date (an earlier watch of the same habit hadn't finished, or the streaks were still loading):
+   * the first change may then be the earlier log's, not this one's.
+   */
+  follow?: (reading: Streak) => void;
 }
 
 /** A habit with no streak data: "No streak yet". */
@@ -46,10 +53,11 @@ export async function loadStreaks(today: string): Promise<Map<string, Streak>> {
  * Re-reads one habit's streak every `intervalMs` until `currentStreak` or `longestStreak` differs
  * from `previous`, and resolves with that reading. After `timeoutMs` it resolves with the last
  * successful reading (or `previous` if none succeeded). A failed reading is skipped. When `signal`
- * aborts, it stops at once and resolves with `previous`. It never rejects.
+ * aborts, it stops at once and resolves with `previous`. It never rejects. With `follow`, it reads
+ * until the timeout instead (see WatchStreakOptions.follow).
  */
 export function watchStreak(habitId: string, previous: Streak, today: string, options: WatchStreakOptions = {}): Promise<Streak> {
-  const { intervalMs = WATCH_INTERVAL_MS, timeoutMs = WATCH_TIMEOUT_MS, signal } = options;
+  const { intervalMs = WATCH_INTERVAL_MS, timeoutMs = WATCH_TIMEOUT_MS, signal, follow } = options;
 
   return new Promise<Streak>((resolve) => {
     if (signal?.aborted) {
@@ -79,11 +87,13 @@ export function watchStreak(habitId: string, previous: Streak, today: string, op
         if (finished) {
           return;
         }
-        if (reading.currentStreak !== previous.currentStreak || reading.longestStreak !== previous.longestStreak) {
+        const changed = reading.currentStreak !== previous.currentStreak || reading.longestStreak !== previous.longestStreak;
+        if (changed && !follow) {
           finish(reading);
           return;
         }
         last = reading;
+        follow?.(reading);
       } catch {
         // Skipped: the shown value stays, and the next reading may succeed.
       }

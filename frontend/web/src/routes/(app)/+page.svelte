@@ -32,6 +32,8 @@
   let streaksState = $state<'loading' | 'ready' | 'unavailable'>('loading');
   /** One watch per habit, after a log: aborted by the next log of that habit and on leaving the page. */
   const watches = new Map<string, AbortController>();
+  /** Habits logged while the streaks were loading: the list may predate the log, so they are watched once it arrives. */
+  const awaitingStreaks = new Set<string>();
 
   // Only today's done entries of habits that are still active count, so the ring never passes 100%.
   const doneActive = $derived(active ? active.filter((habit) => todayEntries[habit.id]?.status === 'done').length : 0);
@@ -58,6 +60,7 @@
       watch.abort();
     }
     watches.clear();
+    awaitingStreaks.clear();
   });
 
   async function loadToday() {
@@ -82,6 +85,13 @@
     } catch {
       streaksState = 'unavailable';
     }
+    const awaiting = [...awaitingStreaks];
+    awaitingStreaks.clear();
+    if (streaksState === 'ready') {
+      for (const habitId of awaiting) {
+        void refreshStreak(habitId, true);
+      }
+    }
   }
 
   function logged(entry: ActivityEntry) {
@@ -90,19 +100,35 @@
   }
 
   // The streak trails the log by a few seconds: re-read it until it changes (clarification Q4).
-  async function refreshStreak(habitId: string) {
+  // When the baseline may be out of date (an earlier watch of this habit hadn't seen its change yet,
+  // or the list was loading during the log), the first change may not be this log's: the watch then
+  // follows every reading until its timeout, so the card ends on the latest value.
+  async function refreshStreak(habitId: string, outdatedBaseline = false) {
+    if (streaksState === 'loading') {
+      awaitingStreaks.add(habitId);
+      return;
+    }
     if (streaksState !== 'ready') {
       return;
     }
-    watches.get(habitId)?.abort();
+    const running = watches.get(habitId);
+    running?.abort();
     const watch = new AbortController();
     watches.set(habitId, watch);
-    const next = await watchStreak(habitId, streaks.get(habitId) ?? noStreak(habitId), today, { signal: watch.signal });
+    const show = (value: Streak) => {
+      if (!watch.signal.aborted) {
+        streaks = new Map(streaks).set(habitId, value);
+      }
+    };
+    const next = await watchStreak(habitId, streaks.get(habitId) ?? noStreak(habitId), today, {
+      signal: watch.signal,
+      ...(outdatedBaseline || running ? { follow: show } : {}),
+    });
     if (watch.signal.aborted) {
       return;
     }
     watches.delete(habitId);
-    streaks = new Map(streaks).set(habitId, next);
+    show(next);
   }
 </script>
 

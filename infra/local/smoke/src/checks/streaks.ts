@@ -95,6 +95,9 @@ register('streaks', async (ctx) => {
     const habitC = await createHabit(token);
     const seeds: Seeded[] = [];
     seeds.push(await seed(habitC, addDays(today, -3), 'done'));
+    // The dispatcher delivers each event on its own, so seed 1 must land before seed 2 is sent: in the
+    // other order, seed 2 would publish the 1, 1 and seed 1 nothing, and the counts below would swap.
+    await waitForEvent(seeds[0]!.correlationId, 'StreakUpdated');
     seeds.push(await seed(habitC, addDays(today, -1), 'done'));
     await waitForStreak(token, habitC, today, { currentStreak: 1, longestStreak: 1 });
 

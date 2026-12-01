@@ -174,8 +174,13 @@ export function initTelemetry(options: TelemetryOptions): Telemetry {
     }
   });
   setFunctionLogSink((entry: LogEntry) => {
-    process.stdout.write(JSON.stringify(entry) + '\n');
-    emit(loggerFor(entry.service), entry);
+    // Logging must never fail the function's work: the entry was logged after its state was written.
+    try {
+      process.stdout.write(JSON.stringify(entry) + '\n');
+      emit(loggerFor(entry.service), entry);
+    } catch {
+      // An entry that can't be serialized or exported is dropped.
+    }
   });
 
   return {

@@ -15,25 +15,38 @@ const error = (name: string) => Object.assign(new Error(name), { name });
 
 class FakeTables implements TableClient {
   readonly existing = new Set<string>();
+  readonly ttlEnabled = new Set<string>();
   readonly sent: Array<{ name: string; input: Record<string, unknown> }> = [];
   unreachableFor = 0;
+  ttlFailuresLeft = 0;
 
   async send(command: object): Promise<unknown> {
     const { name } = command.constructor;
     const input = (command as { input: Record<string, unknown> }).input;
+    const table = input.TableName as string;
     this.sent.push({ name, input });
     if (this.unreachableFor > 0) {
       this.unreachableFor--;
       throw error('NetworkingError');
     }
     if (name === 'DescribeTableCommand') {
-      if (!this.existing.has(input.TableName as string)) {
+      if (!this.existing.has(table)) {
         throw error('ResourceNotFoundException');
       }
       return {};
     }
     if (name === 'CreateTableCommand') {
-      this.existing.add(input.TableName as string);
+      this.existing.add(table);
+    }
+    if (name === 'DescribeTimeToLiveCommand') {
+      return { TimeToLiveDescription: { TimeToLiveStatus: this.ttlEnabled.has(table) ? 'ENABLED' : 'DISABLED' } };
+    }
+    if (name === 'UpdateTimeToLiveCommand') {
+      if (this.ttlFailuresLeft > 0) {
+        this.ttlFailuresLeft--;
+        throw error('InternalServerError');
+      }
+      this.ttlEnabled.add(table);
     }
     return {};
   }
@@ -57,12 +70,30 @@ describe('ensureTables', () => {
     assert.deepEqual(ttl.input.TimeToLiveSpecification, { AttributeName: 'expiresAt', Enabled: true });
   });
 
-  it('leaves an existing table alone', async () => {
+  it('leaves an existing table with TTL on alone', async () => {
     const client = new FakeTables();
     client.existing.add('tracking-streaks');
+    client.ttlEnabled.add('tracking-streaks');
     const created = await ensureTables(client, readTablesFile(shippedTables));
     assert.deepEqual(created, []);
-    assert.deepEqual(client.sent.map((s) => s.name), ['DescribeTableCommand']);
+    assert.deepEqual(client.sent.map((s) => s.name), ['DescribeTableCommand', 'DescribeTimeToLiveCommand']);
+  });
+
+  it('turns TTL on for an existing table that has it off', async () => {
+    const client = new FakeTables();
+    client.existing.add('tracking-streaks');
+    assert.deepEqual(await ensureTables(client, readTablesFile(shippedTables)), []);
+    assert.ok(client.ttlEnabled.has('tracking-streaks'));
+  });
+
+  it('retries the TTL step when it fails right after CreateTable', async () => {
+    const client = new FakeTables();
+    client.ttlFailuresLeft = 1;
+    const options = { retryDelayMs: 1, sleep: async () => {} };
+    await ensureTables(client, readTablesFile(shippedTables), options);
+    assert.ok(client.existing.has('tracking-streaks'));
+    assert.ok(client.ttlEnabled.has('tracking-streaks'));
+    assert.equal(client.sent.filter((s) => s.name === 'UpdateTimeToLiveCommand').length, 2);
   });
 
   it('retries while DynamoDB is unreachable, and gives up at the deadline', async () => {

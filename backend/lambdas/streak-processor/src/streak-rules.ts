@@ -59,16 +59,27 @@ export function computeStreak(days: readonly DayEntry[]): StreakValues {
 
 /**
  * Whether a change replaces the stored one for the same day (data-model.md section 2): a later
- * `occurredAt` wins, and on a tie the greater `eventId` (ordinal comparison).
+ * `occurredAt` wins, and on a tie the greater `eventId` (ordinal comparison). Times compare to the
+ * microsecond, as Tracking stamps them: within one millisecond a UUIDv7 `eventId` is random, so a
+ * millisecond tie could let the older change win.
  */
 export function isNewerChange(
   incoming: { occurredAt: string; eventId: string },
   stored: { changedAt: string; eventId: string },
 ): boolean {
-  const incomingTime = Date.parse(incoming.occurredAt);
-  const storedTime = Date.parse(stored.changedAt);
+  const incomingTime = microseconds(incoming.occurredAt);
+  const storedTime = microseconds(stored.changedAt);
   if (incomingTime !== storedTime) {
     return incomingTime > storedTime;
   }
   return incoming.eventId > stored.eventId;
+}
+
+/**
+ * An ISO 8601 timestamp as microseconds since the epoch: `Date.parse` keeps only milliseconds, so
+ * the fraction's 4th to 6th digits are added back. Digits past the 6th are ignored. NaN when invalid.
+ */
+function microseconds(timestamp: string): number {
+  const fraction = /\.(\d+)/.exec(timestamp)?.[1] ?? '';
+  return Date.parse(timestamp) * 1000 + Number(fraction.slice(3, 6).padEnd(3, '0'));
 }

@@ -175,6 +175,26 @@ describe('watchStreak', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('in follow mode, reports every reading past the first change and resolves with the last at the timeout', async () => {
+    const intermediate = streak('habit-1', 3, 4);
+    const final = streak('habit-1', 0, 4);
+    const fetch = stubFetch(json(previous), json(intermediate), json(final));
+    const seen: unknown[] = [];
+
+    const result = settle(watchStreak('habit-1', previous, TODAY, { timeoutMs: 4000, follow: (s) => seen.push(s) }));
+
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(result.done).toBe(false);
+    expect(seen).toEqual([previous, intermediate]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(result.done).toBe(true);
+    expect(result.value).toEqual(final);
+    expect(seen).toEqual([previous, intermediate, final]);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it('reads nothing when the signal has already aborted', async () => {
     const fetch = vi.fn(async () => json(previous));
     vi.stubGlobal('fetch', fetch);

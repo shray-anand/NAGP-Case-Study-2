@@ -44,6 +44,17 @@ describe('isNewerChange', () => {
     assert.equal(isNewerChange({ occurredAt: '2026-11-30T10:00:00Z', eventId: '4' }, stored), false);
   });
 
+  it('compares to the microsecond, as Tracking stamps occurredAt, before falling back to eventId', () => {
+    const earlier = { changedAt: '2026-11-30T10:00:00.123400+00:00', eventId: '9' };
+    assert.equal(isNewerChange({ occurredAt: '2026-11-30T10:00:00.123900+00:00', eventId: '0' }, earlier), true);
+    const later = { changedAt: '2026-11-30T10:00:00.123900+00:00', eventId: '0' };
+    assert.equal(isNewerChange({ occurredAt: '2026-11-30T10:00:00.123400+00:00', eventId: '9' }, later), false);
+    // Seven fraction digits (.NET's round-trip format): the 7th is ignored, so this is a tie.
+    assert.equal(isNewerChange({ occurredAt: '2026-11-30T10:00:00.1234005Z', eventId: 'a' }, earlier), true);
+    // Three digits and six digits name the same instant.
+    assert.equal(isNewerChange({ occurredAt: '2026-11-30T10:00:00.123Z', eventId: '0' }, { changedAt: '2026-11-30T10:00:00.123000Z', eventId: '1' }), false);
+  });
+
   it('the same change is not newer than itself', () => {
     assert.equal(isNewerChange({ occurredAt: stored.changedAt, eventId: stored.eventId }, stored), false);
   });

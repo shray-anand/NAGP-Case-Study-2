@@ -361,6 +361,9 @@ services:
       context: .
       dockerfile: infra/local/smoke/Dockerfile
     image: teampulse-smoke:local
+    environment:
+      # How many members `smoke streaks-load` runs (research R17), from the host shell.
+      STREAKS_LOAD_MEMBERS: ${STREAKS_LOAD_MEMBERS:-10}
     volumes:
       # Its own consumer volume (specs/002-identity data-model.md section 8): the database
       # passwords for db-isolation and the initial administrator password, never a signing key.
