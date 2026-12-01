@@ -56,6 +56,11 @@
   color: var(--tp-color-text-muted);
 }
 
+/* The streak slot (specs/004-event-pipeline-streaks): collapses to no height when empty. */
+.streak[hidden] {
+  display: none;
+}
+
 .description:empty,
 .actions:empty {
   display: none;

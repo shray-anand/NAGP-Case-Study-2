@@ -12,6 +12,7 @@ import { createConsumer } from '@teampulse/lambda-shared';
 export const handler = createConsumer({
   name: 'streak-processor',
   accepts: [{ source: 'teampulse.tracking', detailType: 'ActivityLogged', schemaVersion: 1, schema: activityLoggedSchema }],
+  publishes: [{ source: 'teampulse.tracking', detailType: 'StreakUpdated', schemaVersion: 1, schema: streakUpdatedSchema }],
   process: async (event, ctx) => ({ writes: [/* TransactWriteItem */], publish: [/* OutgoingEvent */], outcome: 'applied' }),
 });
 ```
@@ -20,6 +21,7 @@ export const handler = createConsumer({
 |---|---|
 | `name` | The function name. Prefixes the settings (`STREAK_PROCESSOR_TABLE_NAME`, `STREAK_PROCESSOR_DEAD_LETTER_QUEUE_URL`). Used in log entries and the processed-event key |
 | `accepts` | The `source`, `detailType` and `schemaVersion` this consumer handles, and the JSON schema for `data` (imported from `contracts/events/`). Anything else is an `InvalidEvent` |
+| `publishes` | The events this consumer may publish, with their schemas. Each outgoing event must match one, or the handler rejects |
 | `process(event, ctx)` | Called only for a valid event not yet processed. `event` is the typed envelope plus `source` and `detailType`. `ctx` gives the DynamoDB document client, the table name, the logger and `now()`. It returns the writes to commit, the events to publish and the `outcome` (`applied` or `stale`). It must not write or publish anything itself |
 
 **`OutgoingEvent`:** `{ source, detailType, schemaVersion, data }`. The module builds the envelope

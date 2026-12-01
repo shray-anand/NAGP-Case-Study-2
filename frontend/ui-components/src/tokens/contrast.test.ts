@@ -23,6 +23,8 @@ const ROLES: Record<string, 'text' | 'graphic' | 'background' | 'decorative'> = 
   '--tp-color-surface': 'background',
   '--tp-color-surface-raised': 'background',
   '--tp-color-border': 'decorative',
+  '--tp-color-streak-active': 'text',
+  '--tp-color-streak-muted': 'text',
   ...Object.fromEntries(
     STATUSES.flatMap((status) => [
       [`--tp-color-status-${status}`, 'background' as const],
@@ -43,6 +45,9 @@ const PAIRS: Array<[string, string, number]> = [
   ['--tp-color-success', '--tp-color-surface', 3],
   // Every status text on its own background (WCAG AA, FR-032).
   ...STATUSES.map((status): [string, string, number] => [`--tp-color-status-${status}-text`, `--tp-color-status-${status}`, 4.5]),
+  // tp-streak's text on the card (specs/004-event-pipeline-streaks contracts/ui-components.md).
+  ['--tp-color-streak-active', '--tp-color-surface', 4.5],
+  ['--tp-color-streak-muted', '--tp-color-surface', 4.5],
 ];
 
 function hexToRgb(value: string): [number, number, number] {

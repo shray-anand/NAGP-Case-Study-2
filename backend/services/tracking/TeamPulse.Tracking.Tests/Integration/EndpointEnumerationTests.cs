@@ -14,14 +14,14 @@ public sealed class EndpointEnumerationTests(TrackingFactory factory) : IClassFi
 {
     #region Tests
 
-    /// <summary>Both operations are found, none allows anonymous callers, and the fallback policy requires authentication.</summary>
+    /// <summary>All four operations (two entry, two streak) are found, none allows anonymous callers, and the fallback policy requires authentication.</summary>
     [Fact]
     public void Every_endpoint_requires_a_signed_in_caller()
     {
         var endpoints = ApiEndpoints();
         var fallback = factory.Services.GetRequiredService<IOptions<AuthorizationOptions>>().Value.FallbackPolicy;
 
-        Assert.Equal(2, endpoints.Count);
+        Assert.Equal(4, endpoints.Count);
         Assert.NotNull(fallback);
         Assert.Contains(fallback.Requirements, r => r is Microsoft.AspNetCore.Authorization.Infrastructure.DenyAnonymousAuthorizationRequirement);
         Assert.All(endpoints, e => Assert.Null(e.Metadata.GetMetadata<IAllowAnonymous>()));

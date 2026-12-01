@@ -14,7 +14,7 @@ component library, and event-driven processing. The full design is in
 |---|---|---|
 | **Identity** | Accounts, teams, roles, sessions (RS256 tokens) | Every other service validates its tokens with the public key; nothing calls it at request time |
 | **Habit** | Private and team-shared habits | Publishes `HabitCreated`, `HabitCompleted` and `HabitArchived` to the event bus |
-| **Event Tracking** | One entry per habit per day, done or missed | Asks Habit about the habit with the member's own token before storing an entry, then publishes `ActivityLogged` |
+| **Event Tracking** | One entry per habit per day, done or missed, and each habit's streak | Asks Habit about the habit with the member's own token before storing an entry, then publishes `ActivityLogged`. Its `streak-processor` Lambda turns those events into streaks and publishes `StreakUpdated`. Streak reads come from its own streak store |
 | **Challenge**, **Insight**, **Notification** | Team challenges, analytics, reminders | Consume the events in later releases |
 
 Each service has its own database. A change and its event are written in one transaction (a
@@ -22,11 +22,27 @@ transactional outbox), and a background publisher sends the events to the bus: E
 the local `event-dispatcher` stand-in under Compose. If the bus is down, nothing is lost: the
 events wait in the database and go out once it is back.
 
+**The event pipeline.** One routing file, [`contracts/events/routing.json`](contracts/events/routing.json),
+decides which consumer gets which event, in AWS and locally alike. Today it sends `ActivityLogged`
+to `streak-processor`.
+- **Consumers run asynchronously, never in a member's request.** Each delivery is independent, so
+  one slow or failing consumer holds up nothing else.
+- **Failed deliveries are retried twice with growing delays,** then parked in the consumer's
+  dead-letter queue with the reason. An event that can never succeed, such as one failing its
+  schema, is parked at once.
+- **Repeats change nothing.** Every consumer records each event it has processed in the same step as
+  the change it makes, so a repeated delivery is a no-op.
+- **No outgoing event is lost.** The events a consumer publishes are saved with that record and
+  sent again if a crash interrupted them.
+
+The shared consumer module in [`backend/lambdas/shared`](backend/lambdas/shared) does all of this
+once, for every consumer.
+
 ## Repository layout
 
 | Folder | Contents |
 |---|---|
-| [`backend/`](backend/) | The .NET solution: the shared `building-blocks` libraries (`TeamPulse.BuildingBlocks`, and `TeamPulse.BuildingBlocks.Persistence` for the services with a Postgres database) and the six services, each with its tests and Dockerfile |
+| [`backend/`](backend/) | The .NET solution: the shared `building-blocks` libraries (`TeamPulse.BuildingBlocks`, and `TeamPulse.BuildingBlocks.Persistence` for the services with a Postgres database) and the six services, each with its tests and Dockerfile. `backend/lambdas/` holds the Node.js event consumers and their shared module |
 | [`frontend/`](frontend/) | The SvelteKit app (`web`) and the Stencil component library with the design tokens (`ui-components`) |
 | [`infra/`](infra/) | Infrastructure. `infra/local/` holds the local stand-ins for AWS and the smoke checks |
 | [`contracts/`](contracts/) | The OpenAPI and event contracts, shared by the backend and the frontend |
@@ -70,13 +86,18 @@ Every line should read `PASS`. The checks cover every component's health, gatewa
 API descriptions, correlation IDs, database isolation, the event bus stand-in, the identity
 walkthrough (signing in, teams, registration, roles), and the habits walkthrough: two members
 create a private and a shared habit, log a day done then missed, complete the habit, check what the
-teammate sees, and follow every step's event onto the bus. Both walkthroughs end with a search of
-the logs for any password, email address, session token or habit name.
+teammate sees, and follow every step's event onto the bus. The streaks walkthrough logs days and
+waits for the streak to appear, corrects a day, parks an invalid event in the dead-letter queue, and
+follows one request through the logs. Every walkthrough ends with a search of the logs for any
+password, email address, session token or habit name.
 
-Two load checks aren't part of the default run. Each reports its 95th percentile time:
+Three load checks aren't part of the default run. Each reports its 95th percentile time:
 - `docker compose run --rm smoke signin-load` signs in 50 times at once.
 - `docker compose run --rm smoke habits-load` has 50 members log a day at once. 95% must finish
   within 2 seconds.
+- `docker compose run --rm smoke streaks-load` has 50 members log a day at once. Every
+  `StreakUpdated` must reach the bus within 10 seconds, and 95% of the new streaks must be readable
+  within 5 seconds.
 
 ### Local addresses
 
@@ -95,10 +116,10 @@ contracts are in [`contracts/openapi/`](contracts/openapi/):
 |---|---|
 | [`identity.yaml`](contracts/openapi/identity.yaml) | Sign-in, registration, teams, `/me`, administration |
 | [`habit.yaml`](contracts/openapi/habit.yaml) | Own habits (list, create, read, edit, complete or archive) and the team's shared habits |
-| [`tracking.yaml`](contracts/openapi/tracking.yaml) | Log a day as done or missed, and the activity history |
+| [`tracking.yaml`](contracts/openapi/tracking.yaml) | Log a day as done or missed, the activity history, and streak reads |
 
 The events and their payloads are in [`contracts/events/`](contracts/events/): one JSON Schema per
-event, plus the envelope every event shares.
+event, plus the envelope every event shares, and `routing.json`, the rules that deliver them.
 
 ### Stop and reset
 
@@ -117,6 +138,10 @@ The defaults need no configuration. To change them, copy `.env.example` to `.env
 | `GATEWAY_PORT` | `8080` | Host port of the app |
 | `GRAFANA_PORT` | `3000` | Host port of Grafana |
 | `LOG_LEVEL` | `Information` | Log level of every service |
+| `DELIVERY_RETRY_ATTEMPTS` | `2` | How often the local bus retries a failed delivery before dead-lettering it (0–5) |
+| `DELIVERY_RETRY_BASE_DELAY_MS` | `2000` | The first retry's delay; each later one doubles it |
+| `INVOKE_TIMEOUT_MS` | `10000` | How long a consumer may run before the attempt counts as failed |
+| `MAX_CONCURRENT_INVOCATIONS` | `10` | How many consumer invocations the local bus runs at once; the rest wait for a slot |
 
 ### Troubleshooting
 
@@ -231,6 +256,39 @@ administrator's, shows nothing more. Events and logs never carry a habit's name 
 
 **Limits:** at most 50 active habits per member. Completed and archived habits don't count.
 
+### Streaks
+
+Each habit shows your **streak** on the dashboard, in the habit list and on the habit's page: the
+current streak (consecutive done days) and your best so far.
+
+- **What counts:** a run of consecutive calendar days all marked done. A missed day, or a day you
+  didn't log, ends it.
+- **Current:** the run that ends on your latest done day. It still counts the next day, before you
+  log, so it doesn't reset every morning. It ends when you mark a later day as missed, or when two
+  days pass without a done day.
+- **Best:** the longest run in your entries as they stand now. Correcting a day within the 7-day
+  window updates both numbers, and can lower your best.
+- **Updates:** streaks are worked out in the background from the events, so after you log a day the
+  card updates by itself within a few seconds, without a reload.
+
+**Try it on a new installation:** create a habit and mark today as **Done**: the card shows a 1-day
+streak. The app offers days only from the habit's creation date, so log yesterday with the API to
+see the streak grow. Take your session token from the browser's session storage, and the habit ID
+from the habit page's address:
+
+```bash
+curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"status":"done"}' "http://localhost:8080/api/tracking/habits/$HABIT_ID/entries/$(date -d yesterday +%F)"
+```
+
+Reload the dashboard: the card shows a 2-day streak. If the command answers `400`, your time zone is
+far behind UTC: the service counts the habit's creation day in UTC, so "yesterday" falls outside the
+logging window. Log today and yesterday on the next day instead.
+
+**Privacy:** only you can read your streaks. Nobody else, whatever their role, can tell whether one
+of your habits even exists: they get the same answer as for a habit with no streak. Teammates don't
+see streaks on shared habits.
+
 ### Inspecting the event bus
 
 The local bus stand-in keeps the last 500 events it accepted. Read them from inside the Compose
@@ -242,8 +300,29 @@ docker compose exec -T event-dispatcher node -e \
 ```
 
 Filter with `detailType=ActivityLogged` or `correlationId=<the X-Correlation-ID of a request>`.
-Every event in this release is logged as `event_unrouted`: the processors that consume them arrive
-in the next release.
+`ActivityLogged` goes to `streak-processor`, and its `StreakUpdated` comes back under the same
+correlation ID. The other events are logged as `event_unrouted` until their consumers arrive.
+
+**The dead-letter queue.** Events a consumer couldn't process are parked in its dead-letter queue
+with the reason. List them without removing anything:
+
+```bash
+docker compose exec -T event-dispatcher node -e \
+  "fetch('http://127.0.0.1:8080/_local/dead-letters?function=streak-processor').then(r=>r.text()).then(console.log)"
+```
+
+Each message shows the event ID, type, correlation ID, the error code (`InvalidEvent` for an event
+that can never succeed, `200` for a consumer that kept failing, `Timeout`) and the reason. In AWS the
+same messages are in the `streak-processor-dlq` SQS queue.
+
+**Follow one click:** copy the `X-Correlation-ID` of a request from the browser's developer tools.
+In Grafana, **Explore**, Loki, query
+`{service_name=~"tracking|event-dispatcher|streak-processor"} | correlationId="<id>"`. You see the
+request, the delivery and the processing. Jaeger shows the same steps in one trace.
+
+**Local limitations:** the local bus keeps pending retries in memory, so restarting
+`event-dispatcher` drops them. ElasticMQ keeps the dead-letter queue in memory, so restarting it
+empties the queue. In AWS both are durable.
 
 ## Develop
 
@@ -251,11 +330,12 @@ Developers also need the .NET SDK pinned in [`backend/global.json`](backend/glob
 Node.js version in [`.nvmrc`](.nvmrc).
 
 ```bash
-# .NET: run from backend/. The Identity, Habit and Tracking integration tests start a Postgres
-# container with Testcontainers, so Docker must be reachable.
+# .NET: run from backend/. The Identity, Habit and Tracking integration tests start Postgres (and,
+# for Tracking, DynamoDB Local) containers with Testcontainers, so Docker must be reachable.
 cd backend && dotnet test
 
-# Node workspaces: run from the repository root
+# Node workspaces: run from the repository root. The streak processor's integration tests start
+# DynamoDB Local with testcontainers, so Docker must be reachable here too.
 npm ci
 npm run build
 npm run lint

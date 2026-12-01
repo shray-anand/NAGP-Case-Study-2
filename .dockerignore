@@ -15,7 +15,9 @@
 .idea
 # Not needed by the images built from the repository root (gateway, event-dispatcher, smoke).
 # Service images use backend/ as their own build context.
-backend
+backend/*
+# The dispatcher hosts the Lambda consumers in-process (specs/004-event-pipeline-streaks research R12).
+!backend/lambdas
 docs
 specs
 .specify

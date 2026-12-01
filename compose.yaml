@@ -111,6 +111,11 @@ services:
       # Entries are checked with Habit using the caller's own token (research R10). No
       # depends_on: an unreachable Habit gives a clean 503.
       HabitApi__BaseUrl: http://habit:8080
+      # Streak reads from tracking-streaks with placeholder credentials (specs/004-event-pipeline-streaks
+      # research R8, R9). No depends_on: an unreachable store gives a clean 503.
+      Streaks__ServiceUrl: http://dynamodb-local:8000
+      # DynamoDB Local (a JVM) can pause for a moment under load; the AWS default stays 2000.
+      Streaks__TimeoutMs: 5000
     depends_on:
       secrets-init:
         condition: service_healthy
@@ -214,6 +219,9 @@ services:
   elasticmq:
     image: softwaremill/elasticmq-native:1.7.1
     restart: unless-stopped
+    volumes:
+      # Declares streak-processor-dlq (specs/004-event-pipeline-streaks research R3).
+      - ./infra/local/elasticmq/elasticmq.conf:/opt/elasticmq.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- 'http://localhost:9324/?Action=ListQueues' >/dev/null || exit 1"]
       interval: 5s
@@ -231,12 +239,46 @@ services:
       dockerfile: infra/local/event-dispatcher/Dockerfile
     image: teampulse-event-dispatcher:local
     restart: unless-stopped
+    # Stands in for EventBridge rules and the Lambda platform: it hosts streak-processor in-process,
+    # retries failed deliveries and dead-letters them (specs/004-event-pipeline-streaks research
+    # R2, R3). Settings: data-model.md section 10 there.
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-Information}
+      AWS_REGION: us-east-1
+      # Placeholders, not secrets: DynamoDB Local needs signed requests but ignores the key
+      # (research R9). In AWS these are unset and the function role signs the calls.
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      AWS_ENDPOINT_URL_DYNAMODB: http://dynamodb-local:8000
+      AWS_ENDPOINT_URL_SQS: http://elasticmq:9324
+      # The hosted functions publish StreakUpdated to this same dispatcher.
+      AWS_ENDPOINT_URL_EVENTBRIDGE: http://127.0.0.1:8080
+      EVENT_BUS_NAME: teampulse
+      STREAK_PROCESSOR_TABLE_NAME: tracking-streaks
+      STREAK_PROCESSOR_DEAD_LETTER_QUEUE_URL: http://elasticmq:9324/000000000000/streak-processor-dlq
+      DELIVERY_RETRY_ATTEMPTS: ${DELIVERY_RETRY_ATTEMPTS:-2}
+      DELIVERY_RETRY_BASE_DELAY_MS: ${DELIVERY_RETRY_BASE_DELAY_MS:-2000}
+      INVOKE_TIMEOUT_MS: ${INVOKE_TIMEOUT_MS:-10000}
+      MAX_CONCURRENT_INVOCATIONS: ${MAX_CONCURRENT_INVOCATIONS:-10}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    depends_on:
+      dynamodb-local:
+        condition: service_healthy
+      elasticmq:
+        condition: service_healthy
+    healthcheck:
+      # 127.0.0.1, not localhost: busybox wget tries ::1 first. Healthy only once the routing file,
+      # the handlers and the local tables are ready.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      start_period: 60s
+      retries: 10
     deploy:
       resources:
         limits:
-          memory: 128M
+          # AWS SDK clients and the OpenTelemetry SDK for the hosted functions (research R12).
+          memory: 192M
 
   # --- Telemetry -----------------------------------------------------------------------------------
   otel-collector:

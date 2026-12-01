@@ -22,8 +22,10 @@ register('dispatcher', async (ctx) => {
       headers: { 'X-Amz-Target': 'AWSEvents.PutEvents', 'Content-Type': 'application/x-amz-json-1.1' },
       body: JSON.stringify({
         Entries: [
-          { Source: 'teampulse.tracking', DetailType: 'ActivityLogged', Detail: envelope(), EventBusName: 'teampulse' },
-          { Source: 'teampulse.tracking', DetailType: 'ActivityLogged', Detail: 'not json', EventBusName: 'teampulse' },
+          // An unrouted type: since slice 5, ActivityLogged is delivered to streak-processor, and this
+          // sample's data would be dead-lettered (specs/004-event-pipeline-streaks research R14).
+          { Source: 'teampulse.habit', DetailType: 'HabitCreated', Detail: envelope(), EventBusName: 'teampulse' },
+          { Source: 'teampulse.habit', DetailType: 'HabitCreated', Detail: 'not json', EventBusName: 'teampulse' },
           { Source: 'teampulse.habit', DetailType: 'HabitCompleted', Detail: envelope() },
         ],
       }),

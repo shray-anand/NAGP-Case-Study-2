@@ -1,0 +1,50 @@
+/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+:host {
+  display: block;
+}
+
+.streak {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tp-space-1) var(--tp-space-2);
+  color: var(--tp-color-streak-muted);
+  font-family: var(--tp-font-family-base);
+  font-size: var(--tp-font-size-sm);
+  line-height: var(--tp-font-line-height-base);
+}
+
+.active .current {
+  color: var(--tp-color-streak-active);
+  font-weight: var(--tp-font-weight-bold);
+}
+
+.best {
+  color: var(--tp-color-streak-muted);
+}
+
+/* The loading dot: decorative, so the text alone says what is happening. */
+.dot {
+  display: inline-block;
+  inline-size: var(--tp-space-2);
+  block-size: var(--tp-space-2);
+  border-radius: var(--tp-radius-full);
+  background: var(--tp-color-streak-muted);
+  animation: tp-streak-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes tp-streak-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}

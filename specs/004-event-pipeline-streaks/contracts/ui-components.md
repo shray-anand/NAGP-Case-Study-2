@@ -30,7 +30,7 @@ everything not mentioned here.
 
 **Parts:** `streak`, `best`.
 
-**Tokens** (defined in `src/tokens/tokens.css`, light and dark):
+**Tokens** (defined in `src/tokens/tokens.css`. The library has no dark theme yet, so there are light values only; a dark theme must add both):
 - `--tp-color-streak-active`: the current streak's text. It must reach a 4.5:1 contrast ratio
   against `--tp-color-surface`, which `contrast.test.ts` checks.
 - `--tp-color-streak-muted`: the "no streak" and "unavailable" text. Also 4.5:1.

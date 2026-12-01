@@ -47,6 +47,8 @@ jobs:
       # The app's build, lint and test scripts generate its API types from contracts/openapi first.
       - run: npm run build
       - run: npm run lint
+      # The streak processor's integration tests start DynamoDB Local through testcontainers
+      # (specs/004-event-pipeline-streaks research R14). GitHub-hosted Ubuntu runners have Docker.
       - run: npm test
 
   compose:

@@ -1,4 +1,4 @@
-import { Component, Host, Prop, h } from '@stencil/core';
+import { Component, Element, Host, Prop, State, h } from '@stencil/core';
 
 export type HabitCardVisibility = 'private' | 'team-shared';
 export type HabitCardStatus = 'active' | 'completed' | 'archived';
@@ -11,7 +11,8 @@ const VISIBILITY_LABELS: Record<HabitCardVisibility, string> = {
 /**
  * One habit: its name, activity type, visibility and status, with a slot for actions such as the
  * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
- * The name is rendered as text, never as HTML.
+ * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
+ * description, takes a tp-streak and collapses when empty (specs/004-event-pipeline-streaks).
  */
 @Component({
   tag: 'tp-habit-card',
@@ -34,6 +35,19 @@ export class TpHabitCard {
   /** When set, the heading links here. */
   @Prop() href?: string;
 
+  @Element() el!: HTMLElement;
+
+  /** Whether anything is in the `streak` slot. An empty slot takes no space, not even the grid gap. */
+  @State() hasStreak = false;
+
+  componentWillLoad() {
+    this.hasStreak = Array.from(this.el.children).some((child) => child.getAttribute('slot') === 'streak');
+  }
+
+  private streakSlotChanged(event: Event) {
+    this.hasStreak = (event.target as HTMLSlotElement).assignedElements().length > 0;
+  }
+
   render() {
     const visibility = VISIBILITY_LABELS[this.visibility] ?? VISIBILITY_LABELS.private;
     return (
@@ -52,6 +66,9 @@ export class TpHabitCard {
             </span>
             <span class="visibility">{visibility}</span>
           </p>
+          <div class="streak" hidden={!this.hasStreak}>
+            <slot name="streak" onSlotchange={(event: Event) => this.streakSlotChanged(event)} />
+          </div>
           <div class="description">
             <slot name="description" />
           </div>

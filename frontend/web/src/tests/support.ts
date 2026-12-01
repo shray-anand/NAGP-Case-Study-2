@@ -109,6 +109,13 @@ export function pageOf<T>(items: T[], total = items.length, page = 1, pageSize =
   return json({ items, page, pageSize, total });
 }
 
+/** A promise the test resolves itself, for example to hold a response back. */
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
 /** A Habit body. */
 export function habit(overrides: Record<string, unknown> = {}) {
   return {

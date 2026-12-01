@@ -9,5 +9,6 @@ describe('component registration', () => {
     await init();
 
     expect(customElements.get('tp-progress-ring')).toBeDefined();
+    expect(customElements.get('tp-streak')).toBeDefined();
   });
 });

@@ -65,4 +65,35 @@ describe('habit and tracking client', () => {
     expect(habits.map((h) => h.id)).toEqual(['a', 'b', 'c']);
     expect(call(fetch, 1).url).toBe('/api/habits?status=active&status=completed&status=archived&page=2&pageSize=100');
   });
+
+  // specs/004-event-pipeline-streaks contracts/web-routes.md.
+  it('reads one habit streak for the given day', async () => {
+    const fetch = stubFetch(json({ habitId: 'habit-1', currentStreak: 3, longestStreak: 7 }));
+
+    const streak = await trackingApi.getStreak('habit-1', '2026-11-30');
+
+    expect(streak).toEqual({ habitId: 'habit-1', currentStreak: 3, longestStreak: 7 });
+    expect(call(fetch, 0).url).toBe('/api/tracking/habits/habit-1/streak?today=2026-11-30');
+    expect(call(fetch, 0).init.method).toBe('GET');
+    expect(new Headers(call(fetch, 0).init.headers).get('authorization')).toBe(`Bearer ${session.accessToken}`);
+  });
+
+  it('lists streaks with today, page and page size, leaving out what is not given', async () => {
+    const fetch = stubFetch(page([], 0), page([], 0));
+
+    await trackingApi.listStreaks({ today: '2026-11-30', page: 2, pageSize: 100 });
+    await trackingApi.listStreaks({ today: '2026-11-30' });
+
+    expect(call(fetch, 0).url).toBe('/api/tracking/streaks?today=2026-11-30&page=2&pageSize=100');
+    expect(call(fetch, 1).url).toBe('/api/tracking/streaks?today=2026-11-30');
+  });
+
+  it('maps a streak 503 to an unavailable problem', async () => {
+    stubFetch(problem(503, { title: 'Streaks unavailable' }));
+
+    const error = (await trackingApi.listStreaks({ today: '2026-11-30' }).catch((e: unknown) => e)) as ApiProblem;
+
+    expect(error).toBeInstanceOf(ApiProblem);
+    expect(error.isUnavailable).toBe(true);
+  });
 });

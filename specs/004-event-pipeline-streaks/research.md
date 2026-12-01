@@ -548,3 +548,94 @@ slice 2.
     and needs another published port.
   - **A smoke subcommand:** the smoke container is a test tool, not something an operator should
     have to run to look at a queue.
+
+## R17. Implementation findings
+
+Recorded while implementing (tasks T001, T054, T060, T065).
+
+- **T001, pins:** `AWSSDK.DynamoDBv2` `4.0.110.3` and `AWSSDK.EventBridge` `4.0.101.12` both
+  resolve `AWSSDK.Core` `4.0.103`. No direct pin is needed, and `dotnet build` passes under
+  warnings-as-errors.
+- **Node SDK endpoints (R9):** the AWS SDK for JavaScript v3 reads `AWS_ENDPOINT_URL_DYNAMODB`,
+  `AWS_ENDPOINT_URL_SQS` and `AWS_ENDPOINT_URL_EVENTBRIDGE` as planned. The dispatcher's retry tests
+  drive the real handler with no client options. The SQS client verifies `MD5OfMessageBody` on every
+  `SendMessage`, so a stand-in SQS endpoint must return a real checksum. ElasticMQ does.
+- **ElasticMQ queue URL (R9):** `http://elasticmq:9324/000000000000/streak-processor-dlq`, with
+  `node-address` set to `elasticmq` in `elasticmq.conf`. It works for `SendMessage` and the
+  dead-letter listing.
+- **OpenTelemetry JS 3.x (R11):** `@opentelemetry/sdk-trace` replaces `sdk-trace-base` and
+  `sdk-trace-node`. `TracerProvider` takes `spanProcessors`, processors take `{ exporter }`, and the
+  logs API is in `@opentelemetry/api`. Each hosted function gets its own `service.name`: the consumer
+  module names its tracer after the function, and the dispatcher keeps one provider per name.
+- **Logs in Loki (R11):** OTLP attributes such as `correlationId`, `eventName` and `outcome` become
+  structured metadata. Queries filter with `| correlationId="…"`. Searching the line (`|= "…"`) only
+  matches the message text. The quickstart and the smoke check use the filter form.
+- **Concurrency (R5):** twenty simultaneous deliveries for one habit can exhaust a delivery's 3
+  in-handler attempts. The handler then rejects, and the platform's redelivery succeeds. The
+  integration test models that with redeliveries and ends at the right streak.
+- **Tracking's first DynamoDB call (R8):** in a fresh 192 MB container, the SDK's first call
+  (endpoint resolution, signing, connection) took longer than the 2 s read timeout, so the first
+  streak read answered `503`. `StreakStoreWarmup` makes one throwaway read in the background at
+  startup, never blocking startup or health. Compose also sets `Streaks__TimeoutMs=5000`, because
+  DynamoDB Local (a JVM) can pause under load. The AWS default stays 2000.
+- **T054, restart behaviour (US3-6):** checked by hand on 2026-11-30.
+  - After `docker compose restart event-dispatcher`, the dispatcher reloaded its 1 routing rule and
+    found `tracking-streaks` already there.
+  - An `ActivityLogged` processed before the restart, re-sent with the same `eventId`, was logged as
+    `event_processed` with `outcome: duplicate` and `published: 0`. No new `StreakUpdated` appeared
+    under its correlation ID.
+- **The local stack path:** CLAUDE.md pointed at `/mnt/c/Playground/NAGP/case-study-1`, which no
+  longer holds the repository. Compose now runs from the repository folder, and CLAUDE.md says so.
+- **Concurrency cap in the dispatcher:** the first `streaks-load` runs set off a retry storm.
+  - **What happened:** 50 handlers started at once against DynamoDB Local, which serialises writes
+    (file-backed SQLite with one writer), while 50 clients polled streaks. Attempts passed the 10 s
+    invocation timeout.
+  - **Why it grew:** a timed-out handler can't be stopped in-process (Lambda would kill it), so each
+    retry added load on top of the abandoned attempt.
+  - **The fix:** the dispatcher now runs at most `MAX_CONCURRENT_INVOCATIONS` (default 10) handlers
+    at once, like a Lambda function's reserved concurrency. A delivery beyond that waits for a slot,
+    and its timeout starts only when it runs.
+  - **The poller:** the load check now polls once a second, as the app does. Polling every 250 ms
+    measured the poller, not the pipeline.
+- **T060, one trace (US4-1):** checked through Jaeger 2's `/api/v3` on 2026-11-30. One trace holds:
+  - `gateway /api/tracking/`
+  - Tracking's `PUT …/entries/{activityDate}`
+  - the Habit lookup (`GET /api/habits/{habitId}`)
+  - `deliver ActivityLogged` (event-dispatcher, parent: the `PUT`)
+  - `process ActivityLogged` (streak-processor)
+
+  The outbox publish is not a parent of the delivery. The envelope carries the request's
+  `traceparent`, so the delivery hangs off the `PUT`. There is no separate span for publishing
+  `StreakUpdated`; its envelope carries the processing span's context, so future consumers join the
+  same trace.
+- **A problem from before this slice: Jaeger in Grafana.** Jaeger 2.23 serves its query API under
+  `/api/v3`. The legacy `/api/services` and `/api/traces` that Grafana's Jaeger data source calls
+  answer `404`, so Grafana's Jaeger data source fails its health check. Traces reach Jaeger. Grafana
+  can't show them until the data source is fixed (slice 2's provisioning), outside this slice.
+- **A problem from before this slice: concurrent habit creation.** With 10 members creating habits
+  at once, Habit sometimes answers `500` on a Postgres serialization failure (`40001`) that its
+  serializable unit doesn't absorb. Slice 4's `habits-load` hits it during setup too. `streaks-load`
+  now creates its habits one at a time.
+- **T065, the checks on 2026-11-30:**
+  - `dotnet build`: clean.
+  - `dotnet test` (without the Timing trait): 648 of 648 pass, after the fix to `StreakStoreWarmup`
+    described below.
+  - `npm run build` and `npm run lint`: clean.
+  - `npm test`: 77 (library), 159 (app), 21 (shared module), 39 (streak processor) and 84
+    (dispatcher), all passing.
+  - `docker compose run --rm smoke` (`all`): 66 of 66 steps pass.
+  - **Not met here: `streaks-load` (SC-001, SC-004).** With all 50 members at once, it could not be
+    shown to pass on this machine at the end of the day.
+  - **What was measured:** after a day of test runs, DynamoDB Local's table had grown and single
+    writes were about 3 times slower (a 3-put transaction went from 25 ms to 63 ms, and 10 concurrent
+    ones took 1.3 s). Slice 4's own `habits-load` failed at the same time, with Tracking → Habit
+    lookups timing out and a load average of 9 to 10 on 12 CPUs.
+  - **What did pass:** on a fresh table, earlier the same day, 50 events published at once to the
+    dispatcher produced all 50 `StreakUpdated` within 3.5 s (p95 3.3 s).
+  - **To re-run:** use `streaks-load` on a freshly reset stack (`docker compose down -v`), as the
+    quickstart's section 9 does.
+- **`StreakStoreWarmup` and startup validation:** the first version took the DynamoDB client in its
+  constructor. When the settings were invalid, that made the host fail while resolving its hosted
+  services, and the host's `StopAsync` then threw on a null list instead of failing cleanly. The
+  conformance test `Missing_public_key_fails_startup` caught it. The warm-up now resolves the client
+  only inside its background read.

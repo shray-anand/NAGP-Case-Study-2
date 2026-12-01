@@ -28,7 +28,7 @@ dispatcher calls the target function's handler **after** answering `PutEvents`, 
   attempt) and `getRemainingTimeInMillis()`.
 - A handler **succeeds** when its promise resolves. It **fails** when the promise rejects, or when
   it hasn't settled after `INVOKE_TIMEOUT_MS`.
-- Deliveries are independent. No delivery waits for another, and `PutEvents` never waits for any.
+- Deliveries are independent. `PutEvents` never waits for any. At most `MAX_CONCURRENT_INVOCATIONS` (default 10) handlers run at once, as a Lambda function's reserved concurrency would allow. A delivery beyond that waits for a free slot, and its `INVOKE_TIMEOUT_MS` starts only when it runs.
 
 ## Retries and dead-lettering
 

@@ -43,6 +43,10 @@ starts).
 
    Reload the dashboard after a few seconds: it shows **2-day streak · Best: 2 days**. So do
    `/habits` and the habit's page. The app re-reads by itself only after a log made in the app.
+
+   If the command answers `400`, your time zone is far enough behind UTC that "yesterday" falls
+   before the window: the service counts the habit's creation day in UTC. Log today and yesterday
+   on the next day instead.
 5. Change today to **Missed**. The card shows **No current streak · Best: 1 day**. The longest
    streak follows the entries as they now stand: only yesterday is still done.
 
@@ -112,7 +116,7 @@ never waits for the consumer. Start DynamoDB Local again afterwards.
 
 1. Log a day in the browser and copy the `X-Correlation-ID` response header from the developer
    tools.
-2. Grafana (http://localhost:3000), Explore, Loki: `{service_name=~"tracking|event-dispatcher|streak-processor"} |= "<correlationId>"`.
+2. Grafana (http://localhost:3000), Explore, Loki: `{service_name=~"tracking|event-dispatcher|streak-processor"} | correlationId="<correlationId>"` (the correlation ID is structured metadata, so filter on it rather than searching the line).
    **Expect:**
    - `activity_logged` (tracking)
    - `event_routed` and `event_delivered` (dispatcher)

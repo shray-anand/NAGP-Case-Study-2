@@ -219,7 +219,7 @@ These extend slice 4's data model section 7.
 |---|---|---|---|---|---|
 | `Streaks__TableName` | tracking | no | default | default | no (default `tracking-streaks`). Validated non-empty |
 | `Streaks__ServiceUrl` | tracking | no | Compose env (`http://dynamodb-local:8000`) | **unset** | no. When set: an absolute `http(s)` URL, and placeholder credentials are used (research R9) |
-| `Streaks__TimeoutMs` | tracking | no | default | default | no (default `2000`, range 200–10000) |
+| `Streaks__TimeoutMs` | tracking | no | Compose env (`5000`: DynamoDB Local can pause under load) | default | no (default `2000`, range 200–10000) |
 | `EVENT_BUS_NAME` | dispatcher (hosted functions) | no | Compose env (`teampulse`) | Lambda env (CDK) | yes |
 | `STREAK_PROCESSOR_TABLE_NAME` | streak-processor | no | Compose env (`tracking-streaks`) | Lambda env | yes |
 | `STREAK_PROCESSOR_DEAD_LETTER_QUEUE_URL` | streak-processor, dispatcher | no | Compose env (`http://elasticmq:9324/000000000000/streak-processor-dlq`) | Lambda env | yes |
@@ -229,6 +229,7 @@ These extend slice 4's data model section 7.
 | `DELIVERY_RETRY_ATTEMPTS` | dispatcher | no | default | n/a (async invoke config) | no (default `2`, range 0–5) |
 | `DELIVERY_RETRY_BASE_DELAY_MS` | dispatcher | no | default | n/a | no (default `2000`, range 100–60000) |
 | `INVOKE_TIMEOUT_MS` | dispatcher | no | default | n/a (function timeout, 10 s) | no (default `10000`, range 1000–60000) |
+| `MAX_CONCURRENT_INVOCATIONS` | dispatcher | no | default | n/a (reserved concurrency, slice 9) | no (default `10`, range 1–100). Deliveries beyond it wait for a slot; the timeout starts when one runs (research R17) |
 | `LOCAL_TABLES_FILE` | dispatcher | no | default (`/app/infra/local/dynamodb/tables.json`) | n/a | no |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | dispatcher | no | Compose env (`http://otel-collector:4318`) | n/a | no. Unset → no export |
 
