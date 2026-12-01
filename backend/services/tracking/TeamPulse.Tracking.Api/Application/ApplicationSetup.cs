@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TeamPulse.Tracking.Application.Entries.Commands;
 using TeamPulse.Tracking.Application.Entries.Queries;
+using TeamPulse.Tracking.Application.Streaks.Queries;
 
 namespace TeamPulse.Tracking.Application;
 
@@ -17,6 +18,8 @@ public static class ApplicationSetup
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<LogActivityHandler>();
         services.AddScoped<ListEntriesHandler>();
+        services.AddScoped<GetStreakHandler>();
+        services.AddScoped<ListStreaksHandler>();
         return services;
     }
 

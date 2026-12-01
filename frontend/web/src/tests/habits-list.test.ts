@@ -1,4 +1,5 @@
-// The habit list: URL-driven filters, the debounced search and the cards (specs/003 contracts/web-routes.md, FR-030).
+// The habit list: URL-driven filters, the debounced search and the cards (specs/003 contracts/web-routes.md, FR-030),
+// and the streaks in each card (specs/004 contracts/web-routes.md, FR-023 to FR-025).
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,9 +12,23 @@ vi.mock('$app/state', () => ({ page }));
 
 import HabitsPage from '../routes/(app)/habits/+page.svelte';
 import { session } from '#lib/session.svelte.ts';
-import { habit, pageOf, sessionResponse, stubRoutes } from './support';
+import { localToday } from '#lib/dates.ts';
+import { habit, method, pageOf, problem, sessionResponse, stubRoutes, type Route } from './support';
 
-const lastListUrl = (fetch: ReturnType<typeof stubRoutes>) => String(fetch.mock.calls.at(-1)![0]);
+/** The habit-list requests only, leaving out the streak read. */
+const listUrls = (fetch: ReturnType<typeof stubRoutes>) =>
+  fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/habits'));
+const lastListUrl = (fetch: ReturnType<typeof stubRoutes>) => listUrls(fetch).at(-1)!;
+const streakUrls = (fetch: ReturnType<typeof stubRoutes>) =>
+  fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/tracking/streaks'));
+
+const NO_STREAKS: Route = [method('GET', '/api/tracking/streaks'), () => pageOf([], 0, 1, 100)];
+
+/** The tp-streak in the card of the habit linked as /habits/{id}. */
+function streakOf(container: HTMLElement, id: string) {
+  const el = container.querySelector(`tp-habit-card[href="/habits/${id}"] > tp-streak`)!;
+  return { slot: el.getAttribute('slot'), state: el.getAttribute('state'), current: el.getAttribute('current'), longest: el.getAttribute('longest') };
+}
 
 describe('habit list page', () => {
   beforeEach(() => {
@@ -27,11 +42,11 @@ describe('habit list page', () => {
 
   it('restores every filter from the URL and sends it to the API', async () => {
     page.url = new URL('http://localhost/habits?q=walk&type=exercise&status=active&status=archived&page=2');
-    const fetch = stubRoutes(['/api/habits', () => pageOf([], 0)]);
+    const fetch = stubRoutes(['/api/habits', () => pageOf([], 0)], NO_STREAKS);
 
     render(HabitsPage);
 
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await waitFor(() => expect(listUrls(fetch).length).toBe(1));
     expect(lastListUrl(fetch)).toBe('/api/habits?q=walk&activityType=exercise&status=active&status=archived&page=2&pageSize=20');
     expect((screen.getByLabelText('Search') as HTMLInputElement).value).toBe('walk');
     expect((screen.getByLabelText('Activity type') as HTMLSelectElement).value).toBe('exercise');
@@ -41,9 +56,9 @@ describe('habit list page', () => {
   });
 
   it('writes a type change to the URL without a history entry and reloads', async () => {
-    const fetch = stubRoutes(['/api/habits', () => pageOf([], 0)]);
+    const fetch = stubRoutes(['/api/habits', () => pageOf([], 0)], NO_STREAKS);
     render(HabitsPage);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listUrls(fetch).length).toBe(1));
 
     await fireEvent.change(screen.getByLabelText('Activity type'), { target: { value: 'sleep' } });
 
@@ -52,9 +67,9 @@ describe('habit list page', () => {
   });
 
   it('debounces the search by 250 ms', async () => {
-    const fetch = stubRoutes(['/api/habits', () => pageOf([], 0)]);
+    const fetch = stubRoutes(['/api/habits', () => pageOf([], 0)], NO_STREAKS);
     render(HabitsPage);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listUrls(fetch).length).toBe(1));
 
     await fireEvent.input(screen.getByLabelText('Search'), { target: { value: 'w' } });
     await fireEvent.input(screen.getByLabelText('Search'), { target: { value: 'walk' } });
@@ -65,9 +80,9 @@ describe('habit list page', () => {
   });
 
   it('repeats status in the URL when the archived box is ticked', async () => {
-    const fetch = stubRoutes(['/api/habits', () => pageOf([], 0)]);
+    const fetch = stubRoutes(['/api/habits', () => pageOf([], 0)], NO_STREAKS);
     render(HabitsPage);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listUrls(fetch).length).toBe(1));
 
     await fireEvent.click(screen.getByLabelText('Archived'));
 
@@ -77,7 +92,7 @@ describe('habit list page', () => {
   });
 
   it('shows each habit as a card that links to it', async () => {
-    stubRoutes(['/api/habits', () => pageOf([habit({ id: 'h-1', name: 'Lunchtime walk', activityType: 'exercise', visibility: 'team-shared' })])]);
+    stubRoutes(['/api/habits', () => pageOf([habit({ id: 'h-1', name: 'Lunchtime walk', activityType: 'exercise', visibility: 'team-shared' })])], NO_STREAKS);
 
     const { container } = render(HabitsPage);
 
@@ -88,11 +103,51 @@ describe('habit list page', () => {
   });
 
   it('invites a member with no habits to create one', async () => {
-    stubRoutes(['/api/habits', () => pageOf([], 0)]);
+    stubRoutes(['/api/habits', () => pageOf([], 0)], NO_STREAKS);
 
     render(HabitsPage);
 
     await waitFor(() => expect(screen.getByText(/You have no habits yet/)).toBeTruthy());
     expect(screen.getByRole('link', { name: 'Create your first habit' }).getAttribute('href')).toBe('/habits/new');
+  });
+
+  it('shows each card streak from one read for today, with zeros for a habit that has none, in every status', async () => {
+    const fetch = stubRoutes(
+      ['/api/habits', () => pageOf([habit({ id: 'a' }), habit({ id: 'b', status: 'archived' }), habit({ id: 'c', status: 'completed' })])],
+      [method('GET', '/api/tracking/streaks'), () => pageOf([{ habitId: 'a', currentStreak: 4, longestStreak: 9 }, { habitId: 'b', currentStreak: 0, longestStreak: 2 }], 2, 1, 100)],
+    );
+
+    const { container } = render(HabitsPage);
+
+    await waitFor(() => expect(streakOf(container, 'a').state).toBe('ready'));
+    expect(streakOf(container, 'a')).toEqual({ slot: 'streak', state: 'ready', current: '4', longest: '9' });
+    expect(streakOf(container, 'b')).toEqual({ slot: 'streak', state: 'ready', current: '0', longest: '2' });
+    expect(streakOf(container, 'c')).toEqual({ slot: 'streak', state: 'ready', current: '0', longest: '0' });
+    expect(streakUrls(fetch)).toEqual([`/api/tracking/streaks?today=${localToday()}&page=1&pageSize=100`]);
+  });
+
+  it('marks only the streaks unavailable on a 503, while the cards and filters still work (FR-025)', async () => {
+    const fetch = stubRoutes(['/api/habits', () => pageOf([habit({ id: 'a' })])], [method('GET', '/api/tracking/streaks'), () => problem(503)]);
+
+    const { container } = render(HabitsPage);
+
+    await waitFor(() => expect(streakOf(container, 'a').state).toBe('unavailable'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await fireEvent.change(screen.getByLabelText('Activity type'), { target: { value: 'sleep' } });
+    await waitFor(() => expect(lastListUrl(fetch)).toContain('activityType=sleep'));
+  });
+
+  it('reads the streaks once per visit, not on each filter change', async () => {
+    const fetch = stubRoutes(['/api/habits', () => pageOf([habit({ id: 'a' })])], NO_STREAKS);
+    const { container } = render(HabitsPage);
+    await waitFor(() => expect(streakOf(container, 'a').state).toBe('ready'));
+
+    await fireEvent.change(screen.getByLabelText('Activity type'), { target: { value: 'sleep' } });
+    await waitFor(() => expect(listUrls(fetch).length).toBe(2));
+    await fireEvent.click(screen.getByLabelText('Archived'));
+    await waitFor(() => expect(listUrls(fetch).length).toBe(3));
+
+    expect(streakUrls(fetch).length).toBe(1);
+    expect(streakOf(container, 'a').state).toBe('ready');
   });
 });

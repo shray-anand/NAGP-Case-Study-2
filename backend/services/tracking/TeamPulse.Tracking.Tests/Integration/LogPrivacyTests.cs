@@ -16,6 +16,7 @@ public sealed class LogPrivacyTests(TrackingFactory factory) : IClassFixture<Tra
     {
         ["activity_logged"] = [["activityId", "changed", "habitId"]],
         ["habit_lookup_failed"] = [["habitId", "kind"]],
+        ["streak_read_failed"] = [["kind"]],
         ["event_published"] = [["correlationId", "detailType", "eventId"]],
         ["event_publish_failed"] = [["attempts", "detailType", "errorCode", "eventId"], ["attempts", "batchSize", "detailType", "errorCode"]],
     };

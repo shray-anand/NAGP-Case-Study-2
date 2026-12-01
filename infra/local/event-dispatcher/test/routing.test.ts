@@ -29,7 +29,17 @@ const rule = (name: string, source = 'teampulse.tracking', detailType = 'Activit
 describe('routing file', () => {
   it('loads the shipped contracts/events/routing.json', () => {
     const router = loadRouting(shippedRouting);
-    assert.deepEqual(router.rules, []);
+    // The first rule (specs/004-event-pipeline-streaks data-model.md section 6 RoutingRule).
+    assert.deepEqual(router.rules, [
+      {
+        name: 'activity-logged-to-streak-processor',
+        source: 'teampulse.tracking',
+        detailType: 'ActivityLogged',
+        targets: [{ type: 'lambda', function: 'streak-processor' }],
+      },
+    ]);
+    assert.equal(router.match('teampulse.habit', 'HabitCreated').length, 0);
+    assert.equal(router.match('teampulse.tracking', 'StreakUpdated').length, 0);
   });
 
   it('rejects a schema violation and lists every problem', () => {

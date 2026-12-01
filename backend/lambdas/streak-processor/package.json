@@ -1,0 +1,23 @@
+{
+  "name": "@teampulse/streak-processor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Event Tracking's streak processor: derives streaks from ActivityLogged events (specs/004-event-pipeline-streaks).",
+  "type": "module",
+  "exports": {
+    ".": "./src/handler.ts"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "lint": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1169.0",
+    "@aws-sdk/lib-dynamodb": "3.1169.0",
+    "@teampulse/lambda-shared": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "testcontainers": "12.2.1"
+  }
+}

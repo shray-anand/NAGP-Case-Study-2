@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Amazon.DynamoDBv2.Model;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -13,14 +14,17 @@ using TeamPulse.Tracking.Application.Abstractions;
 using TeamPulse.Tracking.Infrastructure.Persistence;
 using TeamPulse.Tracking.Tests.Integration;
 
-// One Postgres container for the whole assembly; each test class creates its own database.
+// One Postgres container and one DynamoDB Local container for the whole assembly; each test class
+// creates its own database and its own streak table.
 [assembly: AssemblyFixture(typeof(PostgresContainerFixture))]
+[assembly: AssemblyFixture(typeof(DynamoDbContainerFixture))]
 
 namespace TeamPulse.Tracking.Tests.Integration;
 
 /// <summary>
-/// Hosts Event Tracking against its own database in the assembly's Postgres container (research R15),
-/// with <see cref="FakeHabitApi"/> in place of the Habit service, a <see cref="RecordingEventBus"/> in
+/// Hosts Event Tracking against its own database in the assembly's Postgres container (research R15)
+/// and its own streak table in the assembly's DynamoDB Local container (specs/004-event-pipeline-streaks
+/// research R14), with <see cref="FakeHabitApi"/> in place of the Habit service, a <see cref="RecordingEventBus"/> in
 /// place of EventBridge, a clock that starts at noon UTC today and advances in real time, and a
 /// shortened outbox poll and backoff. Disposal fails if any captured log entry or recorded event holds a
 /// registered sensitive value (SC-007).
@@ -41,6 +45,9 @@ public sealed class TrackingFactory : TeamPulseFactory<Program>, IAsyncLifetime
     /// <summary>The web defaults, for reading bodies.</summary>
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The streak list, relative to the host.</summary>
+    public const string StreaksPath = "/api/tracking/streaks";
+
     /// <summary>The assembly's Postgres container.</summary>
     private readonly PostgresContainerFixture _postgres;
 
@@ -51,11 +58,13 @@ public sealed class TrackingFactory : TeamPulseFactory<Program>, IAsyncLifetime
 
     #region Constructors
 
-    /// <summary>A factory with a fresh database, as an xUnit class fixture.</summary>
-    /// <param name="postgres">The assembly's container.</param>
-    public TrackingFactory(PostgresContainerFixture postgres)
+    /// <summary>A factory with a fresh database and streak table, as an xUnit class fixture.</summary>
+    /// <param name="postgres">The assembly's Postgres container.</param>
+    /// <param name="dynamo">The assembly's DynamoDB Local container.</param>
+    public TrackingFactory(PostgresContainerFixture postgres, DynamoDbContainerFixture dynamo)
     {
         _postgres = postgres;
+        Dynamo = dynamo;
     }
 
     #endregion
@@ -64,6 +73,12 @@ public sealed class TrackingFactory : TeamPulseFactory<Program>, IAsyncLifetime
 
     /// <summary>This factory's database, created by <see cref="InitializeAsync"/>.</summary>
     public TestDatabase? Database { get; private set; }
+
+    /// <summary>The assembly's DynamoDB Local container.</summary>
+    public DynamoDbContainerFixture Dynamo { get; }
+
+    /// <summary>This factory's streak table, created by <see cref="InitializeAsync"/>.</summary>
+    public string? StreakTable { get; private set; }
 
     /// <summary>The fake bus every published event lands on.</summary>
     public RecordingEventBus Bus { get; } = new();
@@ -84,12 +99,69 @@ public sealed class TrackingFactory : TeamPulseFactory<Program>, IAsyncLifetime
 
     #region Public methods
 
-    /// <summary>Creates this factory's database before the first test.</summary>
-    /// <returns>A task that completes when the database exists.</returns>
+    /// <summary>Creates this factory's database and streak table before the first test.</summary>
+    /// <returns>A task that completes when both exist.</returns>
     public async ValueTask InitializeAsync()
     {
         Database ??= await TestDatabase.CreateAsync(_postgres, "tracking");
+        StreakTable ??= await Dynamo.CreateTableAsync("tracking-streaks");
     }
+
+    /// <summary>
+    /// Writes a Streak item as <c>streak-processor</c> would (specs/004-event-pipeline-streaks
+    /// data-model.md section 1), plus a day-status item in the same partition that every read must skip.
+    /// </summary>
+    /// <param name="member">The habit owner.</param>
+    /// <param name="habitId">The habit.</param>
+    /// <param name="currentStreak">The processor's current streak.</param>
+    /// <param name="longestStreak">The longest streak.</param>
+    /// <param name="latestDoneDate">The latest done day, or null.</param>
+    /// <returns>A task that completes when both items are written.</returns>
+    public Task SeedStreakAsync(TestMember member, Guid habitId, int currentStreak, int longestStreak, DateOnly? latestDoneDate)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        var partition = new AttributeValue { S = "USER#" + member.UserId.ToString("D", CultureInfo.InvariantCulture) };
+        var habit = habitId.ToString("D", CultureInfo.InvariantCulture);
+        var streak = new Dictionary<string, AttributeValue>
+        {
+            ["pk"] = partition,
+            ["sk"] = new() { S = "STREAK#" + habit },
+            ["userId"] = new() { S = member.UserId.ToString("D", CultureInfo.InvariantCulture) },
+            ["teamId"] = new() { S = member.TeamId.ToString("D", CultureInfo.InvariantCulture) },
+            ["habitId"] = new() { S = habit },
+            ["currentStreak"] = new() { N = currentStreak.ToString(CultureInfo.InvariantCulture) },
+            ["longestStreak"] = new() { N = longestStreak.ToString(CultureInfo.InvariantCulture) },
+            ["version"] = new() { N = "1" },
+            ["updatedAt"] = new() { S = Clock.Start.ToString("O", CultureInfo.InvariantCulture) },
+        };
+        if (latestDoneDate is { } latest)
+        {
+            streak["latestDoneDate"] = new() { S = latest.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
+        }
+
+        var day = new Dictionary<string, AttributeValue>
+        {
+            ["pk"] = partition,
+            ["sk"] = new() { S = $"DAY#{habit}#{DayText(0)}" },
+            ["status"] = new() { S = "done" },
+            ["changedAt"] = new() { S = Clock.Start.ToString("O", CultureInfo.InvariantCulture) },
+            ["eventId"] = new() { S = Guid.NewGuid().ToString("D", CultureInfo.InvariantCulture) },
+        };
+        var table = StreakTable ?? throw new InvalidOperationException("The streak table hasn't been created yet.");
+        return Dynamo.PutItemsAsync(table, [streak, day]);
+    }
+
+    /// <summary>The path of one habit's streak, with <c>today</c> when given.</summary>
+    /// <param name="habitId">The habit.</param>
+    /// <param name="today">The member's day, or null to leave <c>today</c> out.</param>
+    /// <returns>The relative path.</returns>
+    public static string StreakPath(Guid habitId, string? today) =>
+        today is null ? $"/api/tracking/habits/{habitId}/streak" : $"/api/tracking/habits/{habitId}/streak?today={today}";
+
+    /// <summary>A day relative to the service's UTC date, as <c>YYYY-MM-DD</c>.</summary>
+    /// <param name="days">Days after today; negative for earlier.</param>
+    /// <returns>The date text.</returns>
+    public string DayText(int days) => Today.AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>A habit owned by <paramref name="member"/> as the fake Habit answers it, created <paramref name="daysAgo"/> days ago.</summary>
     /// <param name="member">The caller the answer is for (the fake answers every caller the same).</param>
@@ -221,6 +293,11 @@ public sealed class TrackingFactory : TeamPulseFactory<Program>, IAsyncLifetime
             ["Events:ServiceUrl"] = "http://bus.invalid",
             ["HabitApi:BaseUrl"] = "http://habit.test",
             ["HabitApi:TimeoutMs"] = HabitTimeoutMs.ToString(CultureInfo.InvariantCulture),
+            ["Streaks:ServiceUrl"] = Dynamo.ServiceUrl,
+            ["Streaks:TableName"] = StreakTable ?? throw new InvalidOperationException("The streak table hasn't been created yet."),
+            // Generous: every test class shares one DynamoDB Local container, and the SDK's first call
+            // warms up slowly under load. StreakStoreOutageTests sets its own short timeout.
+            ["Streaks:TimeoutMs"] = "10000",
         };
         builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(settings));
         builder.ConfigureTestServices(services =>

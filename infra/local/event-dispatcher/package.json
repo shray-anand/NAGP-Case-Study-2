@@ -2,7 +2,7 @@
   "name": "@teampulse/event-dispatcher",
   "version": "0.1.0",
   "private": true,
-  "description": "Local stand-in for the teampulse EventBridge bus (PutEvents subset).",
+  "description": "Local stand-in for the teampulse EventBridge bus (PutEvents subset) and the Lambda platform: delivery, retries, dead letters.",
   "type": "module",
   "scripts": {
     "start": "node src/server.ts",
@@ -10,6 +10,18 @@
     "lint": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1169.0",
+    "@aws-sdk/client-sqs": "3.1169.0",
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/context-async-hooks": "3.1.1",
+    "@opentelemetry/exporter-logs-otlp-http": "0.301.2",
+    "@opentelemetry/exporter-trace-otlp-http": "0.301.2",
+    "@opentelemetry/resources": "3.1.1",
+    "@opentelemetry/sdk-logs": "3.1.1",
+    "@opentelemetry/sdk-trace": "3.1.1",
+    "@opentelemetry/semantic-conventions": "1.45.0",
+    "@teampulse/lambda-shared": "0.1.0",
+    "@teampulse/streak-processor": "0.1.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1"
   },

@@ -1,0 +1,221 @@
+[
+  {
+    "name": "no entries",
+    "entries": [],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 0, "longestStreak": 0, "latestDoneDate": null },
+      "read": { "currentStreak": 0, "longestStreak": 0 }
+    }
+  },
+  {
+    "name": "one done day today",
+    "entries": [{ "date": "2026-11-30", "status": "done" }],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 1, "longestStreak": 1, "latestDoneDate": "2026-11-30" },
+      "read": { "currentStreak": 1, "longestStreak": 1 }
+    }
+  },
+  {
+    "name": "three consecutive done days ending today",
+    "entries": [
+      { "date": "2026-11-28", "status": "done" },
+      { "date": "2026-11-30", "status": "done" },
+      { "date": "2026-11-29", "status": "done" }
+    ],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 3, "longestStreak": 3, "latestDoneDate": "2026-11-30" },
+      "read": { "currentStreak": 3, "longestStreak": 3 }
+    }
+  },
+  {
+    "name": "three done days ending yesterday, today not logged yet",
+    "entries": [
+      { "date": "2026-11-27", "status": "done" },
+      { "date": "2026-11-28", "status": "done" },
+      { "date": "2026-11-29", "status": "done" }
+    ],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 3, "longestStreak": 3, "latestDoneDate": "2026-11-29" },
+      "read": { "currentStreak": 3, "longestStreak": 3 }
+    }
+  },
+  {
+    "name": "three done days ending yesterday, today missed",
+    "entries": [
+      { "date": "2026-11-27", "status": "done" },
+      { "date": "2026-11-28", "status": "done" },
+      { "date": "2026-11-29", "status": "done" },
+      { "date": "2026-11-30", "status": "missed" }
+    ],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 0, "longestStreak": 3, "latestDoneDate": "2026-11-29" },
+      "read": { "currentStreak": 0, "longestStreak": 3 }
+    }
+  },
+  {
+    "name": "a run ending two days ago has lapsed",
+    "entries": [
+      { "date": "2026-11-26", "status": "done" },
+      { "date": "2026-11-27", "status": "done" },
+      { "date": "2026-11-28", "status": "done" }
+    ],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 3, "longestStreak": 3, "latestDoneDate": "2026-11-28" },
+      "read": { "currentStreak": 0, "longestStreak": 3 }
+    }
+  },
+  {
+    "name": "an unlogged day breaks the run",
+    "entries": [
+      { "date": "2026-11-26", "status": "done" },
+      { "date": "2026-11-27", "status": "done" },
+      { "date": "2026-11-29", "status": "done" },
+      { "date": "2026-11-30", "status": "done" }
+    ],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 2, "longestStreak": 2, "latestDoneDate": "2026-11-30" },
+      "read": { "currentStreak": 2, "longestStreak": 2 }
+    }
+  },
+  {
+    "name": "the unlogged day filled late joins the run",
+    "entries": [
+      { "date": "2026-11-26", "status": "done" },
+      { "date": "2026-11-27", "status": "done" },
+      { "date": "2026-11-28", "status": "done" },
+      { "date": "2026-11-29", "status": "done" },
+      { "date": "2026-11-30", "status": "done" }
+    ],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 5, "longestStreak": 5, "latestDoneDate": "2026-11-30" },
+      "read": { "currentStreak": 5, "longestStreak": 5 }
+    }
+  },
+  {
+    "name": "a done day inside a run changed to missed splits it",
+    "entries": [
+      { "date": "2026-11-25", "status": "done" },
+      { "date": "2026-11-26", "status": "done" },
+      { "date": "2026-11-27", "status": "done" },
+      { "date": "2026-11-28", "status": "missed" },
+      { "date": "2026-11-29", "status": "done" },
+      { "date": "2026-11-30", "status": "done" }
+    ],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 2, "longestStreak": 3, "latestDoneDate": "2026-11-30" },
+      "read": { "currentStreak": 2, "longestStreak": 3 }
+    }
+  },
+  {
+    "name": "a first entry missed gives no streak",
+    "entries": [{ "date": "2026-11-30", "status": "missed" }],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 0, "longestStreak": 0, "latestDoneDate": null },
+      "read": { "currentStreak": 0, "longestStreak": 0 }
+    }
+  },
+  {
+    "name": "an earlier run is the longest",
+    "entries": [
+      { "date": "2026-11-20", "status": "done" },
+      { "date": "2026-11-21", "status": "done" },
+      { "date": "2026-11-22", "status": "done" },
+      { "date": "2026-11-23", "status": "done" },
+      { "date": "2026-11-24", "status": "done" },
+      { "date": "2026-11-25", "status": "missed" },
+      { "date": "2026-11-29", "status": "done" },
+      { "date": "2026-11-30", "status": "done" }
+    ],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 2, "longestStreak": 5, "latestDoneDate": "2026-11-30" },
+      "read": { "currentStreak": 2, "longestStreak": 5 }
+    }
+  },
+  {
+    "name": "a missed day before the latest done day doesn't affect the current streak",
+    "entries": [
+      { "date": "2026-11-28", "status": "missed" },
+      { "date": "2026-11-29", "status": "done" },
+      { "date": "2026-11-30", "status": "done" }
+    ],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 2, "longestStreak": 2, "latestDoneDate": "2026-11-30" },
+      "read": { "currentStreak": 2, "longestStreak": 2 }
+    }
+  },
+  {
+    "name": "missed days after the latest done day end the current streak, and it has lapsed too",
+    "entries": [
+      { "date": "2026-11-25", "status": "done" },
+      { "date": "2026-11-26", "status": "missed" },
+      { "date": "2026-11-27", "status": "missed" }
+    ],
+    "today": "2026-11-30",
+    "expected": {
+      "processor": { "currentStreak": 0, "longestStreak": 1, "latestDoneDate": "2026-11-25" },
+      "read": { "currentStreak": 0, "longestStreak": 1 }
+    }
+  },
+  {
+    "name": "a device a day behind still sees a run ending on its tomorrow as current",
+    "entries": [
+      { "date": "2026-11-29", "status": "done" },
+      { "date": "2026-11-30", "status": "done" }
+    ],
+    "today": "2026-11-29",
+    "expected": {
+      "processor": { "currentStreak": 2, "longestStreak": 2, "latestDoneDate": "2026-11-30" },
+      "read": { "currentStreak": 2, "longestStreak": 2 }
+    }
+  },
+  {
+    "name": "a run across a month boundary",
+    "entries": [
+      { "date": "2026-10-30", "status": "done" },
+      { "date": "2026-10-31", "status": "done" },
+      { "date": "2026-11-01", "status": "done" }
+    ],
+    "today": "2026-11-01",
+    "expected": {
+      "processor": { "currentStreak": 3, "longestStreak": 3, "latestDoneDate": "2026-11-01" },
+      "read": { "currentStreak": 3, "longestStreak": 3 }
+    }
+  },
+  {
+    "name": "a run across a leap day",
+    "entries": [
+      { "date": "2028-02-28", "status": "done" },
+      { "date": "2028-02-29", "status": "done" },
+      { "date": "2028-03-01", "status": "done" }
+    ],
+    "today": "2028-03-02",
+    "expected": {
+      "processor": { "currentStreak": 3, "longestStreak": 3, "latestDoneDate": "2028-03-01" },
+      "read": { "currentStreak": 3, "longestStreak": 3 }
+    }
+  },
+  {
+    "name": "a year boundary, read the day after the run",
+    "entries": [
+      { "date": "2026-12-31", "status": "done" },
+      { "date": "2027-01-01", "status": "done" }
+    ],
+    "today": "2027-01-02",
+    "expected": {
+      "processor": { "currentStreak": 2, "longestStreak": 2, "latestDoneDate": "2027-01-01" },
+      "read": { "currentStreak": 2, "longestStreak": 2 }
+    }
+  }
+]

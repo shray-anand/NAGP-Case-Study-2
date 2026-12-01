@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using TeamPulse.BuildingBlocks.Application;
 using TeamPulse.Tracking.Domain.Entries;
+using TeamPulse.Tracking.Domain.Streaks;
 
 namespace TeamPulse.Tracking.Application.Validation;
 
@@ -167,6 +168,26 @@ public static partial class TrackingFieldRules
         }
 
         return (start, end);
+    }
+
+    /// <summary>
+    /// A streak read's <c>today</c>: required, <c>YYYY-MM-DD</c>, a real date, and within a day of the
+    /// service's UTC date (specs/004-event-pipeline-streaks data-model.md section 8, <see cref="StreakDay"/>).
+    /// </summary>
+    /// <param name="value">The raw value.</param>
+    /// <param name="utcToday">The service's UTC date.</param>
+    /// <param name="errors">Collects the failure.</param>
+    /// <returns>The member's day, or null.</returns>
+    public static DateOnly? Today(string? value, DateOnly utcToday, FieldErrors errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (!TryParseDate(value, out var today) || !StreakDay.Allows(today, utcToday))
+        {
+            errors.Add("today", StreakDay.Message);
+            return null;
+        }
+
+        return today;
     }
 
     /// <summary><c>page</c> (1 or more, default 1) and <c>pageSize</c> (1 to 100, default 20), as slice 3.</summary>

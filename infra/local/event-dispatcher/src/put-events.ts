@@ -1,7 +1,9 @@
 // The PutEvents subset (contracts/event-dispatcher-putevents.md, data-model.md section 7
-// PublishEntry). In this slice the routing outcome is only logged; nothing is delivered (FR-029).
+// PublishEntry). Each accepted entry is returned with the Lambda targets its rules matched; the
+// server delivers them after answering (specs/004-event-pipeline-streaks research R2).
 import { randomUUID } from 'node:crypto';
 import { log } from './log.ts';
+import type { AcceptedEntry } from './delivery.ts';
 import type { RecentEvents } from './recent-events.ts';
 import type { Router } from './routing.ts';
 
@@ -13,6 +15,8 @@ const BUS_NAME = 'teampulse';
 export interface PutEventsResponse {
   status: number;
   body: unknown;
+  /** The accepted entries that matched at least one Lambda target. Not part of the HTTP body. */
+  accepted?: AcceptedEntry[];
 }
 
 type EntryResult = { EventId: string } | { ErrorCode: string; ErrorMessage: string };
@@ -114,10 +118,12 @@ export function handlePutEvents(
   }
 
   let failed = 0;
+  const accepted: AcceptedEntry[] = [];
   const results: EntryResult[] = entries.map((entry: unknown) => {
     try {
       const { source, detailType, detail } = validateEntry(entry);
-      const rules = router.match(source, detailType).map((r) => r.name);
+      const matched = router.match(source, detailType);
+      const rules = matched.map((r) => r.name);
       const metadata = envelopeMetadata(detail);
       if (rules.length > 0) {
         log('Information', 'routing', `Event ${detailType} from ${source} matched ${rules.length} rule(s)`, {
@@ -137,6 +143,12 @@ export function handlePutEvents(
       }
       const eventId = randomUUID();
       recent?.record({ eventBusEventId: eventId, source, detailType, rules, detail });
+      const functions = [
+        ...new Set(matched.flatMap((r) => r.targets.flatMap((t) => (t.type === 'lambda' ? [t.function] : [])))),
+      ];
+      if (functions.length > 0) {
+        accepted.push({ busEventId: eventId, source, detailType, detail, time: new Date(), functions });
+      }
       return { EventId: eventId };
     } catch (error) {
       if (!(error instanceof EntryError)) {
@@ -154,5 +166,5 @@ export function handlePutEvents(
     }
   });
 
-  return { status: 200, body: { FailedEntryCount: failed, Entries: results } };
+  return { status: 200, body: { FailedEntryCount: failed, Entries: results }, accepted };
 }

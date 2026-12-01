@@ -25,13 +25,21 @@ Slice 4 (habits and activity logging, `specs/003-habits-activity-logging/`) is b
 - the dispatcher's local `GET /_local/events`, the `tp-status-badge` and `tp-habit-card` components with the status tokens, the app's habit pages and the dashboard's "Today"
 - the `habits` and `habits-load` smoke checks
 
+Slice 5 (event pipeline and streaks, `specs/004-event-pipeline-streaks/`) is built:
+- the first routing rule (`ActivityLogged` → `streak-processor`) and in-process delivery in the dispatcher: Lambda-shaped events, two retries with growing delays, then the function's dead-letter queue in ElasticMQ (D22), plus `GET /_local/dead-letters`, the local table bootstrap (`infra/local/dynamodb/tables.json`) and OTLP export of the dispatcher's and the hosted functions' logs and spans
+- the Node workspaces `@teampulse/lambda-shared` (`backend/lambdas/shared`, `createConsumer`: envelope checks, the processed-event record with the consumer outbox (D21), publishing, logging, tracing) and `@teampulse/streak-processor`, over `tracking-streaks` in DynamoDB
+- the streak rules written once in `backend/services/tracking/streak-rules/` (`README.md` and `cases.json`), tested by both the Lambda and Tracking
+- Tracking's streak reads (`GET /api/tracking/habits/{habitId}/streak`, `GET /api/tracking/streaks`, both with `today`) behind `IStreakQueries`, and `DynamoDbContainerFixture` in `TeamPulse.BuildingBlocks.Testing`
+- the `tp-streak` component, the `streak` slot on `tp-habit-card`, and streaks on the dashboard, the habit list and the habit page
+- the `streaks` and `streaks-load` smoke checks
+
 Keep the commands below accurate when they change.
 
 ## Commands
 
 **.NET** (run from `backend/`, because `global.json` is found from the working directory):
 - `dotnet build`. Warnings are errors.
-- `dotnet test`: every test project, on Microsoft.Testing.Platform. The Identity, Habit and Tracking integration tests start a Postgres container with Testcontainers (one per test assembly), so Docker must be reachable: on this machine set `DOCKER_HOST=tcp://localhost:2375` with the WSL daemon listening there (`specs/002-identity/quickstart.md`, prerequisites). Without a daemon listener, a small forwarder run from a WSL shell works too: anything that pipes `127.0.0.1:2375` to `/var/run/docker.sock`.
+- `dotnet test`: every test project, on Microsoft.Testing.Platform. The Identity, Habit and Tracking integration tests start a Postgres container with Testcontainers (one per test assembly), and Tracking's also start DynamoDB Local, so Docker must be reachable: on this machine set `DOCKER_HOST=tcp://localhost:2375` with the WSL daemon listening there (`specs/002-identity/quickstart.md`, prerequisites). Without a daemon listener, a small forwarder run from a WSL shell works too: anything that pipes `127.0.0.1:2375` to `/var/run/docker.sock`. WSL has `python3` but no `socat`, so an `asyncio` forwarder of about 30 lines does it.
 - `dotnet tool restore` once, for `dotnet-ef` (`backend/.config/dotnet-tools.json`). New migration, per service (`identity`, `habit`, `tracking`): `dotnet ef migrations add <Name> --project services/<service>/TeamPulse.<Service>.Api --output-dir Infrastructure/Persistence/Migrations`, for example `--project services/habit/TeamPulse.Habit.Api`. Check for a forgotten migration with `dotnet ef migrations has-pending-model-changes --project services/<service>/TeamPulse.<Service>.Api`.
 - One project: `dotnet test --project building-blocks/TeamPulse.BuildingBlocks.Tests`.
 - One test or class (xUnit v3 filter): `dotnet test --project building-blocks/TeamPulse.BuildingBlocks.Tests --filter-class "*TokenValidationTests"` or `--filter-method "*missing_token*"`.
@@ -42,16 +50,20 @@ Keep the commands below accurate when they change.
 - `npm run lint`: `svelte-check` for the app, `tsc` for the rest.
 - The app's `build`, `lint` and `test` scripts run `generate` first: `openapi-typescript` writes `src/lib/api/generated/identity.d.ts` (git-ignored) from `contracts/openapi/identity.yaml`.
 - SvelteKit 3 has no `$lib` alias. The app imports its own modules through the package.json subpath import `#lib/*`, with explicit extensions: `#lib/session.svelte.ts`, `#lib/components/FormField.svelte`.
-- `npm test`.
-- One workspace: `npm test -w @teampulse/web`. The other workspaces are `@teampulse/ui-components`, `@teampulse/event-dispatcher` and `@teampulse/smoke`.
-- One test file: `npx vitest run src/tests/layout.test.ts` in `frontend/web/`, or `node --test test/routing.test.ts` in `infra/local/event-dispatcher/`.
+- `npm test`. The streak processor's integration tests start DynamoDB Local with `testcontainers`, so `npm test` also needs Docker (`DOCKER_HOST=tcp://localhost:2375` on this machine, as for `dotnet test`).
+- One workspace: `npm test -w @teampulse/web`. The other workspaces are `@teampulse/ui-components`, `@teampulse/lambda-shared`, `@teampulse/streak-processor`, `@teampulse/event-dispatcher` and `@teampulse/smoke`.
+- One test file: `npx vitest run src/tests/layout.test.ts` in `frontend/web/`, or `node --test test/routing.test.ts` in `infra/local/event-dispatcher/` (the same in `backend/lambdas/*`). The streak processor's property test takes `STREAK_PROPERTY_SEED` to rerun one seed.
+- Lambda code is TypeScript run through Node's type stripping, like the dispatcher. A Lambda imports the shared module by package name (`@teampulse/lambda-shared`): Node resolves the workspace link to its real path, where type stripping applies. Per-function settings are prefixed with the function's name (`STREAK_PROCESSOR_TABLE_NAME`), because locally all functions share the dispatcher's environment.
 - Library preview: `npm run start -w @teampulse/ui-components`, at http://localhost:3333.
 - The app's `test` script goes through `frontend/web/scripts/vitest.mjs`. It fixes a lower-case drive letter in the working directory on Windows, which otherwise makes Node load Vite twice.
 
-**Local stack.** Docker on this machine runs inside WSL (Ubuntu-24.04). Run compose from a WSL shell in `/mnt/c/Playground/NAGP/case-study-1`, or as `wsl -d Ubuntu-24.04 --cd /mnt/c/Playground/NAGP/case-study-1 -- docker compose …`:
+**Local stack.** Docker on this machine runs inside WSL (Ubuntu-24.04). Run compose from a WSL shell in the repository folder, `/mnt/c/Users/shrayanand/OneDrive - Nagarro/Documents/NAGP/ShrayAnand_3182153_TeamPulse`, or as `wsl -d Ubuntu-24.04 --cd "<that folder>" -- docker compose …`. From Git Bash, prefix `MSYS_NO_PATHCONV=1`, or Git Bash rewrites the `/mnt/c/...` path:
 - `docker compose up -d --wait`. Add `--build` after code changes.
-- `docker compose run --rm smoke [all|health|gateway|db-isolation|api|correlation|dispatcher|identity|habits]`. `smoke signin-load` (50 sign-ins at once) and `smoke habits-load` (50 day-logs at once, p95 under 2 s) run only when named.
+- `docker compose run --rm smoke [all|health|gateway|db-isolation|api|correlation|dispatcher|identity|habits|streaks]`. `smoke signin-load` (50 sign-ins at once), `smoke habits-load` (50 day-logs at once, p95 under 2 s) and `smoke streaks-load` (10 day-logs followed to `StreakUpdated` within 10 s, streak readable within 5 s at p95; `STREAKS_LOAD_MEMBERS` changes the number, but DynamoDB Local manages only about 8–16 writes a second) run only when named.
 - What the event bus received: the dispatcher keeps its last 500 accepted entries at `GET http://event-dispatcher:8080/_local/events` (filters `correlationId`, `detailType`, `limit`), reachable only inside the Compose network: `docker compose exec -T event-dispatcher node -e "fetch('http://127.0.0.1:8080/_local/events?limit=5').then(r=>r.text()).then(console.log)"`.
+- What a consumer couldn't process: `GET http://event-dispatcher:8080/_local/dead-letters?function=streak-processor` peeks at its dead-letter queue (nothing is removed), with the same `docker compose exec -T event-dispatcher node -e "fetch(...)"` pattern.
+- Past days for streak checks are seeded by publishing `ActivityLogged` straight to the dispatcher (`infra/local/smoke/src/bus-seed.ts`), because the logging window allows nothing before the day before a habit's creation.
+- In Loki, OTLP attributes such as `correlationId` and `eventName` are structured metadata: filter with `{service_name="streak-processor"} | correlationId="…"`, not `|= "…"`.
 - The initial administrator is `admin@teampulse.local`. Its password: `docker compose exec identity cat /run/secrets/teampulse/InitialAdmin__Password`.
 - WSL stops an idle distro when no `wsl` session is attached, which restarts Docker and the stack. Keep a WSL shell open while the stack should stay up.
 - `docker compose down`: keeps data and secrets. `docker compose down -v`: full reset.
@@ -89,6 +101,10 @@ Chosen stack (constitution v1.3.0). The versions were pinned in `specs/001-platf
 - **Habits slice additions** (`specs/003-habits-activity-logging/research.md`, R1 and R18):
   - `AWSSDK.EventBridge` 4.0.101.12 for the outbox publisher, referenced by `TeamPulse.BuildingBlocks.Persistence`. `AWSSDK.Core` comes in transitively (4.0.103) and needs no pin. Locally the client points at the dispatcher (`Events__ServiceUrl`) with anonymous credentials; in AWS it uses the region and the task role.
   - `Testcontainers.PostgreSql` is referenced by `TeamPulse.BuildingBlocks.Testing`, not by the service test projects.
+- **Event pipeline slice additions** (`specs/004-event-pipeline-streaks/research.md`, R1 and R17):
+  - .NET: `AWSSDK.DynamoDBv2` 4.0.110.3 for Tracking's streak reads (same `AWSSDK.Core` 4.0.103 as EventBridge; stay on the 4.0 line, 4.1 needs Core 4.1), and `Testcontainers.DynamoDb` 4.16.0 in `TeamPulse.BuildingBlocks.Testing`. Locally Tracking uses `Streaks__ServiceUrl` with placeholder credentials (`local`/`local`): DynamoDB Local needs signed requests, so slice 4's anonymous credentials don't work there.
+  - Node: `@aws-sdk/*` 3.1169.0 (one version for every client), `@opentelemetry/api` 1.10.0 in Lambda code, and in the dispatcher the OpenTelemetry JS 3.x SDK: `sdk-trace`, `sdk-logs`, `resources` and `context-async-hooks` 3.1.1 with the OTLP HTTP exporters 0.301.2. In 3.x, `sdk-trace` replaces `sdk-trace-base` and `sdk-trace-node`, processors take `{ exporter }`, and the logs API is in `@opentelemetry/api`. `testcontainers` 12.2.1 for the streak processor's tests.
+  - The JS SDK reads `AWS_ENDPOINT_URL_DYNAMODB`, `_SQS` and `_EVENTBRIDGE`, so Lambda code has no local branch. The SQS client verifies `MD5OfMessageBody`, so a stand-in SQS endpoint in a test must return a real one.
 - **Local infrastructure images:** nginx 1.30.8 (`-otel`), postgres 18.6, DynamoDB Local 3.3.2, ElasticMQ 1.7.1, OTel Collector contrib 0.165.0, Jaeger 2.23.0, Loki 3.7.9 and Grafana 13.3.1.
 
 The authoritative inputs are:
@@ -143,7 +159,8 @@ These apply to every C# file in `backend/`. EF Core migrations (generated) are e
   - `Infrastructure/`: EF Core, repositories and read-side queries.
   - `Api/`: endpoint mapping, request records, and mapping results to responses.
     - `Api/<Feature>/`: the endpoints. `Api/<Feature>/Contracts/`: the request and response records, mapped from the application models.
-- **Data access is EF Core only:** LINQ, `ExecuteUpdate` and `ExecuteDelete`. No raw SQL (`FromSql`, `ExecuteSql`, `SqlQuery`) and no hand-opened `NpgsqlConnection` in services or libraries. For a value object that queries must filter on as text, map it as a complex property. For a check that spans rows, use `ExecuteSerializableAsync` (serializable transaction, retried on 40001). Identity's administrator-change lock and sign-in throttle still use `ExecuteSql`, from slice 3; replace them when Identity is next changed.
+- **Relational data access is EF Core only:** LINQ, `ExecuteUpdate` and `ExecuteDelete`. No raw SQL (`FromSql`, `ExecuteSql`, `SqlQuery`) and no hand-opened `NpgsqlConnection` in services or libraries. For a value object that queries must filter on as text, map it as a complex property. For a check that spans rows, use `ExecuteSerializableAsync` (serializable transaction, retried on 40001). Identity's administrator-change lock and sign-in throttle still use `ExecuteSql`, from slice 3; replace them when Identity is next changed.
+- **DynamoDB is read through the AWS SDK behind an application port** (for example Tracking's `IStreakQueries`, implemented in `Infrastructure/Streaks/`). Keys come from the caller's `sub` only. Store failures become a "store unavailable" exception that handlers map to `503`.
 - Shared plumbing lives in two libraries:
   - `building-blocks/TeamPulse.BuildingBlocks`: ASP.NET Core only.
   - `building-blocks/TeamPulse.BuildingBlocks.Persistence`: EF Core and Npgsql.

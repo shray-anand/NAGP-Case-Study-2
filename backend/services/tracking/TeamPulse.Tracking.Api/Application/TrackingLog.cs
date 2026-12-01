@@ -33,5 +33,15 @@ public static partial class TrackingLog
         Message = "Looking up habit {habitId} failed ({kind})")]
     public static partial void HabitLookupFailed(ILogger logger, Guid habitId, string kind);
 
+    /// <summary>
+    /// A streak read couldn't reach the streak store, so it answered <c>503</c>
+    /// (specs/004-event-pipeline-streaks data-model.md section 9). Carries no streak value.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="kind"><c>timeout</c>, <c>unreachable</c>, <c>missing_table</c> or <c>error</c>.</param>
+    [LoggerMessage(EventId = 4003, EventName = "streak_read_failed", Level = LogLevel.Warning,
+        Message = "Reading streaks failed ({kind})")]
+    public static partial void StreakReadFailed(ILogger logger, string kind);
+
     #endregion
 }

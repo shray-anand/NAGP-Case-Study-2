@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:teampulse:contracts:events:StreakUpdated",
+  "title": "StreakUpdated data",
+  "description": "Published by streak-processor (Event Tracking's Lambda) when a processed ActivityLogged changes a habit's current or longest streak. A change that leaves both values as they were publishes nothing, and so does a streak lapsing because the member stopped logging: whether a streak is still current on the member's calendar is decided when it is read (specs/004-event-pipeline-streaks research R7). A redelivered event may republish the same StreakUpdated with the same envelope eventId, so consumers deduplicate by eventId. This schema constrains the envelope's `data` (envelope.schema.json). Identifiers and counts only: never a habit name or description (constitution Principle I).",
+  "x-source": "teampulse.tracking",
+  "x-detail-type": "StreakUpdated",
+  "x-schema-version": 1,
+  "type": "object",
+  "required": ["userId", "teamId", "habitId", "currentStreak", "longestStreak"],
+  "additionalProperties": false,
+  "properties": {
+    "userId": {
+      "description": "The habit owner (token `sub`).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "teamId": {
+      "description": "The owner's team, from the ActivityLogged that caused this event.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "habitId": {
+      "description": "The habit.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "currentStreak": {
+      "description": "Days in the run of consecutive done days that ends on the habit's latest done day, as the entries stand after this change. 0 when there is no done day, or when a missed day is logged after the latest done day. Not adjusted for time passing: a run whose latest done day is before the member's yesterday still has its length here, and reads show it as 0.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "longestStreak": {
+      "description": "Days in the longest run of consecutive done days in the habit's entries as they now stand. Always at least currentStreak. A correction can lower it.",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

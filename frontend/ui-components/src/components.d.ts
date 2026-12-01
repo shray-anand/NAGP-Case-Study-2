@@ -8,14 +8,17 @@ import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
 import { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/tp-habit-card";
 import { ProgressRingSize } from "./components/tp-progress-ring/tp-progress-ring";
 import { BadgeStatus } from "./components/tp-status-badge/tp-status-badge";
+import { StreakState } from "./components/tp-streak/tp-streak";
 export { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/tp-habit-card";
 export { ProgressRingSize } from "./components/tp-progress-ring/tp-progress-ring";
 export { BadgeStatus } from "./components/tp-status-badge/tp-status-badge";
+export { StreakState } from "./components/tp-streak/tp-streak";
 export namespace Components {
     /**
      * One habit: its name, activity type, visibility and status, with a slot for actions such as the
      * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
-     * The name is rendered as text, never as HTML.
+     * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
+     * description, takes a tp-streak and collapses when empty (specs/004-event-pipeline-streaks).
      */
     interface TpHabitCard {
         /**
@@ -75,12 +78,35 @@ export namespace Components {
          */
         "status": BadgeStatus;
     }
+    /**
+     * A habit's current and longest streak in days (specs/004-event-pipeline-streaks
+     * contracts/ui-components.md). Every state has its own words, so colour is never the only signal,
+     * and the text sits in a polite live region so an update after logging is announced once.
+     */
+    interface TpStreak {
+        /**
+          * The current streak in days. Negative or non-integer values render as 0.
+          * @default 0
+         */
+        "current": number;
+        /**
+          * The longest streak in days. Rendered as at least `current`.
+          * @default 0
+         */
+        "longest": number;
+        /**
+          * What to show: the streak, a loading text, or that streaks can't be read right now.
+          * @default 'ready'
+         */
+        "state": StreakState;
+    }
 }
 declare global {
     /**
      * One habit: its name, activity type, visibility and status, with a slot for actions such as the
      * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
-     * The name is rendered as text, never as HTML.
+     * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
+     * description, takes a tp-streak and collapses when empty (specs/004-event-pipeline-streaks).
      */
     interface HTMLTpHabitCardElement extends Components.TpHabitCard, HTMLStencilElement {
     }
@@ -108,10 +134,22 @@ declare global {
         prototype: HTMLTpStatusBadgeElement;
         new (): HTMLTpStatusBadgeElement;
     };
+    /**
+     * A habit's current and longest streak in days (specs/004-event-pipeline-streaks
+     * contracts/ui-components.md). Every state has its own words, so colour is never the only signal,
+     * and the text sits in a polite live region so an update after logging is announced once.
+     */
+    interface HTMLTpStreakElement extends Components.TpStreak, HTMLStencilElement {
+    }
+    var HTMLTpStreakElement: {
+        prototype: HTMLTpStreakElement;
+        new (): HTMLTpStreakElement;
+    };
     interface HTMLElementTagNameMap {
         "tp-habit-card": HTMLTpHabitCardElement;
         "tp-progress-ring": HTMLTpProgressRingElement;
         "tp-status-badge": HTMLTpStatusBadgeElement;
+        "tp-streak": HTMLTpStreakElement;
     }
 }
 declare namespace LocalJSX {
@@ -120,7 +158,8 @@ declare namespace LocalJSX {
     /**
      * One habit: its name, activity type, visibility and status, with a slot for actions such as the
      * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
-     * The name is rendered as text, never as HTML.
+     * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
+     * description, takes a tp-streak and collapses when empty (specs/004-event-pipeline-streaks).
      */
     interface TpHabitCard {
         /**
@@ -180,6 +219,28 @@ declare namespace LocalJSX {
          */
         "status": BadgeStatus;
     }
+    /**
+     * A habit's current and longest streak in days (specs/004-event-pipeline-streaks
+     * contracts/ui-components.md). Every state has its own words, so colour is never the only signal,
+     * and the text sits in a polite live region so an update after logging is announced once.
+     */
+    interface TpStreak {
+        /**
+          * The current streak in days. Negative or non-integer values render as 0.
+          * @default 0
+         */
+        "current"?: number;
+        /**
+          * The longest streak in days. Rendered as at least `current`.
+          * @default 0
+         */
+        "longest"?: number;
+        /**
+          * What to show: the streak, a loading text, or that streaks can't be read right now.
+          * @default 'ready'
+         */
+        "state"?: StreakState;
+    }
 
     interface TpHabitCardAttributes {
         "heading": string;
@@ -197,11 +258,17 @@ declare namespace LocalJSX {
         "status": BadgeStatus;
         "label": string;
     }
+    interface TpStreakAttributes {
+        "current": number;
+        "longest": number;
+        "state": StreakState;
+    }
 
     interface IntrinsicElements {
         "tp-habit-card": Omit<TpHabitCard, keyof TpHabitCardAttributes> & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes]?: TpHabitCard[K] } & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes as `attr:${K}`]?: TpHabitCardAttributes[K] } & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes as `prop:${K}`]?: TpHabitCard[K] } & OneOf<"heading", TpHabitCard["heading"], TpHabitCardAttributes["heading"]> & OneOf<"activityType", TpHabitCard["activityType"], TpHabitCardAttributes["activityType"]>;
         "tp-progress-ring": Omit<TpProgressRing, keyof TpProgressRingAttributes> & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes]?: TpProgressRing[K] } & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes as `attr:${K}`]?: TpProgressRingAttributes[K] } & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes as `prop:${K}`]?: TpProgressRing[K] } & OneOf<"label", TpProgressRing["label"], TpProgressRingAttributes["label"]>;
         "tp-status-badge": Omit<TpStatusBadge, keyof TpStatusBadgeAttributes> & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes]?: TpStatusBadge[K] } & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes as `attr:${K}`]?: TpStatusBadgeAttributes[K] } & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes as `prop:${K}`]?: TpStatusBadge[K] } & OneOf<"status", TpStatusBadge["status"], TpStatusBadgeAttributes["status"]>;
+        "tp-streak": Omit<TpStreak, keyof TpStreakAttributes> & { [K in keyof TpStreak & keyof TpStreakAttributes]?: TpStreak[K] } & { [K in keyof TpStreak & keyof TpStreakAttributes as `attr:${K}`]?: TpStreakAttributes[K] } & { [K in keyof TpStreak & keyof TpStreakAttributes as `prop:${K}`]?: TpStreak[K] };
     }
 }
 export { LocalJSX as JSX };
@@ -211,7 +278,8 @@ declare module "@stencil/core" {
             /**
              * One habit: its name, activity type, visibility and status, with a slot for actions such as the
              * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
-             * The name is rendered as text, never as HTML.
+             * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
+             * description, takes a tp-streak and collapses when empty (specs/004-event-pipeline-streaks).
              */
             "tp-habit-card": LocalJSX.IntrinsicElements["tp-habit-card"] & JSXBase.HTMLAttributes<HTMLTpHabitCardElement>;
             /**
@@ -224,6 +292,12 @@ declare module "@stencil/core" {
              * contracts/ui-components.md). Colours come from the --tp-color-status-* tokens.
              */
             "tp-status-badge": LocalJSX.IntrinsicElements["tp-status-badge"] & JSXBase.HTMLAttributes<HTMLTpStatusBadgeElement>;
+            /**
+             * A habit's current and longest streak in days (specs/004-event-pipeline-streaks
+             * contracts/ui-components.md). Every state has its own words, so colour is never the only signal,
+             * and the text sits in a polite live region so an update after logging is announced once.
+             */
+            "tp-streak": LocalJSX.IntrinsicElements["tp-streak"] & JSXBase.HTMLAttributes<HTMLTpStreakElement>;
         }
     }
 }

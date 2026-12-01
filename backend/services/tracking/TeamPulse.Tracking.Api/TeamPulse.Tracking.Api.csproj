@@ -5,6 +5,8 @@
   <ItemGroup>
     <!-- EF Core and Npgsql come from BuildingBlocks.Persistence; Design is for dotnet-ef only. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <!-- Streak reads from tracking-streaks (specs/004-event-pipeline-streaks research R8). -->
+    <PackageReference Include="AWSSDK.DynamoDBv2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks\TeamPulse.BuildingBlocks.csproj" />

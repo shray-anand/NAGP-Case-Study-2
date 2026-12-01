@@ -17,6 +17,8 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <!-- Event publishing (habits slice, specs/003-habits-activity-logging/research.md R1) -->
     <PackageVersion Include="AWSSDK.EventBridge" Version="4.0.101.12" />
+    <!-- Streak reads (event pipeline slice, specs/004-event-pipeline-streaks/research.md R1). Same AWSSDK.Core line as EventBridge. -->
+    <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.0.110.3" />
     <!-- OpenTelemetry -->
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />
@@ -29,5 +31,6 @@
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.3" />
     <PackageVersion Include="xunit.v3.assert" Version="4.0.3" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
+    <PackageVersion Include="Testcontainers.DynamoDb" Version="4.16.0" />
   </ItemGroup>
 </Project>

@@ -21,12 +21,12 @@ public static class EntryEndpoints
     public static void Map(RouteGroupBuilder tracking)
     {
         ArgumentNullException.ThrowIfNull(tracking);
-        tracking.MapPut("/habits/{habitId:guid}/entries/{activityDate}", LogAsync).WithName("logActivity")
+        tracking.MapPut("/habits/{habitId:guid}/entries/{activityDate}", LogAsync).WithName("logActivity").WithTags("Entries")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
-        tracking.MapGet("/entries", ListAsync).WithName("listEntries");
+        tracking.MapGet("/entries", ListAsync).WithName("listEntries").WithTags("Entries");
     }
 
     #endregion

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { page } from '$app/state';
   import {
     ApiProblem,
@@ -7,6 +8,7 @@
     trackingApi,
     type ActivityEntry,
     type Habit,
+    type Streak,
     type Visibility,
   } from '#lib/api/client.ts';
   import { activityTypeLabel } from '#lib/activity-types.ts';
@@ -14,6 +16,7 @@
   import ErrorSummary from '#lib/components/ErrorSummary.svelte';
   import FormField from '#lib/components/FormField.svelte';
   import { dayLabel, localToday, loggableDays } from '#lib/dates.ts';
+  import { watchStreak } from '#lib/streaks.ts';
 
   const NOT_FOUND = "This habit doesn't exist or isn't shared with you.";
   const labels = { name: 'Name', description: 'Description', visibility: 'Who can see it' };
@@ -26,6 +29,15 @@
   let loadError = $state<string | null>(null);
   let entries = $state<Record<string, ActivityEntry>>({});
   let entriesError = $state<string | null>(null);
+
+  // The owner's streak for this habit (specs/004-event-pipeline-streaks data-model.md section 11).
+  // A failed read marks only the streak unavailable: the days and the form still work (FR-025).
+  let streak = $state<Streak | null>(null);
+  let streakState = $state<'loading' | 'ready' | 'unavailable'>('loading');
+  /** The watch after a log: aborted by the next log, a reload and leaving the page. */
+  let watch: AbortController | null = null;
+  /** A day was logged while the streak was loading: the reading may predate it, so it is watched once loaded. */
+  let watchAfterLoad = false;
 
   let name = $state('');
   let description = $state('');
@@ -43,7 +55,13 @@
     void load(habitId);
   });
 
+  onDestroy(() => {
+    watchAfterLoad = false;
+    stopWatch();
+  });
+
   async function load(id: string) {
+    stopWatch();
     loadError = null;
     notFound = false;
     try {
@@ -58,8 +76,66 @@
       return;
     }
     if (habit?.ownedByCaller) {
-      await loadEntries();
+      await Promise.all([loadEntries(), loadStreak(id)]);
     }
+  }
+
+  async function loadStreak(id: string) {
+    streak = null;
+    streakState = 'loading';
+    watchAfterLoad = false;
+    try {
+      const value = await trackingApi.getStreak(id, today);
+      if (id === habit?.id) {
+        streak = value;
+        streakState = 'ready';
+      }
+    } catch {
+      if (id === habit?.id) {
+        streakState = 'unavailable';
+      }
+    }
+    if (id === habit?.id && watchAfterLoad) {
+      watchAfterLoad = false;
+      void refreshStreak(true);
+    }
+  }
+
+  function stopWatch() {
+    watch?.abort();
+    watch = null;
+  }
+
+  // The streak trails the log by a few seconds: re-read it until it changes (clarification Q4).
+  // When the baseline may be out of date (an earlier watch hadn't seen its change yet, or the streak
+  // was loading during the log), the first change may not be this log's: the watch then follows
+  // every reading until its timeout, so the page ends on the latest value.
+  async function refreshStreak(outdatedBaseline = false) {
+    if (habit && streakState === 'loading') {
+      watchAfterLoad = true;
+      return;
+    }
+    if (!habit || !streak || streakState !== 'ready') {
+      return;
+    }
+    const running = watch !== null;
+    stopWatch();
+    const current = new AbortController();
+    watch = current;
+    const show = (value: Streak) => {
+      if (!current.signal.aborted) {
+        streak = value;
+      }
+    };
+    const next = await watchStreak(habit.id, streak, today, {
+      signal: current.signal,
+      ...(outdatedBaseline || running ? { follow: show } : {}),
+    });
+    if (current.signal.aborted) {
+      return;
+    }
+    watch = null;
+    show(next);
   }
 
   function show(value: Habit) {
@@ -138,6 +214,7 @@
 
   function logged(entry: ActivityEntry) {
     entries[entry.activityDate] = entry;
+    void refreshStreak();
   }
 
   // A 409 means the habit is no longer active: reload it so the page shows its real status.
@@ -163,6 +240,9 @@
   <div class="title">
     <h1>{habit.name}</h1>
     <tp-status-badge status={habit.status}></tp-status-badge>
+    {#if habit.ownedByCaller}
+      <tp-streak state={streakState} current={streak?.currentStreak ?? 0} longest={streak?.longestStreak ?? 0}></tp-streak>
+    {/if}
   </div>
   <p class="meta">
     {activityTypeLabel(habit.activityType)} · {habit.visibility === 'team-shared' ? 'Shared with team' : 'Private'}

@@ -1,9 +1,19 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { ApiProblem, GENERIC_ERROR, habitApi, type ActivityType, type HabitPage, type HabitStatus } from '#lib/api/client.ts';
+  import {
+    ApiProblem,
+    GENERIC_ERROR,
+    habitApi,
+    type ActivityType,
+    type HabitPage,
+    type HabitStatus,
+    type Streak,
+  } from '#lib/api/client.ts';
   import { ACTIVITY_TYPE_LABELS, ACTIVITY_TYPES, activityTypeLabel } from '#lib/activity-types.ts';
+  import { localToday } from '#lib/dates.ts';
+  import { loadStreaks, noStreak } from '#lib/streaks.ts';
   import {
     DEFAULT_HABIT_STATUSES,
     HABIT_STATUSES,
@@ -24,6 +34,20 @@
   let loadError = $state<string | null>(null);
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let latestRequest = 0;
+
+  // Streaks (specs/004-event-pipeline-streaks data-model.md section 11): read once per visit, not
+  // per filter change. A failed read marks only the streaks unavailable (FR-025).
+  let streaks = $state<Map<string, Streak>>(new Map());
+  let streaksState = $state<'loading' | 'ready' | 'unavailable'>('loading');
+
+  onMount(async () => {
+    try {
+      streaks = await loadStreaks(localToday());
+      streaksState = 'ready';
+    } catch {
+      streaksState = 'unavailable';
+    }
+  });
 
   const lastPage = $derived(habits ? Math.max(1, Math.ceil(habits.total / habits.pageSize)) : 1);
   const filtered = $derived(filters.q !== '' || filters.type !== '' || filters.status.join() !== DEFAULT_HABIT_STATUSES.join());
@@ -127,6 +151,7 @@
 {:else}
   <ul class="cards" aria-label="Habits">
     {#each habits.items as habit (habit.id)}
+      {@const streak = streaks.get(habit.id) ?? noStreak(habit.id)}
       <li>
         <tp-habit-card
           heading={habit.name}
@@ -135,6 +160,7 @@
           status={habit.status}
           href="/habits/{habit.id}"
         >
+          <tp-streak slot="streak" state={streaksState} current={streak.currentStreak} longest={streak.longestStreak}></tp-streak>
           {#if habit.description}
             <span slot="description">{habit.description}</span>
           {/if}

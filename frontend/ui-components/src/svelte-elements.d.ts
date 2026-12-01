@@ -31,6 +31,14 @@ declare module 'svelte/elements' {
       /** When set, the heading links here. */
       href?: string;
     };
+    'tp-streak': HTMLAttributes<HTMLElement> & {
+      /** The current streak in days; negative or non-integer values render as 0. */
+      current?: number;
+      /** The longest streak in days; rendered as at least `current`. */
+      longest?: number;
+      /** What to show. */
+      state?: 'ready' | 'loading' | 'unavailable';
+    };
   }
 }
 

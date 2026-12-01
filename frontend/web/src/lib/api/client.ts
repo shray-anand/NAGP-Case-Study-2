@@ -32,6 +32,8 @@ export type TrackingSchemas = trackingComponents['schemas'];
 export type ActivityEntry = TrackingSchemas['ActivityEntry'];
 export type ActivityEntryPage = TrackingSchemas['ActivityEntryPage'];
 export type EntryStatus = TrackingSchemas['EntryStatus'];
+export type Streak = TrackingSchemas['Streak'];
+export type StreakPage = TrackingSchemas['StreakPage'];
 
 /** Shown for network failures and server errors, with the correlation ID for support. */
 export const GENERIC_ERROR = 'Something went wrong. Try again.';
@@ -210,7 +212,14 @@ export interface EntryListQuery {
   pageSize?: number;
 }
 
-/** The two Event Tracking operations (contracts/openapi/tracking.yaml). */
+/** The streak-list query. `today` is the member's local date, YYYY-MM-DD. */
+export interface StreakListQuery {
+  today: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/** The Event Tracking operations (contracts/openapi/tracking.yaml): entries and streaks. */
 export const trackingApi = {
   logActivity: (habitId: string, activityDate: string, body: TrackingSchemas['LogActivityRequest']) =>
     request<ActivityEntry>(
@@ -219,4 +228,9 @@ export const trackingApi = {
     ),
   listEntries: (filters: EntryListQuery = {}) =>
     request<ActivityEntryPage>('/api/tracking/entries', { query: { ...filters } }),
+  /** One habit's streak for the caller. Zeros when there is no streak data (specs/004 FR-023). */
+  getStreak: (habitId: string, today: string) =>
+    request<Streak>(`/api/tracking/habits/${encodeURIComponent(habitId)}/streak`, { query: { today } }),
+  /** One page of the caller's streaks. A habit that isn't listed has no streak yet. */
+  listStreaks: (query: StreakListQuery) => request<StreakPage>('/api/tracking/streaks', { query: { ...query } }),
 };

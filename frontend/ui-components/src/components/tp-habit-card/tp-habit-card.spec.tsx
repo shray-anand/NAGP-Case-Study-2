@@ -80,8 +80,28 @@ describe('tp-habit-card slots', () => {
   it('has a default slot for actions and a description slot', async () => {
     const el = await card({}, [<button type="button">Done</button>, <p slot="description">Eight glasses</p>]);
     const slots = [...shadow(el).querySelectorAll('slot')];
-    expect(slots.map((s) => s.getAttribute('name'))).toEqual(['description', null]);
+    expect(slots.map((s) => s.getAttribute('name'))).toEqual(['streak', 'description', null]);
     expect(el.querySelector('button')?.textContent).toBe('Done');
     expect(el.querySelector('[slot="description"]')?.textContent).toBe('Eight glasses');
+  });
+
+  // specs/004-event-pipeline-streaks contracts/ui-components.md: between the meta line and the description.
+  it('puts the streak slot between the meta line and the description', async () => {
+    const el = await card({});
+    const order = [...shadow(el).querySelector('.card')!.children].map((child) => child.className);
+    expect(order).toEqual(['top', 'meta', 'streak', 'description', 'actions']);
+  });
+
+  it('renders a tp-streak in the streak slot', async () => {
+    const el = await card({}, [<tp-streak slot="streak" current={3} longest={5} />]);
+    const wrapper = shadow(el).querySelector('.streak')!;
+    expect(wrapper.hasAttribute('hidden')).toBe(false);
+    expect(wrapper.querySelector('slot')?.getAttribute('name')).toBe('streak');
+    expect(el.querySelector('[slot="streak"]')?.tagName.toLowerCase()).toBe('tp-streak');
+  });
+
+  it('collapses the streak slot when it is empty', async () => {
+    const el = await card({}, [<p slot="description">Eight glasses</p>]);
+    expect(shadow(el).querySelector('.streak')!.hasAttribute('hidden')).toBe(true);
   });
 });

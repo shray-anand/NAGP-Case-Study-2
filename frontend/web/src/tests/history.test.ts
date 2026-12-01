@@ -65,17 +65,18 @@ describe('history page', () => {
   });
 
   it('restores every filter from the URL and writes changes back', async () => {
-    page.url = new URL(`http://localhost/habits/history?habit=${HABIT}&type=sleep&status=missed&from=2026-11-01&to=2026-11-15&page=2`);
+    // A past range, so `from` is never the default range's start (today minus 29 days), which the URL leaves out.
+    page.url = new URL(`http://localhost/habits/history?habit=${HABIT}&type=sleep&status=missed&from=2025-11-01&to=2025-11-15&page=2`);
     const fetch = stubRoutes(['/api/habits', () => pageOf([])], ['/api/tracking/entries', () => pageOf([])]);
     render(HistoryPage);
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).startsWith('/api/tracking/entries'))).toBe(true));
     const first = String(fetch.mock.calls.find(([u]) => String(u).startsWith('/api/tracking/entries'))![0]);
-    expect(first).toBe(`/api/tracking/entries?habitId=${HABIT}&activityType=sleep&status=missed&from=2026-11-01&to=2026-11-15&page=2&pageSize=20`);
+    expect(first).toBe(`/api/tracking/entries?habitId=${HABIT}&activityType=sleep&status=missed&from=2025-11-01&to=2025-11-15&page=2&pageSize=20`);
 
     await fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'done' } });
 
     await waitFor(() =>
-      expect(goto).toHaveBeenCalledWith(`/habits/history?habit=${HABIT}&type=sleep&status=done&from=2026-11-01&to=2026-11-15`, {
+      expect(goto).toHaveBeenCalledWith(`/habits/history?habit=${HABIT}&type=sleep&status=done&from=2025-11-01&to=2025-11-15`, {
         replace: true,
         reset: false,
       }),

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import {
     ApiProblem,
     GENERIC_ERROR,
@@ -8,12 +8,14 @@
     type Account,
     type ActivityEntry,
     type Habit,
+    type Streak,
   } from '#lib/api/client.ts';
   import { activityTypeLabel } from '#lib/activity-types.ts';
   import DayLogControls from '#lib/components/DayLogControls.svelte';
   import { localToday } from '#lib/dates.ts';
   import { allOwnHabits } from '#lib/habits.ts';
   import { session } from '#lib/session.svelte.ts';
+  import { loadStreaks, noStreak, watchStreak } from '#lib/streaks.ts';
 
   let account = $state<Account | null>(null);
   let accountError = $state<string | null>(null);
@@ -23,6 +25,15 @@
   let active = $state<Habit[] | null>(null);
   let todayEntries = $state<Record<string, ActivityEntry>>({});
   let todayError = $state<string | null>(null);
+
+  // Streaks (specs/004-event-pipeline-streaks data-model.md section 11 AppStreakState). A failed
+  // read marks only the streaks unavailable: the habits and today's controls still work (FR-025).
+  let streaks = $state<Map<string, Streak>>(new Map());
+  let streaksState = $state<'loading' | 'ready' | 'unavailable'>('loading');
+  /** One watch per habit, after a log: aborted by the next log of that habit and on leaving the page. */
+  const watches = new Map<string, AbortController>();
+  /** Habits logged while the streaks were loading: the list may predate the log, so they are watched once it arrives. */
+  const awaitingStreaks = new Set<string>();
 
   // Only today's done entries of habits that are still active count, so the ring never passes 100%.
   const doneActive = $derived(active ? active.filter((habit) => todayEntries[habit.id]?.status === 'done').length : 0);
@@ -41,6 +52,15 @@
 
   onMount(() => {
     void loadToday();
+    void loadStreakMap();
+  });
+
+  onDestroy(() => {
+    for (const watch of watches.values()) {
+      watch.abort();
+    }
+    watches.clear();
+    awaitingStreaks.clear();
   });
 
   async function loadToday() {
@@ -57,8 +77,58 @@
     }
   }
 
+  async function loadStreakMap() {
+    streaksState = 'loading';
+    try {
+      streaks = await loadStreaks(today);
+      streaksState = 'ready';
+    } catch {
+      streaksState = 'unavailable';
+    }
+    const awaiting = [...awaitingStreaks];
+    awaitingStreaks.clear();
+    if (streaksState === 'ready') {
+      for (const habitId of awaiting) {
+        void refreshStreak(habitId, true);
+      }
+    }
+  }
+
   function logged(entry: ActivityEntry) {
     todayEntries[entry.habitId] = entry;
+    void refreshStreak(entry.habitId);
+  }
+
+  // The streak trails the log by a few seconds: re-read it until it changes (clarification Q4).
+  // When the baseline may be out of date (an earlier watch of this habit hadn't seen its change yet,
+  // or the list was loading during the log), the first change may not be this log's: the watch then
+  // follows every reading until its timeout, so the card ends on the latest value.
+  async function refreshStreak(habitId: string, outdatedBaseline = false) {
+    if (streaksState === 'loading') {
+      awaitingStreaks.add(habitId);
+      return;
+    }
+    if (streaksState !== 'ready') {
+      return;
+    }
+    const running = watches.get(habitId);
+    running?.abort();
+    const watch = new AbortController();
+    watches.set(habitId, watch);
+    const show = (value: Streak) => {
+      if (!watch.signal.aborted) {
+        streaks = new Map(streaks).set(habitId, value);
+      }
+    };
+    const next = await watchStreak(habitId, streaks.get(habitId) ?? noStreak(habitId), today, {
+      signal: watch.signal,
+      ...(outdatedBaseline || running ? { follow: show } : {}),
+    });
+    if (watch.signal.aborted) {
+      return;
+    }
+    watches.delete(habitId);
+    show(next);
   }
 </script>
 
@@ -120,8 +190,10 @@
       <ul class="habits" aria-label="Today's habits">
         {#each active as habit (habit.id)}
           {@const entry = todayEntries[habit.id]}
+          {@const streak = streaks.get(habit.id) ?? noStreak(habit.id)}
           <li>
             <tp-habit-card heading={habit.name} activity-type={activityTypeLabel(habit.activityType)} visibility={habit.visibility} status={habit.status} href="/habits/{habit.id}">
+              <tp-streak slot="streak" state={streaksState} current={streak.currentStreak} longest={streak.longestStreak}></tp-streak>
               <tp-status-badge status={entry?.status ?? 'unlogged'} label={entry ? undefined : 'Not logged today'}></tp-status-badge>
               <DayLogControls
                 habitId={habit.id}
