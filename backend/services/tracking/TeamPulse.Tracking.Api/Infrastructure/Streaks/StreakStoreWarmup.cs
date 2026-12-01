@@ -11,7 +11,7 @@ namespace TeamPulse.Tracking.Infrastructure.Streaks;
 /// <c>Streaks__TimeoutMs</c>, so without this the first member's streak read would answer <c>503</c>.
 /// It never blocks startup or health, and any failure is ignored: the store may not exist yet.
 /// </summary>
-public sealed class StreakStoreWarmup : IHostedService
+public sealed class StreakStoreWarmup : IHostedService, IDisposable
 {
     #region Constants and fields
 
@@ -55,14 +55,16 @@ public sealed class StreakStoreWarmup : IHostedService
         return Task.CompletedTask;
     }
 
-    /// <summary>Cancels a read still running.</summary>
+    /// <summary>
+    /// Cancels a read still running. Safe to call more than once: a host can stop its hosted services
+    /// twice (the test host does on shutdown), so the token source is disposed only in <see cref="Dispose"/>.
+    /// </summary>
     /// <param name="cancellationToken">Unused.</param>
-    /// <returns>A completed task.</returns>
-    public async Task StopAsync(CancellationToken cancellationToken)
-    {
-        await _stopping.CancelAsync();
-        _stopping.Dispose();
-    }
+    /// <returns>A task that completes once the cancellation is signalled.</returns>
+    public Task StopAsync(CancellationToken cancellationToken) => _stopping.CancelAsync();
+
+    /// <summary>Releases the token source when the container disposes the service, after the host has stopped.</summary>
+    public void Dispose() => _stopping.Dispose();
 
     #endregion
 
