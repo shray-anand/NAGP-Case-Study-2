@@ -48,6 +48,27 @@ This spec doesn't reopen any of them.
 - **Operator:** whoever runs the platform and follows events through it (slice 5).
 - **Evaluator:** a grader who runs the submission locally and follows the walkthrough.
 
+## Clarifications
+
+### Session 2026-12-02
+
+- Q: How should teams be ordered on a challenge leaderboard? → A: By percent complete: the average
+  of each participant's progress toward the target, each capped at 100%. Total counted days is shown
+  but doesn't decide the rank (FR-009, FR-015).
+- Q: Which done days count toward a member's challenge progress? → A: Days from the later of the
+  join date and the start date up to the end date, including a join-day entry logged before joining.
+  The processor keeps each member's day statuses only while slice 4's logging window can still
+  change them, so it holds about a week of data, including for members who haven't joined anything
+  (FR-008).
+- Q: Can a member join when too few days remain to reach the target? → A: No. Joining is refused
+  once the days left, counting the member's today, are fewer than the target, so the last day to
+  join is the end date minus the target plus one. The app shows that day on every challenge and
+  explains a refusal (FR-005).
+- Q: Can an administrator undo a challenge created by mistake? → A: They can delete it while nobody
+  has joined it, and they fix a typo by deleting and creating it again. After the first join it can't
+  be deleted or changed. No event is published, because nothing downstream knows about it yet
+  (FR-003).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Administrator sets up a challenge (Priority: P1)
@@ -78,6 +99,10 @@ target larger than the number of days) is rejected with a message naming the fie
    in the past, a challenge longer than 90 days, or a target of zero or more than the challenge's
    number of days, **When** the administrator submits it, **Then** nothing is created and each
    problem is reported against its field.
+5. **Given** a challenge nobody has joined, **When** an administrator deletes it, **Then** it
+   disappears from every challenge list. **Given** a challenge with at least one participant,
+   **When** an administrator tries to delete it, **Then** the request is refused and the challenge is
+   unchanged. Members and managers can't delete challenges through any route.
 
 ---
 
@@ -94,7 +119,8 @@ study's end-to-end flow. Joining is also what puts a member's activity into a te
 **Independent Test**: As a member, filter the challenge list by status, activity type and date
 range and check that the list and the page address follow each change without a reload. Join an
 active challenge and check that it shows as joined, that joining again changes nothing, and that a
-`ChallengeJoined` event reached the bus. Check that an ended challenge can't be joined.
+`ChallengeJoined` event reached the bus. Check that a challenge past its last day to join, or ended,
+can't be joined.
 
 **Acceptance Scenarios**:
 
@@ -102,12 +128,14 @@ active challenge and check that it shows as joined, that joining again changes n
    ended), the activity type filter or the date range, **Then** the list shows only the matching
    challenges at once, and the filters are kept in the page address so the view can be reloaded or
    shared.
-2. **Given** an upcoming or active challenge the member hasn't joined, **When** they join it,
-   **Then** they are enrolled as a member of their own team and the challenge shows as joined.
+2. **Given** an upcoming or active challenge the member hasn't joined, on or before its last day to
+   join, **When** they join it, **Then** they are enrolled as a member of their own team and the
+   challenge shows as joined.
 3. **Given** a challenge the member has already joined, **When** they join again, for example from
    a second tab, **Then** nothing changes and they are told they are already taking part.
-4. **Given** an ended challenge, **When** a member tries to join it through any route, **Then** the
-   request is refused.
+4. **Given** a challenge whose remaining days, counting the member's today, are fewer than its
+   target, including any ended challenge, **When** a member tries to join it through any route,
+   **Then** the request is refused, and the app explains that the target can no longer be reached.
 5. **Given** a joined challenge whose activity type none of the member's active habits has, **When**
    they view it, **Then** the page says that no habit of theirs counts toward it yet and links to
    creating one.
@@ -202,9 +230,10 @@ member's badges.
 
 ### Edge Cases
 
-- **Joining late:** only days from the member's join date onward count. A member who joins on day 10
-  of a 30-day challenge can still reach a target that fits in the remaining days, but their earlier
-  days don't count, even if they log them later through the logging window.
+- **Joining late:** only days from the member's join date onward count, even if they later log
+  earlier days through the logging window. A member can join only while the remaining days, counting
+  their today, are at least the target. On a 30-day challenge with a target of 15, the last day to
+  join is day 16, so every participant can still reach 100%.
 - **Logging before joining on the same day:** a done day on the join date counts even if the member
   logged it before they joined, for example in the morning before joining in the afternoon.
 - **Joining an upcoming challenge:** counting starts on the challenge's start date.
@@ -238,7 +267,12 @@ member's badges.
   the outage outlasts the retries. Members can still log days and join challenges, because neither
   waits for the consumer.
 - **Two administrators create the same challenge:** challenge names don't have to be unique; each is
-  a separate challenge.
+  a separate challenge. A duplicate nobody has joined can be deleted.
+- **Deleting while someone joins:** if an administrator deletes a challenge at the moment its first
+  member joins, either the delete succeeds and the join is refused as "no such challenge", or the
+  join succeeds and the delete is refused. Never both.
+- **Opening a deleted challenge:** a member who follows a link to a deleted challenge gets the same
+  "not found" page as for a challenge that never existed.
 - **Empty states:** a challenge nobody has joined shows an empty leaderboard with an invitation to
   join. A member with no badges sees the full catalog with none earned.
 
@@ -257,16 +291,22 @@ member's badges.
   number of done days per participant, from 1 to the challenge's number of days.
 - **FR-003**: A challenge's status MUST be derived from the calendar: upcoming before its start date,
   active from its start date to its end date inclusive, and ended after its end date. Once created, a
-  challenge's activity type, dates and target MUST NOT change.
-- **FR-004**: Every signed-in user MUST be able to list and view challenges, with their status. The
+  challenge's name, description, activity type, dates and target MUST NOT change. An administrator
+  MUST be able to delete a challenge that nobody has joined; once anyone has joined, deleting it MUST
+  be refused. When a delete and a first join happen at the same time, exactly one of them MUST
+  succeed. Deleting publishes no event.
+- **FR-004**: Every signed-in user MUST be able to list and view challenges, with their status and
+  their last day to join (FR-005). The
   list MUST be filterable by status, by activity type and by a date range (challenges whose dates
   overlap it), and MUST be paged.
 
 **Enrollment**
 
-- **FR-005**: Any signed-in user MUST be able to join an upcoming or active challenge, as a member of
-  their own team. A user MUST NOT be enrolled in the same challenge more than once. Joining again
-  MUST succeed without change and say so. Joining an ended challenge MUST be refused.
+- **FR-005**: Any signed-in user MUST be able to join a challenge, as a member of their own team, up
+  to and including its last day to join: the end date minus the target plus one, judged on the
+  member's own calendar day. Joining after that day, including joining an ended challenge, MUST be
+  refused with a reason saying the target can no longer be reached. A user MUST NOT be enrolled in
+  the same challenge more than once. Joining again MUST succeed without change and say so.
 - **FR-006**: Joining MUST publish one `ChallengeJoined` event carrying the challenge, the member,
   their team, the activity type, the start and end dates and the target, and no challenge name or
   description. It MUST be recorded in the same all-or-nothing step as the enrollment (system design
@@ -350,7 +390,8 @@ member's badges.
 - **FR-025**: The app MUST offer a challenge list with the status, activity type and date range
   filters, reacting to each change without a reload and keeping the filters in the page address; a
   challenge page with its details, a join action, the member's own progress if they joined, and the
-  leaderboard; a badge collection page; and, for administrators only, a page to create challenges.
+  leaderboard; a badge collection page; and, for administrators only, a page to create challenges
+  and delete those nobody has joined.
   Navigation to the administrator page MUST be shown to administrators only.
 - **FR-026**: The dashboard MUST show the member's active joined challenges, each with their own
   progress and their team's standing (the case study's "personal goals and team progress widgets").
@@ -371,7 +412,7 @@ member's badges.
   operation against them.
 - **FR-031**: Authorization tests MUST prove that no member, manager or administrator can read
   another person's enrollment, progress or badges through any operation, that only administrators
-  can create challenges, and that no leaderboard reveals a team score below the minimum group size.
+  can create or delete challenges, and that no leaderboard reveals a team score below the minimum group size.
 - **FR-032**: Events MUST carry identifiers and categorical fields only: never a challenge name or
   description, a habit name or a badge's display text. Logs, metrics, traces, dead-lettered events
   and error messages MUST identify people, habits and challenges only by opaque identifiers.
@@ -398,7 +439,10 @@ member's badges.
 - **Member progress:** one member's counted days in one challenge, derived from their day statuses
   for the challenge's activity type. Readable only by that member.
 - **Day status (consumer's copy):** the consumer's record of whether a member's habit was done or
-  missed on a day, with the time of the change, so progress can be recomputed in any event order.
+  missed on a day, with the activity type and the time of the change, so progress can be recomputed
+  in any event order. It is kept for every member, joined or not, so a join-day entry logged before
+  joining can still count. It expires once slice 4's logging window no longer allows that day to
+  change, so the consumer never holds more than about a week of anyone's days.
 - **Team standing:** one team's participants, total counted days and percent complete in one
   challenge. The only form in which challenge results are shown to anyone but the member themselves.
 - **Badge:** an entry in the static catalog: identifier, name, what it asks for, and the rule that
@@ -420,8 +464,8 @@ member's badges.
 - **SC-004**: Delivering every event of a test run a second time changes zero scores, awards zero
   badges and publishes zero additional events.
 - **SC-005**: 100% of attempts in the automated authorization tests to read another person's
-  enrollment, progress or badges, or to create a challenge without the administrator role, are
-  refused, for every role.
+  enrollment, progress or badges, to create or delete a challenge without the administrator role, or
+  to delete a challenge someone has joined, are refused, for every role.
 - **SC-006**: Across the automated tests and a walkthrough run, zero leaderboard responses show a
   score, percent or participant count for a team with fewer than 3 participants.
 - **SC-007**: A search of every event, dead-lettered event and log entry produced by the full test
@@ -447,11 +491,13 @@ member's badges.
   challenge asks for a number of done days of one activity type within its dates. There are no
   weekly targets, quantities (minutes, glasses) or multi-type challenges.
 - **No editing, cancelling or leaving in this slice:** a challenge's rules can't change once members
-  have joined under them, and the event catalog has no event for leaving. Editing a challenge's name
-  or description, cancelling a challenge and leaving one are left out until a later need appears.
+  have joined under them, and the event catalog has no event for leaving or cancelling. Deleting a
+  challenge nobody has joined covers administrator mistakes. Editing a challenge, cancelling one with
+  participants and leaving one are left out until a later need appears.
 - **Status follows the calendar:** challenge dates are calendar dates. Days count by the member's own
-  calendar day, as logged in slice 4. Whether a challenge is upcoming, active or ended for joining
-  and filtering is decided by the platform with the same one-day tolerance slice 4 uses for "today".
+  calendar day, as logged in slice 4. Whether a challenge is upcoming, active or ended, and whether
+  its last day to join has passed, is judged on the member's own calendar day, accepted with the same
+  one-day tolerance slice 4 and slice 5 use for "today".
 - **Badges are never withdrawn:** a milestone, once reached, stays reached, which is what members
   expect from badges in other apps. Corrections still change streaks and progress.
 - **Badge thresholds use the longest streak:** a correction can lower a current streak at any time,
