@@ -1,20 +1,305 @@
 openapi: 3.1.1
 info:
   title: TeamPulse Challenge API
-  version: 0.1.0
+  version: 1.0.0
   description: |
-    Team challenges, enrollment, team leaderboards and badges.
+    Team challenges, enrollment, team leaderboards and badges (slice 6,
+    specs/005-challenges-leaderboards-badges).
 
     - Every path is served under `/api/challenges`.
-    - Business operations are added by slice 6 (Challenges).
-    - Outside this contract: `GET /health` (on the container only) and this
-      document itself, served at `/api/challenges/openapi/v1.json`.
+    - Every operation needs a signed-in caller. Creating and deleting challenges need the `admin`
+      role; everything else is open to every role.
+    - No operation takes a user identifier, and no response carries one. `joined`, progress and
+      badges are always the caller's own (constitution Principle I). No operation lists who joined
+      a challenge.
+    - Leaderboards are team-level only. A team with fewer than 3 participants is listed without
+      any figures and isn't ranked, for every caller.
+    - Progress, standings and badges are computed asynchronously by `challenge-processor` from
+      `ChallengeJoined`, `ActivityLogged`, `StreakUpdated` and `HabitCompleted` events, so they can
+      trail a join or a logged day by a few seconds. They are read from the Challenge service's own
+      progress store.
+    - Joining publishes `ChallengeJoined` through the outbox (contracts/events).
+    - Operations that depend on the date take the caller's calendar day as `today`.
+    - Any operation may also return `500` with problem details. Details are logged, never
+      returned.
+    - Outside this contract: `GET /health` (on the container only) and this document itself,
+      served at `/api/challenges/openapi/v1.json`.
 servers:
   - url: /
     description: The gateway (http://localhost:8080 locally, the CloudFront URL in AWS)
 security:
   - bearerAuth: []
-paths: {}
+
+paths:
+  /api/challenges:
+    get:
+      operationId: listChallenges
+      summary: List challenges, a page at a time.
+      description: |
+        Active challenges first, then upcoming, then ended. Within each group by start date, then
+        by `id`. `status` may be repeated; with none given, every status matches. `from` and `to`
+        keep challenges whose dates overlap the range. `joined=true` keeps the caller's own joined
+        challenges, `joined=false` the others.
+      tags: [Challenges]
+      parameters:
+        - $ref: '#/components/parameters/Today'
+        - name: status
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ChallengeStatus'
+        - name: activityType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ActivityType'
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: joined
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of challenges.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChallengePage'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createChallenge
+      summary: Create a challenge. Administrators only.
+      description: |
+        The start date must not be before the administrator's `today`. A challenge lasts at most
+        90 days, counting both ends, and its target is from 1 to its number of days. Nothing about a
+        challenge can change once it is created.
+      tags: [Challenges]
+      parameters:
+        - $ref: '#/components/parameters/Today'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChallengeRequest'
+      responses:
+        '201':
+          description: The challenge was created.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+            Location:
+              description: The new challenge's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Challenge'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/challenges/badges:
+    get:
+      operationId: getMyBadges
+      summary: Read the badge catalog with the badges the caller holds.
+      description: |
+        Every badge the platform offers, in display order, with what it asks for. `earnedOn` is set
+        for the badges the caller holds and `null` for the others. Never anyone else's.
+      tags: [Badges]
+      responses:
+        '200':
+          description: The caller's badge collection.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadgeCollection'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ProgressUnavailable'
+
+  /api/challenges/{challengeId}:
+    parameters:
+      - $ref: '#/components/parameters/ChallengeId'
+    get:
+      operationId: getChallenge
+      summary: Read one challenge, with whether the caller has joined it.
+      tags: [Challenges]
+      parameters:
+        - $ref: '#/components/parameters/Today'
+      responses:
+        '200':
+          description: The challenge.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Challenge'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteChallenge
+      summary: Delete a challenge nobody has joined. Administrators only.
+      description: |
+        Refused with `409` once anyone has joined. When a delete and a first join happen at the
+        same time, exactly one succeeds. Deleting publishes no event.
+      tags: [Challenges]
+      responses:
+        '204':
+          description: The challenge was deleted.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/HasParticipants'
+
+  /api/challenges/{challengeId}/enrollment:
+    parameters:
+      - $ref: '#/components/parameters/ChallengeId'
+    put:
+      operationId: joinChallenge
+      summary: Join a challenge as a member of the caller's own team.
+      description: |
+        Allowed up to and including the challenge's `lastDayToJoin` (the end date minus the target
+        plus one), judged on `today`, so every participant can still reach the target. Joining
+        again changes nothing and answers `200`. A new enrollment publishes `ChallengeJoined`.
+      tags: [Enrollment]
+      parameters:
+        - $ref: '#/components/parameters/Today'
+      responses:
+        '200':
+          description: The caller had already joined. Nothing changed.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Enrollment'
+        '201':
+          description: The caller joined.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Enrollment'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/JoinClosed'
+
+  /api/challenges/{challengeId}/progress:
+    parameters:
+      - $ref: '#/components/parameters/ChallengeId'
+    get:
+      operationId: getMyProgress
+      summary: Read the caller's own progress in one challenge.
+      description: |
+        A challenge the caller hasn't joined, an unknown challenge, and a join that hasn't been
+        processed yet all answer `countedDays` and `percentComplete` of 0. Whether the caller
+        joined comes from `getChallenge`.
+      tags: [Enrollment]
+      responses:
+        '200':
+          description: The caller's progress, or zeros.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Progress'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ProgressUnavailable'
+
+  /api/challenges/{challengeId}/leaderboard:
+    parameters:
+      - $ref: '#/components/parameters/ChallengeId'
+    get:
+      operationId: getLeaderboard
+      summary: Read a challenge's team standings.
+      description: |
+        Every team with at least one participant. Teams with 3 or more participants are ranked by
+        percent complete, highest first, and equal values share a rank (1, 1, 3). Teams with fewer
+        than 3 participants follow, unranked and without any figures. No individual appears.
+
+        `results` says whether the standings can still change: `live` while the challenge runs,
+        `provisional` after it ends while late days can still be logged, and `final` from
+        `finalOn`.
+      tags: [Leaderboards]
+      parameters:
+        - $ref: '#/components/parameters/Today'
+      responses:
+        '200':
+          description: The leaderboard.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/X-Correlation-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Leaderboard'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ProgressUnavailable'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -28,7 +313,232 @@ components:
       schema:
         type: string
         pattern: '^[A-Za-z0-9._-]{1,64}$'
+  parameters:
+    ChallengeId:
+      name: challengeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Page number, starting at 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Today:
+      name: today
+      in: query
+      required: true
+      description: |
+        The caller's calendar day, `YYYY-MM-DD`, from the device's local date. Accepted from one
+        day before to one day after the service's own UTC date, so every time zone's today fits.
+      schema:
+        type: string
+        format: date
   schemas:
+    ActivityType:
+      description: Copy of the canonical list in habit.yaml (`ActivityType`), checked by a test.
+      type: string
+      enum: [exercise, hydration, sleep, mindfulness, nutrition]
+    ChallengeStatus:
+      description: Derived from the dates and `today`. `upcoming` before the start date, `active` from the start date to the end date, `ended` after it.
+      type: string
+      enum: [upcoming, active, ended]
+    CreateChallengeRequest:
+      type: object
+      required: [name, activityType, startDate, endDate, target]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        description:
+          type: ['string', 'null']
+          maxLength: 500
+        activityType:
+          $ref: '#/components/schemas/ActivityType'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        target:
+          description: Done days each participant aims for, from 1 to the challenge's number of days.
+          type: integer
+          minimum: 1
+          maximum: 90
+    Challenge:
+      type: object
+      required: [id, name, description, activityType, startDate, endDate, target, status, lastDayToJoin, joined, canJoin]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: ['string', 'null']
+        activityType:
+          $ref: '#/components/schemas/ActivityType'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        target:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/ChallengeStatus'
+        lastDayToJoin:
+          description: The end date minus the target plus one. After this day the target can't be reached.
+          type: string
+          format: date
+        joined:
+          description: Whether the caller has joined. Never about anyone else.
+          type: boolean
+        canJoin:
+          description: '`true` when the caller hasn''t joined and `today` is on or before `lastDayToJoin`.'
+          type: boolean
+    ChallengePage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Challenge'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    Enrollment:
+      description: The caller's own enrollment. Carries no user identifier.
+      type: object
+      required: [challengeId, joinedOn]
+      additionalProperties: false
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        joinedOn:
+          description: The caller's calendar day when they joined. Days before it don't count.
+          type: string
+          format: date
+    Progress:
+      description: The caller's own progress in one challenge. Carries no user identifier.
+      type: object
+      required: [challengeId, countedDays, percentComplete]
+      additionalProperties: false
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        countedDays:
+          description: Days from the join date (or the start date, if later) to the end date on which at least one of the caller's habits of the challenge's activity type is done.
+          type: integer
+          minimum: 0
+        percentComplete:
+          description: '`countedDays` toward the target, capped at 100, rounded down.'
+          type: integer
+          minimum: 0
+          maximum: 100
+    LeaderboardResults:
+      type: string
+      enum: [notStarted, live, provisional, final]
+    Leaderboard:
+      type: object
+      required: [challengeId, results, finalOn, teams]
+      additionalProperties: false
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        results:
+          $ref: '#/components/schemas/LeaderboardResults'
+        finalOn:
+          description: The first day on which the standings can no longer change.
+          type: string
+          format: date
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamStanding'
+    TeamStanding:
+      description: |
+        One team's standing. When `ranked` is false the team has fewer than 3 participants, and
+        every figure is `null` (constitution Principle I). Team names come from the Identity
+        service's team list.
+      type: object
+      required: [teamId, ranked, rank, percentComplete, score, participants]
+      additionalProperties: false
+      properties:
+        teamId:
+          type: string
+          format: uuid
+        ranked:
+          type: boolean
+        rank:
+          type: ['integer', 'null']
+          minimum: 1
+        percentComplete:
+          description: Average of each participant's progress toward the target, each capped at 100%, rounded down.
+          type: ['integer', 'null']
+          minimum: 0
+          maximum: 100
+        score:
+          description: The team's total counted days.
+          type: ['integer', 'null']
+          minimum: 0
+        participants:
+          type: ['integer', 'null']
+          minimum: 3
+    Badge:
+      type: object
+      required: [badgeId, name, description, earnedOn]
+      additionalProperties: false
+      properties:
+        badgeId:
+          type: string
+          pattern: '^[a-z0-9-]{1,40}$'
+        name:
+          type: string
+        description:
+          description: What the badge asks for.
+          type: string
+        earnedOn:
+          description: The day the caller earned it, or `null` when they haven't.
+          type: ['string', 'null']
+          format: date
+    BadgeCollection:
+      type: object
+      required: [badges]
+      additionalProperties: false
+      properties:
+        badges:
+          type: array
+          items:
+            $ref: '#/components/schemas/Badge'
     Problem:
       type: object
       description: RFC 9457 problem details, returned by every error response.
@@ -54,7 +564,30 @@ components:
         traceId:
           type: string
           pattern: '^[0-9a-f]{32}$'
+    ValidationProblem:
+      description: Problem details with one or more messages per request field.
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: object
+              description: Keyed by the field name, for example `endDate` or `today`.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
   responses:
+    ValidationFailed:
+      description: One or more fields are invalid.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
     Unauthorized:
       description: Missing or invalid access token.
       headers:
@@ -65,7 +598,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Forbidden:
-      description: Valid token, but the caller's role is not allowed.
+      description: Valid token, but only administrators may do this.
       headers:
         X-Correlation-ID:
           $ref: '#/components/headers/X-Correlation-ID'
@@ -74,7 +607,34 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     NotFound:
-      description: No such resource or route.
+      description: No such challenge.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    HasParticipants:
+      description: People have joined this challenge, so it can't be deleted.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    JoinClosed:
+      description: Too few days are left to reach the target, so the challenge can no longer be joined.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ProgressUnavailable:
+      description: The progress store couldn't be reached in time. Try again.
       headers:
         X-Correlation-ID:
           $ref: '#/components/headers/X-Correlation-ID'

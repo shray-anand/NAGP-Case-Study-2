@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:teampulse:contracts:events:ChallengeJoined",
+  "title": "ChallengeJoined data",
+  "description": "Published through the Challenge service's outbox when a member joins a challenge, in the same transaction as the enrollment. Joining again publishes nothing. It carries every challenge field the challenge-processor needs to score the member without reading the Challenge service's database (system design D14). This schema constrains the envelope's `data` (envelope.schema.json). Identifiers, dates and counts only: never a challenge name or description (constitution Principle I).",
+  "x-source": "teampulse.challenge",
+  "x-detail-type": "ChallengeJoined",
+  "x-schema-version": 1,
+  "type": "object",
+  "required": ["challengeId", "userId", "teamId", "activityType", "startDate", "endDate", "target", "joinedOn"],
+  "additionalProperties": false,
+  "properties": {
+    "challengeId": {
+      "description": "The challenge.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "description": "The member who joined (token `sub`).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "teamId": {
+      "description": "The member's team (token `team_id`), whose standing their days count toward.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "activityType": {
+      "description": "The challenge's activity type. Copy of the canonical list in contracts/openapi/habit.yaml (`ActivityType`), checked by a test.",
+      "type": "string",
+      "enum": ["exercise", "hydration", "sleep", "mindfulness", "nutrition"]
+    },
+    "startDate": {
+      "description": "The challenge's first day, `YYYY-MM-DD`.",
+      "type": "string",
+      "format": "date"
+    },
+    "endDate": {
+      "description": "The challenge's last day, `YYYY-MM-DD`. At most 89 days after startDate.",
+      "type": "string",
+      "format": "date"
+    },
+    "target": {
+      "description": "Done days each participant aims for, from 1 to the challenge's number of days.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 90
+    },
+    "joinedOn": {
+      "description": "The member's calendar day when they joined, `YYYY-MM-DD`. Days before it don't count; a done day on it counts even if logged before joining.",
+      "type": "string",
+      "format": "date"
+    }
+  }
+}

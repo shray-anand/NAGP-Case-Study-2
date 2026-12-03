@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:teampulse:contracts:events:BadgeAwarded",
+  "title": "BadgeAwarded data",
+  "description": "Published by challenge-processor (the Challenge service's Lambda) when a member earns a badge. Each badge is awarded at most once per member and never withdrawn. A redelivered event may republish the same BadgeAwarded with the same envelope eventId, so consumers deduplicate by eventId. The badge's name and description live only in backend/services/challenge/badge-rules/badges.json. This schema constrains the envelope's `data` (envelope.schema.json). Identifiers only (constitution Principle I).",
+  "x-source": "teampulse.challenge",
+  "x-detail-type": "BadgeAwarded",
+  "x-schema-version": 1,
+  "type": "object",
+  "required": ["userId", "badgeId"],
+  "additionalProperties": false,
+  "properties": {
+    "userId": {
+      "description": "The member who earned the badge.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "badgeId": {
+      "description": "The badge's slug in the badge catalog, for example `first-step`.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,40}$"
+    }
+  }
+}
