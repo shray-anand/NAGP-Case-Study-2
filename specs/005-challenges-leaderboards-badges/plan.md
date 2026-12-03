@@ -133,9 +133,10 @@ Complexity Tracking.
   - **Section 8:** the challenge routes.
   - **D14:** its trade-off note is replaced: the member lock and recent day statuses mean a log at
     the moment of joining is no longer missed.
-- **Spec:** unchanged. The plan pins two details the spec left open: results become final from
-  `endDate + 10`, adding slice 4's tolerance to "7 days after the end" (R3); and ties are judged
-  on whole percentages (R7).
+- **Spec:** aligned after `/speckit-analyze`: FR-018 and the late-logging edge case now say
+  results become final from `endDate + 10` (R3); FR-006 names the join date and FR-011 the
+  number of participants (R10); the day-status entity says it expires after 10 days (R7). The
+  plan still pins one detail the spec leaves open: ties are judged on whole percentages (R7).
 
 ## Project Structure
 

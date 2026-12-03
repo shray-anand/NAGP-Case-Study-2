@@ -239,7 +239,8 @@ member's badges.
 - **Joining an upcoming challenge:** counting starts on the challenge's start date.
 - **Late logging after the end:** a member can still log days inside the challenge, through slice 4's
   7-day logging window, after it has ended, and those days count. The leaderboard of an ended
-  challenge therefore says its results are provisional until 7 days after the end date, and final
+  challenge therefore says its results are provisional until 10 days after the end date (the
+  logging window plus slice 4's one-day tolerances, so "final" is never premature), and final
   after that.
 - **Several challenges at once:** a member can join any number of challenges, including several on
   the same activity type. One done day counts toward each of them.
@@ -308,8 +309,8 @@ member's badges.
   refused with a reason saying the target can no longer be reached. A user MUST NOT be enrolled in
   the same challenge more than once. Joining again MUST succeed without change and say so.
 - **FR-006**: Joining MUST publish one `ChallengeJoined` event carrying the challenge, the member,
-  their team, the activity type, the start and end dates and the target, and no challenge name or
-  description. It MUST be recorded in the same all-or-nothing step as the enrollment (system design
+  their team, the activity type, the start and end dates, the target and the join date (FR-008),
+  and no challenge name or description. It MUST be recorded in the same all-or-nothing step as the enrollment (system design
   section 4.3, outbox).
 - **FR-007**: A member MUST be able to see which challenges they have joined. Members MUST NOT be able
   to leave a challenge in this slice.
@@ -331,9 +332,10 @@ member's badges.
   (Principle IV). The result MUST be the same whatever order events arrive in and however often each
   is delivered. When two changes to the same habit and day disagree, the one that happened later
   MUST win.
-- **FR-011**: When a processed event changes a team's total counted days or percent complete, the
-  consumer MUST publish exactly one `ChallengeProgressUpdated` carrying the challenge, the team, the
-  total counted days and the percent complete. When nothing changed, it MUST publish nothing.
+- **FR-011**: When a processed event changes a team's number of participants, total counted days
+  or percent complete, the consumer MUST publish exactly one `ChallengeProgressUpdated` carrying
+  the challenge, the team, the total counted days, the percent complete and the number of
+  participants. When none of them changed, it MUST publish nothing.
 - **FR-012**: The consumer MUST use slice 5's shared consumer foundations: envelope and schema checks,
   repeat detection recorded in the same all-or-nothing step as the state change, events published
   from that same step, dead-lettering, structured logging and trace propagation.
@@ -356,7 +358,9 @@ member's badges.
 - **FR-017**: The leaderboard MUST NOT contain any individual's identity, progress or rank. The
   service MUST NOT offer any operation that lists who has joined a challenge.
 - **FR-018**: The leaderboard of an ended challenge MUST say whether its results are provisional
-  (within 7 days after the end date) or final.
+  (while days inside the challenge can still be logged: up to 9 days after the end date, which
+  covers slice 4's 7-day logging window and its tolerances) or final (from 10 days after the end
+  date), and MUST show the date they become final.
 
 **Own progress and privacy**
 
@@ -441,8 +445,9 @@ member's badges.
 - **Day status (consumer's copy):** the consumer's record of whether a member's habit was done or
   missed on a day, with the activity type and the time of the change, so progress can be recomputed
   in any event order. It is kept for every member, joined or not, so a join-day entry logged before
-  joining can still count. It expires once slice 4's logging window no longer allows that day to
-  change, so the consumer never holds more than about a week of anyone's days.
+  joining can still count. It expires 10 days after its date, once slice 4's logging window (plus
+  its tolerance) no longer allows that day to change, so the consumer never holds more than about
+  ten days of anyone's days.
 - **Team standing:** one team's participants, total counted days and percent complete in one
   challenge. The only form in which challenge results are shown to anyone but the member themselves.
 - **Badge:** an entry in the static catalog: identifier, name, what it asks for, and the rule that

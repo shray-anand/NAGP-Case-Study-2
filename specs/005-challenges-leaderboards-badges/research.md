@@ -90,9 +90,9 @@ library this slice needs is already pinned (R1).
     `provisional` from `endDate + 1` to `endDate + 9`, and `final` from `endDate + 10`. Slice 4's
     service accepts days from 8 days before its UTC date, so the end date can still change until
     `endDate + 8` on the service clock, and a member's `today` may be one day ahead of that clock.
-    The spec's "within 7 days after the end date" is the member-facing wording of the logging
-    window; the plan adds slice 4's tolerance at both ends so "final" is never wrong. The app shows
-    the date results become final.
+    Slice 4's 7-day logging window plus its tolerance at both ends gives `endDate + 10`, so
+    "final" is never wrong; the spec's FR-018 states the same dates. The app shows the date
+    results become final.
 - **Rationale:** one definition of "today", shared with slices 4 and 5, means a member near
   midnight never sees a challenge as active on one page and ended on another. Deriving the join
   date from the same parameter makes FR-008's "join date is the member's own calendar day" exact.
