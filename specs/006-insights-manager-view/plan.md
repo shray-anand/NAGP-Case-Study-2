@@ -187,7 +187,7 @@ backend/
 │   │   └── TeamPulse.Insight.Api.csproj  # + DynamoDb library
 │   └── TeamPulse.Insight.Tests/
 │       ├── Unit/                         # TeamAggregatePolicyTests (+ subtraction property),
-│       │                                 # TeamAccessTests, StreakTrendTests, RangeRulesTests
+│       │                                 # TeamAccessTests, StreakTrendTests, AnalyticsRangeRulesTests
 │       ├── Integration/                  # operations, PrivacyMatrixTests, StoreOutageTests,
 │       │                                 # EndpointEnumerationTests, LogPrivacyTests,
 │       │                                 # ActivityTypeListTests, contract shapes

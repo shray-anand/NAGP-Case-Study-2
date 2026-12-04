@@ -363,7 +363,9 @@ library this slice needs is already pinned (R1).
   - **Load target:** `insights-load` uses 10 members in one fresh team (`INSIGHTS_LOAD_MEMBERS`),
     each logging today as done through Tracking at once. It measures:
     - own analytics including the day within 5 s at p95 (SC-001);
-    - the team bucket shown within 5 s of the third member's log (SC-002);
+    - the team bucket shown within 5 s of the third member's log (SC-002), sampled once per
+      bucket: the burst's exercise bucket, then one bucket for each of the other four types,
+      logged at once by three of the members after the burst;
     - the bucket counting all members within 10 s;
     - a 90-day own and team view at p95 under 1 s, after 90 days are seeded on the bus for one
       member and two types (SC-008).

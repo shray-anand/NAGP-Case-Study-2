@@ -103,9 +103,9 @@ docker compose run --rm smoke insights-load   # named only: 10 members in one te
 **Expect:** `insights` passes every step (research R15): own figures and streak trend, shown and
 withheld buckets, the all-types figure built from shown buckets only, the access refusals, a
 redelivery changing nothing, and the Loki scan. `insights-load` reports own analytics within 5 s at
-p95, the team bucket shown within 5 s of the third log, all members counted within 10 s, and 90-day
-views under 1 s at p95. Run it on a freshly reset stack (`docker compose down -v`), as slices 5 and
-6 advise.
+p95, each of five team buckets shown within 5 s of its third log, all members counted within
+10 s, and 90-day views under 1 s at p95. Run it on a freshly reset stack (`docker compose down -v`),
+as slices 5 and 6 advise.
 
 ## 7. Automated tests (FR-011, FR-016, FR-030, FR-031, SC-003 to SC-007)
 

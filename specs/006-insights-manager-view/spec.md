@@ -392,20 +392,22 @@ same range and activity type.
   local checks MUST prove that a logged day appears in the member's own analytics and, once three
   members contributed, in their team's aggregates; that a bucket with fewer contributors is withheld;
   that a manager can't read an individual's analytics; and that no habit name or session token
-  reaches the logs or events. A separate load check MUST measure SC-001, SC-002 and SC-007 with
+  reaches the logs or events. A separate load check MUST measure SC-001, SC-002 and SC-008 with
   members logging at once. The README MUST describe analytics and the team view and the walkthrough
   steps for them.
 
 ### Key Entities
 
-- **Member day (per activity type):** one member's done count and missed count for one calendar day
-  and one activity type, with the streak trend value for that day. Readable only by that member.
-  Owned by the Insight service in its own high-throughput store.
-- **Member summary (per activity type):** one member's best streak ever and their number of
-  completed habits per day, for one activity type. Readable only by that member.
+- **Member day (per activity type):** one member's done count, missed count and number of
+  completed habits for one calendar day and one activity type. Readable only by that member. Owned
+  by the Insight service in its own high-throughput store.
+- **Habit runs:** the consumer's record of one member's habit: its activity type, its runs of
+  consecutive done days, its best streak as reported by streak updates, and whether it was
+  completed. The streak trend and best streak per activity type are read from it. Readable only by
+  that member.
 - **Day status (consumer's copy):** the consumer's record of whether a member's habit was done or
-  missed on a day, with the habit's activity type and the time of the change, so figures can be
-  recomputed in any event order and streak runs can be measured. Never returned by any read.
+  missed on a day, and the time of the change, so figures can be recomputed in any event order.
+  Never returned by any read.
 - **Team bucket:** one team's distinct contributors, done count and missed count for one calendar
   day and one activity type. The only form in which anyone but the member sees figures built from a
   member's days. Withheld below 3 contributors.
