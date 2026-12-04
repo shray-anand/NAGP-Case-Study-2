@@ -106,8 +106,8 @@ docker compose down -v && docker compose up -d --build --wait && docker compose 
 ```
 
 **Expect:** everything passes. The property test (SC-003) runs at least 100 scenarios; rerun one
-with `NOTIFICATION_PROPERTY_SEED=<seed>`. `notifications-load` prints the p95 of badge entries
-(under 10 s, SC-001) and the reminder run's duration for 100 habits (under 60 s, SC-002).
+with `NOTIFICATION_PROPERTY_SEED=<seed>`. `notifications-load` prints the p95 of join, badge and
+streak entries (each under 10 s, SC-001) and the reminder run's duration for 100 habits (under 60 s, SC-002).
 
 ## 8. Privacy (SC-005)
 

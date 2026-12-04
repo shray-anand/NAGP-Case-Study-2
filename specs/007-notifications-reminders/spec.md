@@ -114,9 +114,9 @@ drops the streak to 5 and back to 7: no second 7-day message is delivered.
 streaks and badges slices 5 and 6 already publish. They are the notifications an evaluator sees first
 in the walkthrough, because the very first done day earns "First step".
 
-**Independent Test**: For a fresh member, log a first done day and seed a 7-day run on the bus, then
-check that the notification entries hold one "First step" badge message, one streak message for each
-milestone reached, and nothing else for that member. Deliver every event again, in a shuffled order,
+**Independent Test**: For a fresh member, log a first done day, then seed the two days before it as
+done on the bus so the habit's streak reaches 3. Check that the notification entries hold one "First
+step" badge message, one streak message for the 3-day milestone, and nothing else for that member. Deliver every event again, in a shuffled order,
 and check that no message is repeated.
 
 **Acceptance Scenarios**:
@@ -411,7 +411,9 @@ within a minute without retries, while a valid event sent after it is still deli
 - **Challenge participant (worker's copy):** that a member takes part in a challenge as a member of a
   team, from `ChallengeJoined`. Used only to address team milestone messages.
 - **Delivery record:** that a notification identity has been delivered, and, for milestones, which ones
-  count as announced. It is what makes redelivery harmless.
+  count as announced. It is what makes redelivery harmless. The plan's data model splits it in two:
+  a delivery claim per exact notification, and a milestone record per habit or per team in a
+  challenge.
 - **Reminder run:** one day's `ReminderDue`, published by the schedule or triggered locally.
 
 ## Success Criteria *(mandatory)*
