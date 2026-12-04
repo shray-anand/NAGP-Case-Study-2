@@ -1,12 +1,13 @@
 // The API client (research R12): typed with the types generated from contracts/openapi/*.yaml,
 // a bearer header from the session, the 401 rule from contracts/web-routes.md, and problem
-// details parsed into ApiProblem. Identity, Habit and Event Tracking share one request().
+// details parsed into ApiProblem. Identity, Habit, Event Tracking and Challenge share one request().
 import { goto } from '$app/navigation';
 import { session } from '#lib/session.svelte.ts';
 import { signInUrl } from '#lib/return-to.ts';
 import type { components } from './generated/identity';
 import type { components as habitComponents } from './generated/habit';
 import type { components as trackingComponents } from './generated/tracking';
+import type { components as challengeComponents } from './generated/challenge';
 
 export type Schemas = components['schemas'];
 export type SessionResponse = Schemas['Session'];
@@ -34,6 +35,19 @@ export type ActivityEntryPage = TrackingSchemas['ActivityEntryPage'];
 export type EntryStatus = TrackingSchemas['EntryStatus'];
 export type Streak = TrackingSchemas['Streak'];
 export type StreakPage = TrackingSchemas['StreakPage'];
+
+export type ChallengeSchemas = challengeComponents['schemas'];
+export type Challenge = ChallengeSchemas['Challenge'];
+export type ChallengePage = ChallengeSchemas['ChallengePage'];
+export type ChallengeStatus = ChallengeSchemas['ChallengeStatus'];
+export type CreateChallengeRequest = ChallengeSchemas['CreateChallengeRequest'];
+export type Enrollment = ChallengeSchemas['Enrollment'];
+export type Progress = ChallengeSchemas['Progress'];
+export type Leaderboard = ChallengeSchemas['Leaderboard'];
+export type LeaderboardResults = ChallengeSchemas['LeaderboardResults'];
+export type TeamStanding = ChallengeSchemas['TeamStanding'];
+export type Badge = ChallengeSchemas['Badge'];
+export type BadgeCollection = ChallengeSchemas['BadgeCollection'];
 
 /** Shown for network failures and server errors, with the correlation ID for support. */
 export const GENERIC_ERROR = 'Something went wrong. Try again.';
@@ -68,7 +82,7 @@ export class ApiProblem extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
   /** Send the session's token. Sign-in and registration don't. */
   auth?: boolean;
@@ -76,8 +90,16 @@ interface RequestOptions {
   query?: Record<string, string | number | readonly string[] | null | undefined>;
 }
 
-/** Calls the API and returns the parsed JSON body, or throws ApiProblem. */
+/** Calls the API and returns the parsed JSON body (undefined for 204), or throws ApiProblem. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return (await exchange<T>(path, options)).body;
+}
+
+/**
+ * Calls the API and returns the status with the parsed JSON body, or throws ApiProblem. For
+ * operations whose success codes differ in meaning, such as a join's 201 and 200.
+ */
+export async function exchange<T>(path: string, options: RequestOptions = {}): Promise<{ status: number; body: T }> {
   const { method = 'GET', body, auth = true, query } = options;
   const headers: Record<string, string> = { Accept: 'application/json' };
   const token = auth ? session.accessToken : null;
@@ -100,7 +122,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (response.ok) {
-    return (await response.json()) as T;
+    const parsed = response.status === 204 ? undefined : ((await response.json()) as T);
+    return { status: response.status, body: parsed as T };
   }
 
   // FR-035: a request that carried the session and got 401 means the session has ended.
@@ -233,4 +256,48 @@ export const trackingApi = {
     request<Streak>(`/api/tracking/habits/${encodeURIComponent(habitId)}/streak`, { query: { today } }),
   /** One page of the caller's streaks. A habit that isn't listed has no streak yet. */
   listStreaks: (query: StreakListQuery) => request<StreakPage>('/api/tracking/streaks', { query: { ...query } }),
+};
+
+/** The challenge-list filters the Challenge API takes. `today` is the member's local date, YYYY-MM-DD. */
+export interface ChallengeListQuery {
+  today: string;
+  status?: readonly ChallengeStatus[];
+  activityType?: ActivityType | '';
+  from?: string;
+  to?: string;
+  joined?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+const CHALLENGES = '/api/challenges';
+const challengePath = (challengeId: string) => `${CHALLENGES}/${encodeURIComponent(challengeId)}`;
+
+/**
+ * The eight Challenge operations (contracts/openapi/challenge.yaml, specs/005-challenges-leaderboards-badges
+ * contracts/web-routes.md). Nothing here takes a user identifier: joined, progress and badges are the caller's.
+ */
+export const challengeApi = {
+  list: ({ joined, ...query }: ChallengeListQuery) =>
+    request<ChallengePage>(CHALLENGES, { query: { ...query, joined: joined === undefined ? undefined : String(joined) } }),
+  /** Administrators only. `today` is the administrator's local date: the start can't be before it. */
+  create: (body: CreateChallengeRequest, today: string) =>
+    request<Challenge>(CHALLENGES, { method: 'POST', body, query: { today } }),
+  get: (challengeId: string, today: string) => request<Challenge>(challengePath(challengeId), { query: { today } }),
+  /** Administrators only. 409 once anyone has joined. */
+  remove: (challengeId: string) => request<void>(challengePath(challengeId), { method: 'DELETE' }),
+  /** Joins as a member of the caller's team. `created` is false when the caller had already joined (200). */
+  join: async (challengeId: string, today: string) => {
+    const { status, body } = await exchange<Enrollment>(`${challengePath(challengeId)}/enrollment`, {
+      method: 'PUT',
+      query: { today },
+    });
+    return { enrollment: body, created: status === 201 };
+  },
+  /** The caller's own progress. Zeros when not joined or not processed yet. */
+  getProgress: (challengeId: string) => request<Progress>(`${challengePath(challengeId)}/progress`),
+  getLeaderboard: (challengeId: string, today: string) =>
+    request<Leaderboard>(`${challengePath(challengeId)}/leaderboard`, { query: { today } }),
+  /** Every badge in display order, with the caller's earned dates. */
+  getBadges: () => request<BadgeCollection>(`${CHALLENGES}/badges`),
 };

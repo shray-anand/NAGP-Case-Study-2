@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using TeamPulse.BuildingBlocks.DynamoDb;
 using TeamPulse.BuildingBlocks.Persistence;
 using TeamPulse.BuildingBlocks.Persistence.Outbox;
 using TeamPulse.Tracking.Application.Abstractions;
@@ -44,15 +45,10 @@ public static class InfrastructureSetup
             client.Timeout = Timeout.InfiniteTimeSpan;
         });
 
-        // The streak store, read-only (specs/004-event-pipeline-streaks research R8, R9).
-        services.AddOptions<StreaksOptions>()
-            .BindConfiguration(StreaksOptions.SectionName)
-            .Configure<IConfiguration>((options, configuration) => options.Region ??= configuration[StreaksOptions.RegionSetting])
-            .ValidateOnStart();
-        services.AddSingleton<IValidateOptions<StreaksOptions>, StreaksOptionsValidator>();
-        services.AddSingleton(provider => StreakStoreClient.Create(provider.GetRequiredService<IOptions<StreaksOptions>>().Value));
+        // The streak store, read-only (specs/004-event-pipeline-streaks research R8, R9), through the
+        // shared DynamoDB plumbing: settings, client and warm-up (D24).
+        services.AddTeamPulseDynamoStore<StreakStore>(StreakStore.SectionName, StreakStore.DefaultTableName);
         services.AddScoped<IStreakQueries, DynamoStreakQueries>();
-        services.AddHostedService<StreakStoreWarmup>();
         return builder;
     }
 

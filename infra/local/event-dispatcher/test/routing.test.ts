@@ -29,17 +29,27 @@ const rule = (name: string, source = 'teampulse.tracking', detailType = 'Activit
 describe('routing file', () => {
   it('loads the shipped contracts/events/routing.json', () => {
     const router = loadRouting(shippedRouting);
-    // The first rule (specs/004-event-pipeline-streaks data-model.md section 6 RoutingRule).
+    const lambda = (fn: string) => [{ type: 'lambda', function: fn }];
+    // Slice 5's rule unchanged (specs/004-event-pipeline-streaks data-model.md section 6), then the
+    // four challenge-processor rules (specs/005-challenges-leaderboards-badges data-model.md section 15).
     assert.deepEqual(router.rules, [
-      {
-        name: 'activity-logged-to-streak-processor',
-        source: 'teampulse.tracking',
-        detailType: 'ActivityLogged',
-        targets: [{ type: 'lambda', function: 'streak-processor' }],
-      },
+      { name: 'activity-logged-to-streak-processor', source: 'teampulse.tracking', detailType: 'ActivityLogged', targets: lambda('streak-processor') },
+      { name: 'challenge-joined-to-challenge-processor', source: 'teampulse.challenge', detailType: 'ChallengeJoined', targets: lambda('challenge-processor') },
+      { name: 'activity-logged-to-challenge-processor', source: 'teampulse.tracking', detailType: 'ActivityLogged', targets: lambda('challenge-processor') },
+      { name: 'streak-updated-to-challenge-processor', source: 'teampulse.tracking', detailType: 'StreakUpdated', targets: lambda('challenge-processor') },
+      { name: 'habit-completed-to-challenge-processor', source: 'teampulse.habit', detailType: 'HabitCompleted', targets: lambda('challenge-processor') },
     ]);
-    assert.equal(router.match('teampulse.habit', 'HabitCreated').length, 0);
-    assert.equal(router.match('teampulse.tracking', 'StreakUpdated').length, 0);
+    // ActivityLogged reaches both consumers, one rule each.
+    assert.equal(router.match('teampulse.tracking', 'ActivityLogged').length, 2);
+    // Still unrouted after this slice (research R11).
+    for (const [source, detailType] of [
+      ['teampulse.habit', 'HabitCreated'],
+      ['teampulse.habit', 'HabitArchived'],
+      ['teampulse.challenge', 'ChallengeProgressUpdated'],
+      ['teampulse.challenge', 'BadgeAwarded'],
+    ] as const) {
+      assert.equal(router.match(source, detailType).length, 0, `${detailType} is routed`);
+    }
   });
 
   it('rejects a schema violation and lists every problem', () => {

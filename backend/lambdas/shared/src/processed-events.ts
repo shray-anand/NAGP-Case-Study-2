@@ -7,7 +7,12 @@ import { GetCommand, UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk
 /** How long a record is kept: comfortably longer than any redelivery (6 h Lambda, 24 h EventBridge). */
 export const PROCESSED_EVENT_TTL_DAYS = 7;
 
-export type ProcessingOutcome = 'applied' | 'stale';
+/**
+ * `applied`: the event changed state. `stale`: an older change than the stored one. `unchanged`:
+ * valid and current, but nothing to do (specs/005-challenges-leaderboards-badges research R12).
+ * Results that change nothing write no record, so only `applied` is ever stored.
+ */
+export type ProcessingOutcome = 'applied' | 'stale' | 'unchanged';
 
 /** One event to publish, ready for PutEvents. `detail` is the full envelope as JSON. */
 export interface StoredOutgoingEvent {

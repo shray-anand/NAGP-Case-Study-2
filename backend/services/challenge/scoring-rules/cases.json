@@ -1,0 +1,173 @@
+{
+  "$comment": "Challenge scoring cases (README.md in this folder, specs/005-challenges-leaderboards-badges data-model.md section 10). Expectations are worked out by hand.",
+  "members": [
+    {
+      "name": "one done day",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 15, "activityType": "exercise" },
+      "days": [{ "date": "2027-01-03", "habitId": "h1", "activityType": "exercise", "status": "done" }],
+      "expected": { "countedDates": ["2027-01-03"], "countedDays": 1, "percentComplete": 6 }
+    },
+    {
+      "name": "two habits done the same day count once",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 10, "activityType": "exercise" },
+      "days": [
+        { "date": "2027-01-03", "habitId": "h1", "activityType": "exercise", "status": "done" },
+        { "date": "2027-01-03", "habitId": "h2", "activityType": "exercise", "status": "done" }
+      ],
+      "expected": { "countedDates": ["2027-01-03"], "countedDays": 1, "percentComplete": 10 }
+    },
+    {
+      "name": "one of two done habits corrected to missed still counts",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 10, "activityType": "exercise" },
+      "days": [
+        { "date": "2027-01-03", "habitId": "h1", "activityType": "exercise", "status": "done" },
+        { "date": "2027-01-03", "habitId": "h2", "activityType": "exercise", "status": "done" },
+        { "date": "2027-01-03", "habitId": "h1", "activityType": "exercise", "status": "missed" }
+      ],
+      "expected": { "countedDates": ["2027-01-03"], "countedDays": 1, "percentComplete": 10 }
+    },
+    {
+      "name": "the only done habit corrected to missed stops counting",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 10, "activityType": "exercise" },
+      "days": [
+        { "date": "2027-01-03", "habitId": "h1", "activityType": "exercise", "status": "done" },
+        { "date": "2027-01-04", "habitId": "h1", "activityType": "exercise", "status": "done" },
+        { "date": "2027-01-03", "habitId": "h1", "activityType": "exercise", "status": "missed" }
+      ],
+      "expected": { "countedDates": ["2027-01-04"], "countedDays": 1, "percentComplete": 10 }
+    },
+    {
+      "name": "a missed day doesn't count",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 10, "activityType": "exercise" },
+      "days": [{ "date": "2027-01-03", "habitId": "h1", "activityType": "exercise", "status": "missed" }],
+      "expected": { "countedDates": [], "countedDays": 0, "percentComplete": 0 }
+    },
+    {
+      "name": "a day of another activity type doesn't count",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 10, "activityType": "exercise" },
+      "days": [
+        { "date": "2027-01-03", "habitId": "h1", "activityType": "hydration", "status": "done" },
+        { "date": "2027-01-04", "habitId": "h2", "activityType": "exercise", "status": "done" }
+      ],
+      "expected": { "countedDates": ["2027-01-04"], "countedDays": 1, "percentComplete": 10 }
+    },
+    {
+      "name": "a day before joinedOn doesn't count",
+      "enrollment": { "joinedOn": "2027-01-05", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 10, "activityType": "exercise" },
+      "days": [
+        { "date": "2027-01-04", "habitId": "h1", "activityType": "exercise", "status": "done" },
+        { "date": "2027-01-06", "habitId": "h1", "activityType": "exercise", "status": "done" }
+      ],
+      "expected": { "countedDates": ["2027-01-06"], "countedDays": 1, "percentComplete": 10 }
+    },
+    {
+      "name": "a done day on joinedOn logged before the join counts",
+      "enrollment": { "joinedOn": "2027-01-05", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 10, "activityType": "exercise" },
+      "days": [{ "date": "2027-01-05", "habitId": "h1", "activityType": "exercise", "status": "done" }],
+      "expected": { "countedDates": ["2027-01-05"], "countedDays": 1, "percentComplete": 10 }
+    },
+    {
+      "name": "a day after endDate doesn't count",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-10", "target": 5, "activityType": "exercise" },
+      "days": [
+        { "date": "2027-01-10", "habitId": "h1", "activityType": "exercise", "status": "done" },
+        { "date": "2027-01-11", "habitId": "h1", "activityType": "exercise", "status": "done" }
+      ],
+      "expected": { "countedDates": ["2027-01-10"], "countedDays": 1, "percentComplete": 20 }
+    },
+    {
+      "name": "a day inside the window logged after the end still counts",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-10", "target": 5, "activityType": "exercise" },
+      "days": [
+        { "date": "2027-01-11", "habitId": "h1", "activityType": "exercise", "status": "done" },
+        { "date": "2027-01-09", "habitId": "h1", "activityType": "exercise", "status": "done" }
+      ],
+      "expected": { "countedDates": ["2027-01-09"], "countedDays": 1, "percentComplete": 20 }
+    },
+    {
+      "name": "joining an upcoming challenge counts from the start date",
+      "enrollment": { "joinedOn": "2026-12-28", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 10, "activityType": "exercise" },
+      "days": [
+        { "date": "2026-12-29", "habitId": "h1", "activityType": "exercise", "status": "done" },
+        { "date": "2026-12-31", "habitId": "h1", "activityType": "exercise", "status": "done" },
+        { "date": "2027-01-01", "habitId": "h1", "activityType": "exercise", "status": "done" }
+      ],
+      "expected": { "countedDates": ["2027-01-01"], "countedDays": 1, "percentComplete": 10 }
+    },
+    {
+      "name": "overshooting the target caps the percentage at 100",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-10", "target": 2, "activityType": "sleep" },
+      "days": [
+        { "date": "2027-01-01", "habitId": "h1", "activityType": "sleep", "status": "done" },
+        { "date": "2027-01-02", "habitId": "h1", "activityType": "sleep", "status": "done" },
+        { "date": "2027-01-03", "habitId": "h1", "activityType": "sleep", "status": "done" }
+      ],
+      "expected": { "countedDates": ["2027-01-01", "2027-01-02", "2027-01-03"], "countedDays": 3, "percentComplete": 100 }
+    },
+    {
+      "name": "target 1 is complete after one done day",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-01", "target": 1, "activityType": "mindfulness" },
+      "days": [{ "date": "2027-01-01", "habitId": "h1", "activityType": "mindfulness", "status": "done" }],
+      "expected": { "countedDates": ["2027-01-01"], "countedDays": 1, "percentComplete": 100 }
+    },
+    {
+      "name": "percentages round down",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 3, "activityType": "nutrition" },
+      "days": [
+        { "date": "2027-01-01", "habitId": "h1", "activityType": "nutrition", "status": "done" },
+        { "date": "2027-01-02", "habitId": "h1", "activityType": "nutrition", "status": "done" }
+      ],
+      "expected": { "countedDates": ["2027-01-01", "2027-01-02"], "countedDays": 2, "percentComplete": 66 }
+    },
+    {
+      "name": "no days",
+      "enrollment": { "joinedOn": "2027-01-01", "startDate": "2027-01-01", "endDate": "2027-01-30", "target": 10, "activityType": "exercise" },
+      "days": [],
+      "expected": { "countedDates": [], "countedDays": 0, "percentComplete": 0 }
+    }
+  ],
+  "teams": [
+    {
+      "name": "a single participant with one day",
+      "target": 15,
+      "members": [1],
+      "expected": { "participants": 1, "score": 1, "cappedDays": 1, "percentComplete": 6 }
+    },
+    {
+      "name": "one member overshoots and another has 0",
+      "target": 2,
+      "members": [5, 0],
+      "expected": { "participants": 2, "score": 5, "cappedDays": 2, "percentComplete": 50 }
+    },
+    {
+      "name": "a team of exactly 3",
+      "target": 4,
+      "members": [4, 2, 1],
+      "expected": { "participants": 3, "score": 7, "cappedDays": 7, "percentComplete": 58 }
+    },
+    {
+      "name": "the quickstart's 16%: one counted day, three participants, target 2",
+      "target": 2,
+      "members": [1, 0, 0],
+      "expected": { "participants": 3, "score": 1, "cappedDays": 1, "percentComplete": 16 }
+    },
+    {
+      "name": "the smoke check's 33%: one counted day, three participants, target 1",
+      "target": 1,
+      "members": [1, 0, 0],
+      "expected": { "participants": 3, "score": 1, "cappedDays": 1, "percentComplete": 33 }
+    },
+    {
+      "name": "everyone reached the target",
+      "target": 3,
+      "members": [3, 4, 9],
+      "expected": { "participants": 3, "score": 16, "cappedDays": 9, "percentComplete": 100 }
+    },
+    {
+      "name": "nobody has a day yet",
+      "target": 10,
+      "members": [0, 0, 0, 0],
+      "expected": { "participants": 4, "score": 0, "cappedDays": 0, "percentComplete": 0 }
+    }
+  ]
+}

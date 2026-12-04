@@ -74,7 +74,9 @@ register('streaks', async (ctx) => {
     expectEqual(event.detail.data.habitId, habitA, 'habitId');
     expectEqual(event.detail.data.userId, member!.userId, 'userId');
     expectEqual(`${event.detail.data.currentStreak},${event.detail.data.longestStreak}`, '3,3', 'values');
-    expectEqual(event.rules.length, 0, 'StreakUpdated rules (no consumer yet)');
+    // Since slice 6, challenge-processor consumes StreakUpdated for the streak badges
+    // (specs/005-challenges-leaderboards-badges research R11).
+    expectEqual(event.rules.join(','), 'streak-updated-to-challenge-processor', 'StreakUpdated rules');
   });
 
   await ctx.step('today changed to missed: the streak reads 0, 2', async () => {

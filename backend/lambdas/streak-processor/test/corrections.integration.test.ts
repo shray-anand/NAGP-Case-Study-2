@@ -55,7 +55,7 @@ describe('US2', () => {
     }
   });
 
-  it('US2-5: a stale change is recorded as stale and writes and publishes nothing', async () => {
+  it('US2-5: a stale change writes nothing, not even a processed-event record, and publishes nothing', async () => {
     const member = newMember();
     await processor.log(member, { date: '2026-11-30', status: 'done', occurredAt: '2026-11-30T09:00:00.000Z' });
     const before = await processor.streak(member);
@@ -65,8 +65,11 @@ describe('US2', () => {
 
     assert.deepEqual(await processor.streak(member), before);
     assert.equal(processor.published(member).length, published);
+    // An empty result commits nothing (specs/005-challenges-leaderboards-badges research R12).
     const record = await processor.processedRecord((stale.detail as { eventId: string }).eventId);
-    assert.equal(record?.outcome, 'stale');
+    assert.equal(record, undefined);
+    const processed = processor.logsNamed('event_processed').filter((l) => l.eventId === (stale.detail as { eventId: string }).eventId);
+    assert.deepEqual(processed.map((l) => l.outcome), ['stale']);
   });
 
   it('US2-5: a change that leaves both values as they were publishes nothing', async () => {

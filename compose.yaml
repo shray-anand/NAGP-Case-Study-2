@@ -130,7 +130,27 @@ services:
       context: ./backend
       dockerfile: services/challenge/Dockerfile
     image: teampulse-challenge:local
-    environment: *public-service-env
+    environment:
+      <<: *public-service-env
+      # Database__Password comes from the secret files (specs/005-challenges-leaderboards-badges data-model.md section 17).
+      Database__Host: postgres
+      Database__Name: challenge
+      Database__Username: challenge_svc
+      Database__SslMode: Disable
+      # ChallengeJoined goes through the outbox to the dispatcher. In AWS Events__ServiceUrl is
+      # unset and the task role signs the calls.
+      Events__ServiceUrl: http://event-dispatcher:8080
+      AWS_REGION: us-east-1
+      # Progress, standing and badge reads from challenge-progress with placeholder credentials
+      # (research R13, R17). No depends_on: an unreachable store gives a clean 503.
+      Progress__ServiceUrl: http://dynamodb-local:8000
+      # DynamoDB Local (a JVM) can pause for a moment under load; the AWS default stays 2000.
+      Progress__TimeoutMs: 5000
+    depends_on:
+      secrets-init:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     volumes:
       - secrets-challenge:/run/secrets/teampulse:ro
 
@@ -239,7 +259,8 @@ services:
       dockerfile: infra/local/event-dispatcher/Dockerfile
     image: teampulse-event-dispatcher:local
     restart: unless-stopped
-    # Stands in for EventBridge rules and the Lambda platform: it hosts streak-processor in-process,
+    # Stands in for EventBridge rules and the Lambda platform: it hosts streak-processor and
+    # challenge-processor in-process,
     # retries failed deliveries and dead-letters them (specs/004-event-pipeline-streaks research
     # R2, R3). Settings: data-model.md section 10 there.
     environment:
@@ -256,6 +277,9 @@ services:
       EVENT_BUS_NAME: teampulse
       STREAK_PROCESSOR_TABLE_NAME: tracking-streaks
       STREAK_PROCESSOR_DEAD_LETTER_QUEUE_URL: http://elasticmq:9324/000000000000/streak-processor-dlq
+      # challenge-processor (specs/005-challenges-leaderboards-badges data-model.md section 17).
+      CHALLENGE_PROCESSOR_TABLE_NAME: challenge-progress
+      CHALLENGE_PROCESSOR_DEAD_LETTER_QUEUE_URL: http://elasticmq:9324/000000000000/challenge-processor-dlq
       DELIVERY_RETRY_ATTEMPTS: ${DELIVERY_RETRY_ATTEMPTS:-2}
       DELIVERY_RETRY_BASE_DELAY_MS: ${DELIVERY_RETRY_BASE_DELAY_MS:-2000}
       INVOKE_TIMEOUT_MS: ${INVOKE_TIMEOUT_MS:-10000}
@@ -364,6 +388,8 @@ services:
     environment:
       # How many members `smoke streaks-load` runs (research R17), from the host shell.
       STREAKS_LOAD_MEMBERS: ${STREAKS_LOAD_MEMBERS:-10}
+      # How many members `smoke challenges-load` runs (specs/005-challenges-leaderboards-badges research R14).
+      CHALLENGES_LOAD_MEMBERS: ${CHALLENGES_LOAD_MEMBERS:-10}
     volumes:
       # Its own consumer volume (specs/002-identity data-model.md section 8): the database
       # passwords for db-isolation and the initial administrator password, never a signing key.

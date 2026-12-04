@@ -1,0 +1,69 @@
+/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+:host {
+  display: block;
+}
+
+.card {
+  display: grid;
+  gap: var(--tp-space-3);
+  padding: var(--tp-space-4);
+  background: var(--tp-color-surface);
+  border: 1px solid var(--tp-color-border);
+  border-radius: var(--tp-radius-md);
+  box-shadow: var(--tp-elevation-1);
+  color: var(--tp-color-text);
+  font-family: var(--tp-font-family-base);
+  font-size: var(--tp-font-size-md);
+  line-height: var(--tp-font-line-height-base);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--tp-font-size-lg);
+  font-weight: var(--tp-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.heading a {
+  color: var(--tp-color-primary);
+  text-decoration: underline;
+  text-underline-offset: var(--tp-space-1);
+}
+
+.heading a:focus-visible {
+  outline: 2px solid var(--tp-color-primary);
+  outline-offset: var(--tp-space-1);
+  border-radius: var(--tp-radius-sm);
+}
+
+.body {
+  display: flex;
+  align-items: center;
+  gap: var(--tp-space-4);
+}
+
+.lines {
+  display: grid;
+  gap: var(--tp-space-1);
+}
+
+.value,
+.detail {
+  margin: 0;
+}
+
+.value {
+  font-weight: var(--tp-font-weight-bold);
+}
+
+.detail,
+.loading .value,
+.unavailable .value {
+  color: var(--tp-color-text-muted);
+  font-size: var(--tp-font-size-sm);
+}
+
+.loading .value,
+.unavailable .value {
+  font-weight: var(--tp-font-weight-regular);
+}

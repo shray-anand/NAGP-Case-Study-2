@@ -15,7 +15,8 @@ component library, and event-driven processing. The full design is in
 | **Identity** | Accounts, teams, roles, sessions (RS256 tokens) | Every other service validates its tokens with the public key; nothing calls it at request time |
 | **Habit** | Private and team-shared habits | Publishes `HabitCreated`, `HabitCompleted` and `HabitArchived` to the event bus |
 | **Event Tracking** | One entry per habit per day, done or missed, and each habit's streak | Asks Habit about the habit with the member's own token before storing an entry, then publishes `ActivityLogged`. Its `streak-processor` Lambda turns those events into streaks and publishes `StreakUpdated`. Streak reads come from its own streak store |
-| **Challenge**, **Insight**, **Notification** | Team challenges, analytics, reminders | Consume the events in later releases |
+| **Challenge** | Team challenges, who joined, each member's progress, team standings and badges | Publishes `ChallengeJoined` when a member joins. Its `challenge-processor` Lambda turns joins, logged days, streaks and completed habits into progress, team standings and badges, and publishes `ChallengeProgressUpdated` and `BadgeAwarded`. Progress, leaderboard and badge reads come from its own progress store |
+| **Insight**, **Notification** | Analytics, reminders | Consume the events in later releases |
 
 Each service has its own database. A change and its event are written in one transaction (a
 transactional outbox), and a background publisher sends the events to the bus: EventBridge in AWS,
@@ -24,7 +25,8 @@ events wait in the database and go out once it is back.
 
 **The event pipeline.** One routing file, [`contracts/events/routing.json`](contracts/events/routing.json),
 decides which consumer gets which event, in AWS and locally alike. Today it sends `ActivityLogged`
-to `streak-processor`.
+to `streak-processor` and to `challenge-processor`, and `ChallengeJoined`, `StreakUpdated` and
+`HabitCompleted` to `challenge-processor`.
 - **Consumers run asynchronously, never in a member's request.** Each delivery is independent, so
   one slow or failing consumer holds up nothing else.
 - **Failed deliveries are retried twice with growing delays,** then parked in the consumer's
@@ -88,10 +90,14 @@ walkthrough (signing in, teams, registration, roles), and the habits walkthrough
 create a private and a shared habit, log a day done then missed, complete the habit, check what the
 teammate sees, and follow every step's event onto the bus. The streaks walkthrough logs days and
 waits for the streak to appear, corrects a day, parks an invalid event in the dead-letter queue, and
-follows one request through the logs. Every walkthrough ends with a search of the logs for any
-password, email address, session token or habit name.
+follows one request through the logs. The challenges walkthrough has an administrator create
+challenges, four members in two teams join one, and one member log a day: it waits for their
+progress, the team's standing and the badges, checks that the one-member team shows no figures,
+follows every event onto the bus, and checks that nothing is left in the dead-letter queue. Every
+walkthrough ends with a search of the logs for any password, email address, session token, habit
+name or challenge name.
 
-Three load checks aren't part of the default run. Each reports its 95th percentile time:
+Four load checks aren't part of the default run. Each reports its 95th percentile time:
 - `docker compose run --rm smoke signin-load` signs in 50 times at once.
 - `docker compose run --rm smoke habits-load` has 50 members log a day at once. 95% must finish
   within 2 seconds.
@@ -100,6 +106,12 @@ Three load checks aren't part of the default run. Each reports its 95th percenti
   `docker compose`, for example `STREAKS_LOAD_MEMBERS=20 docker compose run --rm smoke streaks-load`). Every
   `StreakUpdated` must reach the bus within 10 seconds, and 95% of the new streaks must be readable
   within 5 seconds.
+- `docker compose run --rm smoke challenges-load` has 10 members in two teams join a challenge and
+  log a day at once (`CHALLENGES_LOAD_MEMBERS` changes the number). 95% of the members must see
+  their own progress, and their **First step** badge, within 5 seconds; every
+  `ChallengeProgressUpdated` must reach the bus within 10 seconds of its `ActivityLogged`; and with
+  100 challenges, 95% of list filter changes must answer within 1 second. Run it on a freshly reset
+  stack (`docker compose down -v`).
 
 ### Local addresses
 
@@ -201,12 +213,13 @@ Registration always creates an employee. Only an administrator can give someone 
 
 ### Administration
 
-Administrators see **Administration** in the navigation. It has two pages:
+Administrators see **Administration** in the navigation. It has three pages:
 
 | Page | What you can do |
 |---|---|
 | **Teams** (`/admin/teams`) | List the teams with their number of active members, and create a team. Team names are unique, ignoring letter case and surrounding spaces. Teams can't be renamed or deleted |
 | **Users** (`/admin/users`) | List accounts, filtered by team, role and status. The filters are in the address, so a filtered view can be bookmarked. Change a role, choose the team a manager views, and deactivate or reactivate an account |
+| **Challenges** (`/admin/challenges`) | Create a challenge, list every challenge, and delete one nobody has joined (see **Challenges, leaderboards and badges** below) |
 
 **Roles:**
 
@@ -291,6 +304,63 @@ logging window. Log today and yesterday on the next day instead.
 of your habits even exists: they get the same answer as for a habit with no streak. Teammates don't
 see streaks on shared habits.
 
+### Challenges, leaderboards and badges
+
+Every role has **Challenges** in the navigation. A challenge is a time-boxed team competition on one
+activity type: for example "exercise on at least 15 of the next 30 days".
+
+**The walkthrough: create a challenge → join it → mark a day done → see your progress, your team and
+a badge**
+
+1. **Create (administrators):** **Administration → Challenges**. Enter a name, an optional
+   description, the activity type, a start date (today or later), an end date (at most 90 days,
+   counting both ends) and a target: the number of done days each participant aims for, from 1 to
+   the challenge's number of days. Press **Create challenge**. Nothing about a challenge can change
+   afterwards. A challenge nobody has joined can be deleted; once anybody has joined, the row says
+   "People have joined this challenge, so it can't be deleted."
+2. **Find and join (everyone):** **Challenges** lists active and upcoming challenges by default. Tick
+   **Ended** to see past ones, or filter by activity type and dates; the filters stay in the
+   address. Open one and press **Join challenge**: the page says "You're taking part", and you take
+   part as a member of your own team. Members can't leave.
+3. **Mark a day done:** log a habit of the challenge's activity type as **Done**, from the dashboard
+   or the habit's page. If you have no such habit, the challenge page links to creating one.
+4. **See the results,** within a few seconds and without a reload:
+   - the dashboard's **Challenges** section and the challenge page show **Your progress**, for
+     example "1 of 2 days";
+   - the **Team standings** table ranks every team, marks yours "Your team", and shows each team's
+     percent complete, total days and participants;
+   - **Challenges → Badges** shows **First step**, earned today.
+
+**The rules:**
+- **Last day to join:** the end date minus the target plus one, so everyone who joins can still reach
+  the target. The challenge page shows it. After it, joining is refused with "The target can no
+  longer be reached in the days left."
+- **What counts:** each day from the day you joined (or the start date, if later) to the end date on
+  which at least one of your habits of the challenge's activity type is done. Two such habits done on
+  the same day count once. Correcting the day to missed takes it off again. A done day on your join
+  day counts even if you logged it before joining.
+- **Team standing:** the average of each participant's progress toward the target, each capped at
+  100%, rounded down. Teams are ranked by it; equal values share a rank (1, 1, 3). "Days" is the
+  team's total counted days.
+- **Minimum group size:** a team with fewer than 3 participants is listed as "Not enough participants
+  yet", with no figures, for everyone, its own members included. Otherwise a member could work out a
+  teammate's progress from their own.
+- **Provisional and final results:** after the end date the table says "Provisional until {date}:
+  late days can still be logged". Days can be logged up to 7 days late, so the results become final
+  10 days after the end.
+- **Badges:** **First step** (your first done day), **One week strong** and **Thirty-day habit** (a
+  7- or 30-day streak on one habit), **Goal achieved** (a habit marked completed) and **Challenge
+  finisher** (reaching a challenge's target). Each is awarded once, the moment its rule is first met,
+  and is never taken away, even if a later correction undoes what earned it.
+
+**Privacy:** your progress and your badges are readable by you only. Managers and administrators see
+exactly what members see: the challenges, and team-level standings. Nobody can list who joined a
+challenge. Events and logs carry identifiers, dates and counts only: never a challenge's name or
+description, a habit's name or a badge's name.
+
+**Try the badges on a new installation:** the seven-day streak badge needs earlier days, which the
+app can't log on a new habit. The `challenges` smoke check seeds them on the bus.
+
 ### Inspecting the event bus
 
 The local bus stand-in keeps the last 500 events it accepted. Read them from inside the Compose
@@ -302,8 +372,10 @@ docker compose exec -T event-dispatcher node -e \
 ```
 
 Filter with `detailType=ActivityLogged` or `correlationId=<the X-Correlation-ID of a request>`.
-`ActivityLogged` goes to `streak-processor`, and its `StreakUpdated` comes back under the same
-correlation ID. The other events are logged as `event_unrouted` until their consumers arrive.
+`ActivityLogged` goes to `streak-processor` and `challenge-processor`. Their `StreakUpdated`,
+`ChallengeProgressUpdated` and `BadgeAwarded` come back under the same correlation ID, and a join's
+`ChallengeJoined` under the join's. The events without a consumer yet (`HabitCreated`,
+`HabitArchived`, `ChallengeProgressUpdated`, `BadgeAwarded`) are logged as `event_unrouted`.
 
 **The dead-letter queue.** Events a consumer couldn't process are parked in its dead-letter queue
 with the reason. List them without removing anything:
@@ -313,14 +385,16 @@ docker compose exec -T event-dispatcher node -e \
   "fetch('http://127.0.0.1:8080/_local/dead-letters?function=streak-processor').then(r=>r.text()).then(console.log)"
 ```
 
+Use `function=challenge-processor` for the challenge processor's queue.
+
 Each message shows the event ID, type, correlation ID, the error code (`InvalidEvent` for an event
 that can never succeed, `200` for a consumer that kept failing, `Timeout`) and the reason. In AWS the
-same messages are in the `streak-processor-dlq` SQS queue.
+same messages are in the `streak-processor-dlq` and `challenge-processor-dlq` SQS queues.
 
 **Follow one click:** copy the `X-Correlation-ID` of a request from the browser's developer tools.
 In Grafana, **Explore**, Loki, query
-`{service_name=~"tracking|event-dispatcher|streak-processor"} | correlationId="<id>"`. You see the
-request, the delivery and the processing. Jaeger shows the same steps in one trace.
+`{service_name=~"tracking|challenge|event-dispatcher|streak-processor|challenge-processor"} | correlationId="<id>"`.
+You see the request, the delivery and the processing. Jaeger shows the same steps in one trace.
 
 **Local limitations:** the local bus keeps pending retries in memory, so restarting
 `event-dispatcher` drops them. ElasticMQ keeps the dead-letter queue in memory, so restarting it
@@ -332,12 +406,13 @@ Developers also need the .NET SDK pinned in [`backend/global.json`](backend/glob
 Node.js version in [`.nvmrc`](.nvmrc).
 
 ```bash
-# .NET: run from backend/. The Identity, Habit and Tracking integration tests start Postgres (and,
-# for Tracking, DynamoDB Local) containers with Testcontainers, so Docker must be reachable.
+# .NET: run from backend/. The Identity, Habit, Tracking and Challenge integration tests start
+# Postgres (and, for Tracking and Challenge, DynamoDB Local) containers with Testcontainers, so
+# Docker must be reachable.
 cd backend && dotnet test
 
-# Node workspaces: run from the repository root. The streak processor's integration tests start
-# DynamoDB Local with testcontainers, so Docker must be reachable here too.
+# Node workspaces: run from the repository root. The streak and challenge processors' integration
+# tests start DynamoDB Local with testcontainers, so Docker must be reachable here too.
 npm ci
 npm run build
 npm run lint

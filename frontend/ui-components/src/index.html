@@ -73,6 +73,15 @@
     <h2>tp-streak</h2>
     <div class="row" id="streaks"></div>
 
+    <h2>tp-leaderboard</h2>
+    <div class="row cards" id="leaderboards"></div>
+
+    <h2>tp-progress-card</h2>
+    <div class="row cards" id="progress-cards"></div>
+
+    <h2>tp-badge</h2>
+    <div class="row cards" id="badge-collection"></div>
+
     <script type="module">
       // Values 0, 35, 100 and an out-of-range 150 (shown clamped to 100), in all three sizes.
       const rows = document.getElementById('rings');
@@ -155,6 +164,52 @@
         label.textContent = caption;
         figure.append(streak, label);
         streaks.append(figure);
+      }
+
+      // tp-leaderboard: ranked, tied, unranked and own-team rows, then each results line and state.
+      const leaderboards = document.getElementById('leaderboards');
+      const standings = [
+        { teamId: 't1', teamName: 'Platform Engineering', ranked: true, rank: 1, percentComplete: 50, score: 9, participants: 6 },
+        { teamId: 't2', teamName: 'Finance', ranked: true, rank: 1, percentComplete: 50, score: 6, participants: 4 },
+        { teamId: 't3', teamName: 'People <b>Ops</b>', ranked: true, rank: 3, percentComplete: 16, score: 1, participants: 3 },
+        { teamId: 't4', teamName: 'Design', ranked: false, rank: null, percentComplete: null, score: null, participants: null },
+      ];
+      for (const props of [
+        { rows: standings, ownTeamId: 't3', results: 'live' },
+        { rows: standings, ownTeamId: 't4', results: 'provisional', finalOn: '2027-01-10' },
+        { rows: standings, results: 'final', caption: 'January Move' },
+        { rows: [], results: 'notStarted' },
+        { state: 'loading' },
+        { state: 'unavailable' },
+      ]) {
+        const board = document.createElement('tp-leaderboard');
+        Object.assign(board, props);
+        leaderboards.append(board);
+      }
+
+      // tp-progress-card: own progress, a team line, a link, and the loading and unavailable states.
+      const progressCards = document.getElementById('progress-cards');
+      for (const props of [
+        { heading: 'January Move', value: 50, valueText: '1 of 2 days', detail: 'Your team: rank 2, 16%', href: '#move' },
+        { heading: 'Your team', value: 16, valueText: '16% complete', detail: 'Rank 3 of 4' },
+        { heading: 'Hydration week', value: 100, valueText: '7 of 7 days', detail: 'Target reached' },
+        { heading: 'Sleep month', state: 'loading' },
+        { heading: 'Sleep month', state: 'unavailable' },
+      ]) {
+        const card = document.createElement('tp-progress-card');
+        Object.assign(card, props);
+        progressCards.append(card);
+      }
+
+      // tp-badge: an earned badge and a locked one.
+      const badgeCollection = document.getElementById('badge-collection');
+      for (const props of [
+        { name: 'First step', description: 'Mark any habit as done for the first time.', earnedOn: '2026-12-03' },
+        { name: 'One week strong', description: 'Keep a habit going for 7 days in a row.' },
+      ]) {
+        const badge = document.createElement('tp-badge');
+        Object.assign(badge, props);
+        badgeCollection.append(badge);
       }
     </script>
   </body>

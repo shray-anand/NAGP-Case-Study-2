@@ -7,6 +7,7 @@
     "frontend/web",
     "backend/lambdas/shared",
     "backend/lambdas/streak-processor",
+    "backend/lambdas/challenge-processor",
     "infra/local/event-dispatcher",
     "infra/local/smoke"
   ],

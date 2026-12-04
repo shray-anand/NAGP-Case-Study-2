@@ -12,6 +12,10 @@
  *               for done, missed, unlogged, active, completed and archived (specs/003 R14)
  *   streak      --tp-color-streak-active and --tp-color-streak-muted: text, on --tp-color-surface
  *               (tp-streak, specs/004-event-pipeline-streaks contracts/ui-components.md)
+ *   leaderboard --tp-color-leaderboard-own-team: background of the viewer's team row, under
+ *               --tp-color-text and --tp-color-text-muted (tp-leaderboard)
+ *   badge       --tp-color-badge-earned and --tp-color-badge-locked: text, on --tp-color-surface
+ *               (tp-badge, specs/005-challenges-leaderboards-badges contracts/ui-components.md)
  * Contrast pairs are checked by contrast.test.ts.
  */
 :root {
@@ -43,6 +47,13 @@
   /* Streak: text on the card's surface. Every state also has its own words (tp-streak) */
   --tp-color-streak-active: #a8430a;
   --tp-color-streak-muted: #596474;
+
+  /* Leaderboard: the viewer's own team row. "Your team" is also written out (tp-leaderboard) */
+  --tp-color-leaderboard-own-team: #fff3cd;
+
+  /* Badge: earned and locked text on the card. Each state also has its own words (tp-badge) */
+  --tp-color-badge-earned: #8a5a00;
+  --tp-color-badge-locked: #5f6b7a;
 
   /* Font */
   --tp-font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

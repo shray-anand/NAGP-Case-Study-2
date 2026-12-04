@@ -1,0 +1,62 @@
+/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+:host {
+  display: block;
+}
+
+.badge {
+  display: grid;
+  gap: var(--tp-space-1);
+  padding: var(--tp-space-4);
+  background: var(--tp-color-surface);
+  border: 1px solid var(--tp-color-border);
+  border-inline-start-width: var(--tp-space-1);
+  border-radius: var(--tp-radius-md);
+  color: var(--tp-color-text);
+  font-family: var(--tp-font-family-base);
+  font-size: var(--tp-font-size-md);
+  line-height: var(--tp-font-line-height-base);
+}
+
+.earned {
+  border-inline-start-color: var(--tp-color-badge-earned);
+  box-shadow: var(--tp-elevation-1);
+}
+
+.locked {
+  border-style: dashed;
+  border-inline-start-color: var(--tp-color-badge-locked);
+}
+
+.name {
+  margin: 0;
+  font-size: var(--tp-font-size-lg);
+  font-weight: var(--tp-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.locked .name {
+  color: var(--tp-color-badge-locked);
+}
+
+.status,
+.description {
+  margin: 0;
+  font-size: var(--tp-font-size-sm);
+}
+
+.status {
+  font-weight: var(--tp-font-weight-bold);
+}
+
+.earned .status {
+  color: var(--tp-color-badge-earned);
+}
+
+.locked .status,
+.description {
+  color: var(--tp-color-badge-locked);
+}
+
+.earned .description {
+  color: var(--tp-color-text-muted);
+}

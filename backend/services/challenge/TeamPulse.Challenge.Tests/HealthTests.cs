@@ -1,10 +1,10 @@
 using System.Net;
-using TeamPulse.BuildingBlocks.Testing;
+using TeamPulse.Challenges.Tests.Integration;
 
-namespace TeamPulse.Challenge.Tests;
+namespace TeamPulse.Challenges.Tests;
 
 /// <summary>The service's health check (platform foundation FR-019), run against the in-memory host.</summary>
-public sealed class HealthTests(TeamPulseFactory<Program> factory) : IClassFixture<TeamPulseFactory<Program>>
+public sealed class HealthTests(ChallengeFactory factory) : IClassFixture<ChallengeFactory>
 {
     #region Tests
 

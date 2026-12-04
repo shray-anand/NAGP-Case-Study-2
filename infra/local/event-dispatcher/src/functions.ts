@@ -19,6 +19,8 @@ export type FunctionRegistry = ReadonlyMap<string, () => Promise<LambdaHandler>>
 /** Every hosted function, by the name routing targets use. */
 export const FUNCTIONS: FunctionRegistry = new Map<string, () => Promise<LambdaHandler>>([
   ['streak-processor', async () => (await import('@teampulse/streak-processor')).handler as LambdaHandler],
+  // specs/005-challenges-leaderboards-badges research R11.
+  ['challenge-processor', async () => (await import('@teampulse/challenge-processor')).handler as LambdaHandler],
 ]);
 
 /** The Lambda function names the routing rules target. */

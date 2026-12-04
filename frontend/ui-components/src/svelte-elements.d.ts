@@ -39,6 +39,55 @@ declare module 'svelte/elements' {
       /** What to show. */
       state?: 'ready' | 'loading' | 'unavailable';
     };
+    // Without the base `results` attribute (a legacy <input type=search> number), which this prop replaces.
+    'tp-leaderboard': Omit<HTMLAttributes<HTMLElement>, 'results'> & {
+      /** The standings in display order: the service's TeamStanding plus a team name. Set as a property. */
+      rows?: Array<{
+        teamId: string;
+        teamName: string;
+        ranked: boolean;
+        rank: number | null;
+        percentComplete: number | null;
+        score: number | null;
+        participants: number | null;
+      }>;
+      /** The viewer's team, highlighted and marked "Your team". */
+      'own-team-id'?: string | null;
+      ownTeamId?: string | null;
+      /** Whether the standings can still change. */
+      results?: 'notStarted' | 'live' | 'provisional' | 'final';
+      /** YYYY-MM-DD: the day results become final. */
+      'final-on'?: string;
+      finalOn?: string;
+      /** What to show. */
+      state?: 'ready' | 'loading' | 'unavailable';
+      /** The table caption. Default "Team standings". */
+      caption?: string;
+    };
+    'tp-progress-card': HTMLAttributes<HTMLElement> & {
+      /** The card heading, rendered as text. */
+      heading: string;
+      /** Progress from 0 to 100 for the ring; clamped. */
+      value?: number;
+      /** The main line, for example "4 of 15 days". */
+      'value-text'?: string;
+      valueText?: string;
+      /** The secondary line; left out when empty. */
+      detail?: string;
+      /** What to show. */
+      state?: 'ready' | 'loading' | 'unavailable';
+      /** When set, the heading links here. */
+      href?: string;
+    };
+    'tp-badge': HTMLAttributes<HTMLElement> & {
+      /** The badge name. */
+      name: string;
+      /** What the badge asks for. */
+      description: string;
+      /** YYYY-MM-DD when earned; absent when not earned yet. */
+      'earned-on'?: string | null;
+      earnedOn?: string | null;
+    };
   }
 }
 

@@ -100,13 +100,13 @@ credentials. No service reads another's database (Principle II).
 | Identity | Registration, login, users, teams, roles. Issues JWTs | `identity` | – | – | `/api/identity/*` |
 | Habit | Private and team-shared habits | `habit` (+ outbox) | – | – | `/api/habits/*` |
 | Event Tracking | Activity logging, activity history, streak reads | `tracking` (+ outbox) | `tracking-streaks` | `streak-processor` | `/api/tracking/*` |
-| Challenge | Challenges, enrollment, leaderboards, badge rules | `challenge` (+ outbox) | `challenge-enrollments`, `challenge-progress`, `challenge-badges` | `challenge-processor` | `/api/challenges/*` |
+| Challenge | Challenges, enrollment, leaderboards, badge rules | `challenge` (+ outbox) | `challenge-progress` (D23) | `challenge-processor` | `/api/challenges/*` |
 | Insight | Individual analytics, team aggregates | – | `insight-user-daily`, `insight-team-daily` | `analytics-aggregator` | `/api/insights/*` |
 | Notification | Reminders and milestone messages, delivered as structured log entries | – | `notification-reminders` | – | none (no public API) |
 
 **No Lambda runs inside the VPC.** All three Lambdas touch only DynamoDB and EventBridge.
 - `challenge-processor` doesn't read the `challenge` database.
-- Instead it keeps its own projection of enrollments in `challenge-enrollments`. It builds the
+- Instead it keeps its own projection of enrollments in `challenge-progress`. It builds the
   projection from `ChallengeJoined` events, which carry the challenge fields that scoring needs
   (D14).
 
@@ -198,8 +198,8 @@ credentials. No service reads another's database (Principle II).
 | `HabitCompleted` | habit | habitId, userId, teamId, activityType | challenge-processor (badges), analytics-aggregator, Notification |
 | `ActivityLogged` | tracking | activityId, habitId, userId, teamId, activityType, status (`done` / `missed`), previousStatus, activityDate | streak-processor, challenge-processor, analytics-aggregator, Notification |
 | `StreakUpdated` | tracking (Lambda) | userId, teamId, habitId, currentStreak, longestStreak | challenge-processor, analytics-aggregator, Notification |
-| `ChallengeJoined` | challenge | challengeId, userId, teamId, activityType, startDate, endDate, target | challenge-processor (enrollment projection, D14), Notification |
-| `ChallengeProgressUpdated` | challenge (Lambda) | challengeId, teamId, score, percentComplete | Notification |
+| `ChallengeJoined` | challenge | challengeId, userId, teamId, activityType, startDate, endDate, target, joinedOn | challenge-processor (enrollment projection, D14), Notification |
+| `ChallengeProgressUpdated` | challenge (Lambda) | challengeId, teamId, score (total counted days), percentComplete, participants | Notification (applies the minimum group size of 3 before showing anything) |
 | `BadgeAwarded` | challenge (Lambda) | userId, badgeId | Notification |
 | `ReminderDue` | scheduled rule | date | Notification |
 
@@ -224,6 +224,9 @@ credentials. No service reads another's database (Principle II).
   updates and the marker are written in one `TransactWriteItems` call, so a redelivered event
   is a no-op (Principle IV). The marker also holds the events the change publishes, until the
   bus accepts them, so a crash between the commit and `PutEvents` can't lose them (D21).
+- **Events that change nothing:** when a consumer finds nothing to write and nothing to publish (a
+  stale change, a badge already held), it writes no marker. Consumer state only moves forward, so
+  a redelivery is again a no-op (`specs/005-challenges-leaderboards-badges` research R12).
 
 **Outbox:** Habit, Event Tracking and Challenge write events to an outbox table in the same
 transaction as their data change. A background publisher from BuildingBlocks forwards them to
@@ -281,7 +284,7 @@ sequenceDiagram
 | Private habits, activity entries, streaks, badges, individual analytics | The owner only | Owning service filters by `sub` |
 | Team-shared habits | Members of that team | Habit filters by `team_id` |
 | Team aggregates (Insight) | Team members, the team's manager, admins | Insight. Suppressed when there are fewer than **k = 3** distinct contributors |
-| Challenge leaderboards | All participants | Challenge. **Team-level scores only** ("team competitions"), no individual ranking |
+| Challenge leaderboards | Every signed-in user | Challenge. **Team-level scores only** ("team competitions"), no individual ranking. A team with fewer than **k = 3** participants is listed without figures and unranked, for every reader |
 | Notification log entries | Operators only | A dedicated log group (AWS) or Loki label (local). Entries are keyed by opaque user ID and contain only categorical content |
 
 **Secrets and config:**
@@ -368,7 +371,18 @@ and Npgsql out of Insight and Notification (D18). It contains:
   to its own `DbContext`, recording events in the same transaction as the change, and the
   background publisher that sends them to EventBridge with `PutEvents`
 
-**Rules for the library:**
+**`TeamPulse.BuildingBlocks.DynamoDb`** is a third library, for the services that read DynamoDB
+(Event Tracking and Challenge, then Insight and Notification). Keeping it separate keeps the AWS
+DynamoDB SDK out of Identity and Habit, and EF Core out of Insight and Notification (D24). It
+contains:
+- The store options (table name, `ServiceUrl`, region, timeout) bound from a section the service
+  names, with startup validation
+- The client: placeholder credentials when `ServiceUrl` is set (local), otherwise the default chain
+  (the task role)
+- A background warm-up read, so a fresh container's first request doesn't pay for the SDK's setup
+- The classification of SDK failures into "store unavailable" kinds that handlers map to `503`
+
+**Rules for the libraries:**
 - Cross-cutting plumbing only.
 - No domain types, shared entities, base repositories or shared request/response classes.
   Services are coupled only through contracts (Principle III).
@@ -404,9 +418,10 @@ defined here once.
   - `/` dashboard
   - `/habits`, with `/habits/new`, `/habits/[habitId]`, `/habits/team` and `/habits/history`
     (slice 4, `specs/003-habits-activity-logging/contracts/web-routes.md`)
-  - `/challenges`
+  - `/challenges`, with `/challenges/[challengeId]` and `/challenges/badges` (slice 6,
+    `specs/005-challenges-leaderboards-badges/contracts/web-routes.md`)
   - `/analytics`
-  - `/admin`, with `/admin/teams` and `/admin/users` (administrators only)
+  - `/admin`, with `/admin/teams`, `/admin/users` and `/admin/challenges` (administrators only)
   - `/manager` (team aggregates)
 - **Sessions:** every route except `/signin` and `/register` needs a valid session, kept in
   `sessionStorage`. Without one, the app sends the visitor to `/signin?returnTo=<path>` and back
@@ -560,7 +575,7 @@ from the internet even when they have public addresses (constitution Principle V
 | Identity | No AWS permissions |
 | Habit | `events:PutEvents` on the bus |
 | Event Tracking | `events:PutEvents` + read `tracking-streaks` |
-| Challenge | `events:PutEvents` + read its progress and badge tables |
+| Challenge | `events:PutEvents` + read `challenge-progress` |
 | Insight | Read `insight-*` |
 | Notification | Consume its SQS queue + read/write `notification-reminders` |
 
@@ -608,7 +623,8 @@ backend/                      everything that runs server-side
   Directory.Packages.props    central NuGet package versions
   global.json                 .NET SDK pin (run dotnet commands from backend/)
   building-blocks/            TeamPulse.BuildingBlocks/, TeamPulse.BuildingBlocks.Persistence/
-                              (EF Core and Postgres), TeamPulse.BuildingBlocks.Testing/
+                              (EF Core and Postgres), TeamPulse.BuildingBlocks.DynamoDb/
+                              (DynamoDB reads), TeamPulse.BuildingBlocks.Testing/
                               (shared test helpers), TeamPulse.BuildingBlocks.Tests/
   services/<service>/         TeamPulse.<Service>.Api/, TeamPulse.<Service>.Tests/,
                               Dockerfile (Notification: TeamPulse.Notification.Worker,
@@ -683,7 +699,7 @@ tsconfig.base.json            shared TypeScript settings
 | D11 | **Shared `BuildingBlocks` library** for cross-cutting plumbing only | Accepted | NuGet package: unnecessary in a single repo |
 | D12 | **Repository layout = top-level `backend/`, `frontend/`, `infra/` and `docs/` folders, with self-contained service folders** (API project, tests and Dockerfile together) inside `backend/services/`. The .NET solution, shared build props, central package versions and SDK pin live in `backend/`. The npm workspaces root stays at the repository root (section 10). Revised 2026-11-25: the first version kept all code under one `src/` folder; the owner asked for a clear separation between backend, frontend, docs and the rest | Accepted | One `src/` folder for all code: mixes .NET and browser code in one tree. Flat `src/` + separate `tests/` (eShop style): splits each service across two trees. `apps/` + `packages/` (Nx/Turborepo style): a JavaScript convention, unusual for .NET services. An npm workspaces root inside `frontend/`: a second lockfile for the Node infrastructure tools |
 | D13 | **Egress via the Internet Gateway for the assignment deployment.** App subnets get a direct IGW route and tasks get public IPv4 addresses. `svc-sg` and the app subnet NACL still admit inbound traffic only from the ALB and other services. The NAT Gateway variant stays the production target, selected by one CDK context value (section 9.2). Constitution v1.3.0 (Principle VI) allows this | Accepted | Managed NAT Gateway always: about $0.5/day more. NAT instance (~$0.22/day, keeps tasks private): an EC2 instance to patch and a single point of failure. VPC interface endpoints instead of NAT: about $0.24/day each per AZ, and at least six are needed |
-| D14 | **`challenge-processor` keeps its own enrollment projection** in `challenge-enrollments` (DynamoDB). It builds it from `ChallengeJoined` events, which carry the challenge's activity type, dates and target. No Lambda runs in the VPC | Accepted | Reading the `challenge` database through a read-only user: needs VPC placement, plus, with D13, paid Secrets Manager and EventBridge interface endpoints (~$0.48/day). **Trade-off:** the projection is eventually consistent, so an activity logged in the same instant as joining can be missed |
+| D14 | **`challenge-processor` keeps its own enrollment projection** in `challenge-progress` (DynamoDB, D23). It builds it from `ChallengeJoined` events, which carry the challenge's activity type, dates, target and the member's join date. No Lambda runs in the VPC | Accepted | Reading the `challenge` database through a read-only user: needs VPC placement, plus, with D13, paid Secrets Manager and EventBridge interface endpoints (~$0.48/day). **Trade-off:** the projection is eventually consistent, so progress trails a join by a few seconds. Revised 2026-12-02 by slice 6: the processor also keeps every member's day statuses for 10 days and a per-member lock, so an activity logged at the moment of joining, or earlier on the join day, is no longer missed (`specs/005-challenges-leaderboards-badges` research R6) |
 | D15 | **Local secrets are generated, not hand-written.** A `secrets-init` container generates them on first start (all-or-nothing) and copies each consumer's files into that consumer's own volume. Services read them with the key-per-file configuration provider, which is absent in ECS, so local and cloud differ only in configuration | Accepted | `.env` with hand-picked or committed example passwords: commits secrets or adds a manual step. One shared volume: every container could read Identity's signing key. Compose volume `subpath` and one-shot init containers: known Docker problems (feature 001 research R7) |
 | D16 | **Strategic DDD for every service; tactical DDD for Identity, Habit, Event Tracking and Challenge** (section 3.1). These four use aggregates, value objects, repositories and (where they publish) domain events, in one project with `Domain/`, `Application/`, `Infrastructure/` and `Api/` folders. Insight and Notification stay as query models and event handlers. Revised 2026-11-27: Identity was a transaction script; the owner asked for the domain model, because its role, managed-team and last-administrator rules are invariants worth protecting | Accepted | Full tactical DDD in all six services: ceremony with no invariants to protect in Insight and Notification. One project per layer (Clean Architecture style): four projects per service, with no benefit at this size. No domain layer at all: the streak, status, badge and role rules would leak into endpoints and become hard to unit test |
 | D17 | **Generic contract primitives may be shared in BuildingBlocks; business DTOs may not** (section 7). `EventEnvelope<TData>` and `PagedResponse<T>` are shared. Each service owns its request, response and event-payload types; the frontend generates its types from the OpenAPI files | Accepted | A shared business-DTO library: one change forces every service that references it to rebuild and redeploy together (breaks Principle II), and the C# classes become a second source of truth beside `contracts/` (Principle III). Most event consumers are Node Lambdas, which couldn't use C# DTOs anyway |
@@ -692,6 +708,9 @@ tsconfig.base.json            shared TypeScript settings
 | D20 | **The transactional outbox and its EventBridge publisher live in `TeamPulse.BuildingBlocks.Persistence`**, which therefore also references `AWSSDK.EventBridge`. `EventEnvelope<TData>` stays in `TeamPulse.BuildingBlocks`, so code without EF Core can read and write envelopes. Every event publisher among the services (Habit, Event Tracking, Challenge) owns a Postgres database, and the outbox row must share that database's transaction (section 7). Added 2026-11-28 by slice 4 (`specs/003-habits-activity-logging/research.md`, R3) | Accepted | The outbox in `TeamPulse.BuildingBlocks`, as section 7 first listed it: drags EF Core into Insight and Notification, which D18 rejected. A third `Messaging` library: one more project for code that only the three Postgres services use, and the outbox can't be separated from its `DbContext` mapping anyway |
 | D21 | **Consumers keep their own outbox in the idempotency marker.** The marker that a consumer writes in the same `TransactWriteItems` as its state change also holds the full envelopes of the events that change publishes. They are published after the commit, and the marker is then marked sent. A redelivered event whose marker is still unsent republishes them with the same `eventId`s and changes nothing else. Added 2026-11-30 by slice 5 (`specs/004-event-pipeline-streaks/research.md`, R5) | Accepted | Publish first, then commit: an event can go out for a change that then fails to commit. Accept the loss: badges, challenge progress and analytics would silently miss changes. DynamoDB Streams: a second Lambda and stream setup per table, with no practical local stand-in |
 | D22 | **Each Lambda has its own SQS dead-letter queue (`<function>-dlq`), set as its async invoke `DeadLetterConfig`, and the consumer sends never-retry failures there itself.** Lambda's async invoke can't be told to skip retries, so a consumer that receives an event failing its envelope or schema check sends it to its queue with `ErrorCode: InvalidEvent` and returns. Locally the dispatcher reproduces the retries and the same message format in ElasticMQ. Each Lambda role adds `sqs:SendMessage` on its own queue. Added 2026-11-30 by slice 5 (research R3) | Accepted | `OnFailure` destinations: a second, wrapped message format to reproduce locally. One shared dead-letter queue: the "DLQ not empty" alarm couldn't say which consumer fails. Throwing on invalid events: three pointless attempts, minutes apart in AWS |
+
+| D23 | **Challenge's high-throughput data lives in one DynamoDB table, `challenge-progress`**, with one item kind per purpose: the member lock, recent day statuses (10-day TTL), member progress with the enrollment projection (D14), team standings, badge awards and the consumer's processed-event records. It replaces the three tables section 3 first listed (`challenge-enrollments`, `challenge-progress`, `challenge-badges`). Added 2026-12-02 by slice 6 (`specs/005-challenges-leaderboards-badges/research.md`, R5) | Accepted | Three tables: the shared consumer module gives a consumer one table, and its processed-event record must commit in the same transaction as the change (D21), so three tables need a multi-table module and cross-table transactions. Three tables also need three bootstraps, three IAM grants and three slices of the free tier's shared provisioned capacity, for data that is always read and written together |
+| D24 | **DynamoDB plumbing for .NET services lives in a third library, `TeamPulse.BuildingBlocks.DynamoDb`** (section 7). Event Tracking's streak-store client, options, warm-up and failure classification move there when Challenge, the second service reading DynamoDB, needs them. Added 2026-12-02 by slice 6 (research R13) | Accepted | Copy the code into each service: four copies of credential handling by slice 8. Put it in `TeamPulse.BuildingBlocks`: the DynamoDB SDK in Identity's and Habit's images. Put it in `TeamPulse.BuildingBlocks.Persistence`: EF Core and Npgsql in Insight and Notification, which D18 rejected |
 
 The constitution was amended to v1.2.0 to match this design: event payload and notification
 log rules in Principle I, Lambda ownership in Principle II, and CDK in the platform

@@ -41,5 +41,29 @@ public static class DbUpdateExceptionExtensions
         return false;
     }
 
+    /// <summary>
+    /// Whether a statement failed on a foreign key, optionally a specific one: an insert whose parent row
+    /// is gone (SQLSTATE 23503), or a delete of a parent that an <c>ON DELETE RESTRICT</c> key still points
+    /// at (23001, <c>restrict_violation</c>; specs/005-challenges-leaderboards-badges research R2). A save
+    /// wraps the Postgres error in a
+    /// <see cref="DbUpdateException"/> and <c>ExecuteDelete</c> doesn't, so the whole inner-exception
+    /// chain is searched.
+    /// </summary>
+    /// <param name="exception">The failure.</param>
+    /// <param name="constraint">The foreign key name to match, or <c>null</c> for any.</param>
+    /// <returns>True for a foreign-key violation (of <paramref name="constraint"/>, when given).</returns>
+    public static bool IsForeignKeyViolation(this Exception exception, string? constraint = null)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation } postgres)
+            {
+                return constraint is null || postgres.ConstraintName == constraint;
+            }
+        }
+
+        return false;
+    }
+
     #endregion
 }

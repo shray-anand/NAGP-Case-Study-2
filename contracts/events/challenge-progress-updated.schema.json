@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:teampulse:contracts:events:ChallengeProgressUpdated",
+  "title": "ChallengeProgressUpdated data",
+  "description": "Published by challenge-processor (the Challenge service's Lambda) when a processed event changes one team's standing in one challenge: a member joined, or a counted day was added or removed. A change that leaves the standing as it was publishes nothing. A redelivered event may republish the same ChallengeProgressUpdated with the same envelope eventId, so consumers deduplicate by eventId. The values are sent even when the team has fewer than 3 participants; any consumer that shows them to people MUST apply the minimum group size of 3 itself (constitution Principle I). This schema constrains the envelope's `data` (envelope.schema.json). Identifiers and counts only: never a challenge name, and nothing about an individual member.",
+  "x-source": "teampulse.challenge",
+  "x-detail-type": "ChallengeProgressUpdated",
+  "x-schema-version": 1,
+  "type": "object",
+  "required": ["challengeId", "teamId", "score", "percentComplete", "participants"],
+  "additionalProperties": false,
+  "properties": {
+    "challengeId": {
+      "description": "The challenge.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "teamId": {
+      "description": "The team whose standing changed.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "score": {
+      "description": "The team's total counted days: the sum of its participants' counted days, as the entries stand after this change.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "percentComplete": {
+      "description": "The average of each participant's progress toward the target, each capped at 100%, rounded down.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "participants": {
+      "description": "The team's number of participants in the challenge. Never goes down: members can't leave.",
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

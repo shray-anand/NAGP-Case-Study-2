@@ -1,8 +1,21 @@
 {
-  "$comment": "DynamoDB tables the local event-dispatcher creates at startup, standing in for the CDK (specs/004-event-pipeline-streaks research R10). Each entry is a CreateTable input plus timeToLiveAttribute, which the dispatcher turns on with UpdateTimeToLive. Item formats: specs/004-event-pipeline-streaks/data-model.md sections 1 to 3.",
+  "$comment": "DynamoDB tables the local event-dispatcher creates at startup, standing in for the CDK (specs/004-event-pipeline-streaks research R10). Each entry is a CreateTable input plus timeToLiveAttribute, which the dispatcher turns on with UpdateTimeToLive. Item formats: specs/004-event-pipeline-streaks/data-model.md sections 1 to 3 (tracking-streaks) and specs/005-challenges-leaderboards-badges/data-model.md sections 4 to 9 (challenge-progress).",
   "tables": [
     {
       "TableName": "tracking-streaks",
+      "AttributeDefinitions": [
+        { "AttributeName": "pk", "AttributeType": "S" },
+        { "AttributeName": "sk", "AttributeType": "S" }
+      ],
+      "KeySchema": [
+        { "AttributeName": "pk", "KeyType": "HASH" },
+        { "AttributeName": "sk", "KeyType": "RANGE" }
+      ],
+      "BillingMode": "PAY_PER_REQUEST",
+      "timeToLiveAttribute": "expiresAt"
+    },
+    {
+      "TableName": "challenge-progress",
       "AttributeDefinitions": [
         { "AttributeName": "pk", "AttributeType": "S" },
         { "AttributeName": "sk", "AttributeType": "S" }

@@ -1,8 +1,7 @@
 using System.Globalization;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
-using Amazon.Runtime;
-using Microsoft.Extensions.Options;
+using TeamPulse.BuildingBlocks.DynamoDb;
 using TeamPulse.Tracking.Application.Abstractions;
 using TeamPulse.Tracking.Application.Streaks.Models;
 using TeamPulse.Tracking.Domain.Streaks;
@@ -14,7 +13,8 @@ namespace TeamPulse.Tracking.Infrastructure.Streaks;
 /// section 1, research R6 and R8). Keys come only from the caller's <c>sub</c>:
 /// <c>Streak.pk = USER#&lt;sub&gt;</c> and <c>Streak.sk = STREAK#&lt;habitId&gt;</c>. Day statuses and
 /// processed-event records share the table, and the <c>STREAK#</c> prefix keeps them out of every read.
-/// Any store failure becomes <see cref="StreakStoreUnavailableException"/>.
+/// The store's timeout and failure classification come from <see cref="DynamoStore{TMarker}"/> (D24); any
+/// store failure becomes <see cref="StreakStoreUnavailableException"/>.
 /// </summary>
 public sealed class DynamoStreakQueries : IStreakQueries
 {
@@ -23,24 +23,18 @@ public sealed class DynamoStreakQueries : IStreakQueries
     /// <summary>The sort-key prefix of Streak items.</summary>
     private const string StreakPrefix = "STREAK#";
 
-    /// <summary>The DynamoDB client.</summary>
-    private readonly IAmazonDynamoDB _dynamo;
-
-    /// <summary>The table and the timeout.</summary>
-    private readonly StreaksOptions _options;
+    /// <summary>The streak store: its client, table and timeout.</summary>
+    private readonly DynamoStore<StreakStore> _store;
 
     #endregion
 
     #region Constructors
 
     /// <summary>Creates the queries.</summary>
-    /// <param name="dynamo">The DynamoDB client.</param>
-    /// <param name="options">The <c>Streaks__*</c> settings.</param>
-    public DynamoStreakQueries(IAmazonDynamoDB dynamo, IOptions<StreaksOptions> options)
+    /// <param name="store">The streak store, from the <c>Streaks__*</c> settings.</param>
+    public DynamoStreakQueries(DynamoStore<StreakStore> store)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        _dynamo = dynamo;
-        _options = options.Value;
+        _store = store;
     }
 
     #endregion
@@ -52,14 +46,14 @@ public sealed class DynamoStreakQueries : IStreakQueries
     {
         var request = new GetItemRequest
         {
-            TableName = _options.TableName,
+            TableName = _store.TableName,
             Key = new Dictionary<string, AttributeValue>
             {
                 ["pk"] = new() { S = Partition(userId) },
                 ["sk"] = new() { S = StreakPrefix + habitId.ToString("D", CultureInfo.InvariantCulture) },
             },
         };
-        var response = await ReadAsync((ct) => _dynamo.GetItemAsync(request, ct), cancellationToken);
+        var response = await ReadAsync((dynamo, ct) => dynamo.GetItemAsync(request, ct), cancellationToken);
         return response.Item is { Count: > 0 } item ? Snapshot(item) : null;
     }
 
@@ -72,7 +66,7 @@ public sealed class DynamoStreakQueries : IStreakQueries
         {
             var request = new QueryRequest
             {
-                TableName = _options.TableName,
+                TableName = _store.TableName,
                 KeyConditionExpression = "pk = :pk AND begins_with(sk, :prefix)",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue>
                 {
@@ -81,7 +75,7 @@ public sealed class DynamoStreakQueries : IStreakQueries
                 },
                 ExclusiveStartKey = startKey,
             };
-            var response = await ReadAsync((ct) => _dynamo.QueryAsync(request, ct), cancellationToken);
+            var response = await ReadAsync((dynamo, ct) => dynamo.QueryAsync(request, ct), cancellationToken);
             foreach (var item in response.Items ?? [])
             {
                 if (item.TryGetValue("habitId", out var habit) && Guid.TryParse(habit.S, out var habitId))
@@ -119,39 +113,15 @@ public sealed class DynamoStreakQueries : IStreakQueries
         item.TryGetValue(name, out var value) && int.TryParse(value.N, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0;
 
     /// <summary>Runs one read with the <c>Streaks__TimeoutMs</c> limit, turning store failures into <see cref="StreakStoreUnavailableException"/>.</summary>
-    private async Task<T> ReadAsync<T>(Func<CancellationToken, Task<T>> read, CancellationToken cancellationToken)
+    private async Task<T> ReadAsync<T>(Func<IAmazonDynamoDB, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_options.Timeout);
         try
         {
-            return await read(timeout.Token);
+            return await _store.ReadAsync(read, cancellationToken);
         }
-        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        catch (DynamoStoreUnavailableException ex)
         {
-            throw new StreakStoreUnavailableException(StreakStoreUnavailableException.Timeout, ex);
-        }
-        catch (ResourceNotFoundException ex)
-        {
-            throw new StreakStoreUnavailableException(StreakStoreUnavailableException.MissingTable, ex);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new StreakStoreUnavailableException(StreakStoreUnavailableException.Unreachable, ex);
-        }
-        catch (AmazonServiceException ex) when (ex.InnerException is HttpRequestException or System.Net.Sockets.SocketException)
-        {
-            throw new StreakStoreUnavailableException(StreakStoreUnavailableException.Unreachable, ex);
-        }
-        catch (AmazonServiceException ex)
-        {
-            // An error DynamoDB answered with: throttling, an internal error, access denied. It doesn't
-            // derive from AmazonClientException, so it needs its own catch to become a 503.
-            throw new StreakStoreUnavailableException(StreakStoreUnavailableException.Error, ex);
-        }
-        catch (AmazonClientException ex)
-        {
-            throw new StreakStoreUnavailableException(StreakStoreUnavailableException.Error, ex);
+            throw new StreakStoreUnavailableException(ex.Kind, ex.InnerException);
         }
     }
 

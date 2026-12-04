@@ -1,0 +1,79 @@
+{
+  "$comment": "Badge award cases (README.md in this folder, specs/005-challenges-leaderboards-badges data-model.md section 11). Each case is one member's events in order; expectedAwards are the badges each step newly awards.",
+  "cases": [
+    {
+      "name": "a first done day earns first-step",
+      "steps": [{ "event": "ActivityLogged", "status": "done", "expectedAwards": ["first-step"] }]
+    },
+    {
+      "name": "a first missed day earns nothing",
+      "steps": [
+        { "event": "ActivityLogged", "status": "missed", "expectedAwards": [] },
+        { "event": "ActivityLogged", "status": "done", "expectedAwards": ["first-step"] }
+      ]
+    },
+    {
+      "name": "a streak jump from 5 to 9 earns the 7-day badge only",
+      "steps": [
+        { "event": "StreakUpdated", "longestStreak": 5, "expectedAwards": [] },
+        { "event": "StreakUpdated", "longestStreak": 9, "expectedAwards": ["one-week-strong"] }
+      ]
+    },
+    {
+      "name": "exactly 7 reaches the threshold",
+      "steps": [{ "event": "StreakUpdated", "longestStreak": 7, "expectedAwards": ["one-week-strong"] }]
+    },
+    {
+      "name": "30 days earns both streak badges at once",
+      "steps": [{ "event": "StreakUpdated", "longestStreak": 30, "expectedAwards": ["one-week-strong", "thirty-day-habit"] }]
+    },
+    {
+      "name": "30 days after the 7-day badge earns only the 30-day one",
+      "steps": [
+        { "event": "StreakUpdated", "longestStreak": 8, "expectedAwards": ["one-week-strong"] },
+        { "event": "StreakUpdated", "longestStreak": 30, "expectedAwards": ["thirty-day-habit"] }
+      ]
+    },
+    {
+      "name": "a repeat of each trigger awards nothing again",
+      "steps": [
+        { "event": "ActivityLogged", "status": "done", "expectedAwards": ["first-step"] },
+        { "event": "ActivityLogged", "status": "done", "expectedAwards": [] },
+        { "event": "StreakUpdated", "longestStreak": 7, "expectedAwards": ["one-week-strong"] },
+        { "event": "StreakUpdated", "longestStreak": 7, "expectedAwards": [] },
+        { "event": "HabitCompleted", "expectedAwards": ["goal-achieved"] },
+        { "event": "HabitCompleted", "expectedAwards": [] },
+        { "event": "TargetReached", "expectedAwards": ["challenge-finisher"] },
+        { "event": "TargetReached", "expectedAwards": [] }
+      ]
+    },
+    {
+      "name": "a correction after an award keeps the badge",
+      "steps": [
+        { "event": "ActivityLogged", "status": "done", "expectedAwards": ["first-step"] },
+        { "event": "ActivityLogged", "status": "missed", "expectedAwards": [] },
+        { "event": "StreakUpdated", "longestStreak": 7, "expectedAwards": ["one-week-strong"] },
+        { "event": "StreakUpdated", "longestStreak": 2, "expectedAwards": [] },
+        { "event": "StreakUpdated", "longestStreak": 7, "expectedAwards": [] }
+      ]
+    },
+    {
+      "name": "HabitCompleted twice earns goal-achieved once",
+      "steps": [
+        { "event": "HabitCompleted", "expectedAwards": ["goal-achieved"] },
+        { "event": "HabitCompleted", "expectedAwards": [] }
+      ]
+    },
+    {
+      "name": "a target reached earns challenge-finisher",
+      "steps": [{ "event": "TargetReached", "expectedAwards": ["challenge-finisher"] }]
+    },
+    {
+      "name": "a streak below every threshold earns nothing",
+      "steps": [
+        { "event": "StreakUpdated", "longestStreak": 0, "expectedAwards": [] },
+        { "event": "StreakUpdated", "longestStreak": 6, "expectedAwards": [] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+:host {
+  display: block;
+  color: var(--tp-color-text);
+  font-family: var(--tp-font-family-base);
+  font-size: var(--tp-font-size-md);
+  line-height: var(--tp-font-line-height-base);
+}
+
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  background: var(--tp-color-surface);
+  border: 1px solid var(--tp-color-border);
+  border-radius: var(--tp-radius-md);
+}
+
+caption {
+  padding-block-end: var(--tp-space-2);
+  text-align: start;
+}
+
+.title {
+  display: block;
+  font-size: var(--tp-font-size-lg);
+  font-weight: var(--tp-font-weight-bold);
+}
+
+.results {
+  display: block;
+  color: var(--tp-color-text-muted);
+  font-size: var(--tp-font-size-sm);
+}
+
+th,
+td {
+  padding: var(--tp-space-2) var(--tp-space-3);
+  border-block-end: 1px solid var(--tp-color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+thead th {
+  color: var(--tp-color-text-muted);
+  font-size: var(--tp-font-size-sm);
+  font-weight: var(--tp-font-weight-bold);
+}
+
+tbody th {
+  font-weight: var(--tp-font-weight-regular);
+}
+
+.rank {
+  inline-size: 1%;
+  font-weight: var(--tp-font-weight-bold);
+  white-space: nowrap;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+/* The own team: a highlight plus the written words, so colour is never the only signal. */
+tr.own {
+  background: var(--tp-color-leaderboard-own-team);
+}
+
+.own {
+  display: block;
+  color: var(--tp-color-text-muted);
+  font-size: var(--tp-font-size-sm);
+  font-weight: var(--tp-font-weight-bold);
+}
+
+.figure {
+  white-space: nowrap;
+}
+
+.suppressed {
+  color: var(--tp-color-text-muted);
+  font-style: italic;
+}
+
+.message {
+  margin: var(--tp-space-3) 0 0;
+  color: var(--tp-color-text-muted);
+}
