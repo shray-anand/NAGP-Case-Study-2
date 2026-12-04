@@ -81,7 +81,7 @@ TypeScript only (no enums, explicit `.ts` import extensions).
 **Purpose**: the new pins and references, and the local resources the worker and the dispatcher
 need (research R1, R16).
 
-- [ ] T001 Pin and reference the new packages (research R1):
+- [X] T001 Pin and reference the new packages (research R1):
   - In `backend/Directory.Packages.props`, add `AWSSDK.SQS` `4.0.100.26`, `AWSSDK.CloudWatchLogs`
     `4.0.108.2` and `Testcontainers` `4.16.0`, each with a comment naming this slice's research R1.
   - `Worker/TeamPulse.Notification.Worker.csproj`: reference
@@ -94,7 +94,7 @@ need (research R1, R16).
   - `backend/services/notification/Dockerfile`: copy and restore
     `TeamPulse.BuildingBlocks.DynamoDb` as the Challenge Dockerfile does.
   - Confirm with `dotnet build` that `AWSSDK.Core` still resolves to 4.0.103 only.
-- [ ] T002 [P] Declare the local stand-ins (research R16):
+- [X] T002 [P] Declare the local stand-ins (research R16):
   - `infra/local/elasticmq/elasticmq.conf`: queues `notification` and `notification-dlq` with the
     settings in `data-model.md` §10 (visibility 60 s, receive wait 20 s, `deadLettersQueue` after 5
     receives).
@@ -102,7 +102,7 @@ need (research R1, R16).
     the `$comment` pointing at this slice's data model sections 1 to 5.
   - `infra/local/loki/config.yaml`: `limits_config.otlp_config.resource_attributes.attributes_config`
     with `action: index_label` for `teampulse.log_stream` (research R9).
-- [ ] T003 [P] Settings in `compose.yaml` and `.env.example` (`data-model.md` §14):
+- [X] T003 [P] Settings in `compose.yaml` and `.env.example` (`data-model.md` §14):
   - `notification`: `AWS_REGION`, `Queue__Url`, `Queue__DeadLetterUrl`, `Queue__ServiceUrl`,
     `Reminders__ServiceUrl`, `Reminders__TimeoutMs: 5000`, `NotificationLog__Target: otlp`, with
     comments naming research R3, R9 and R16. No `depends_on` on the stand-ins.
@@ -111,7 +111,7 @@ need (research R1, R16).
     `SCHEDULE_REMINDER_DUE_DAILY_EXPRESSION: ${SCHEDULE_REMINDER_DUE_DAILY_EXPRESSION:-}`.
   - `smoke`: `NOTIFICATIONS_LOAD_MEMBERS` (default 50) and `NOTIFICATIONS_LOAD_ACTIVE` (default 10).
   - `.env.example`: the schedule override and the two load settings, with one-line explanations.
-- [ ] T004 [P] Move the `dispatcher` smoke check's sample to an unrouted type (research R11): in
+- [X] T004 [P] Move the `dispatcher` smoke check's sample to an unrouted type (research R11): in
   `smoke/checks/dispatcher.ts`, send source `teampulse.smoke` and detail-type `SmokeProbe` instead
   of `HabitCreated` and `HabitArchived`, and update its comment. Its assertions are unchanged.
 
@@ -127,12 +127,12 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
 
 ### Tests for the foundation
 
-- [ ] T005 [P] `DynamoStore.WriteAsync` and the classification change (research R13) in
+- [X] T005 [P] `DynamoStore.WriteAsync` and the classification change (research R13) in
   `BuildingBlocks.Tests/DynamoDb/DynamoStoreWriteTests.cs` and the existing classification tests:
   a write past `TimeoutMs` becomes `DynamoStoreUnavailableException` (`timeout`); an unreachable
   endpoint becomes `unreachable`; `ConditionalCheckFailedException` and
   `TransactionCanceledException` reach the caller unchanged; reads behave as before.
-- [ ] T006 [P] JSON Schema checks outside `contracts/events/` in
+- [X] T006 [P] JSON Schema checks outside `contracts/events/` in
   `BuildingBlocks.Tests/Testing/JsonSchemaTests.cs`:
   - `ContractSchema.LoadJsonSchema("contracts", "notifications", "notification-entry.schema.json")`
     loads the file and resolves its `#/$defs/...` references.
@@ -144,7 +144,7 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
     keyword. Annotations (`title`, `description`, `$comment`, `x-*`) are fine.
   - The existing `ContractSchemaTests` and `EventSchemaTests` still pass, so `EventAssertions` keeps
     working for every event schema.
-- [ ] T007 [P] Reader contract tests (research R4) in
+- [X] T007 [P] Reader contract tests (research R4) in
   `Notification.Tests/Unit/EventReaderContractTests.cs`: for `envelope.schema.json` and each of
   the nine consumed schemas (`data-model.md` §9), read the real file under `contracts/events/`
   with `RepositoryPaths`, build a valid sample from it and assert the reader accepts it, then
@@ -152,7 +152,7 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
   pattern, format, minimum and maximum violated) and assert each is rejected with a message that
   names the path and never the value. Also the EventBridge shape (missing `source`, `detail-type`,
   non-object `detail`) and unaccepted triples (unknown detail type, schema version 2).
-- [ ] T008 [P] Unit tests in `Notification.Tests/Unit/`:
+- [X] T008 [P] Unit tests in `Notification.Tests/Unit/`:
   - `NotificationIdsTests.cs`: each identity's format per `data-model.md` §8
     `NotificationEntry.notificationId`.
   - `EntryContractTests.cs`: an entry of each kind built by `NotificationEntry`'s factory methods
@@ -162,7 +162,7 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
   - `RetryBackoffTests.cs`: `min(2 × 2^(receiveCount−1), 60)` seconds (research R3).
   - `OptionsValidatorTests.cs`: every rule for the `Queue__*` and `NotificationLog__*` settings in
     `data-model.md` §14, with messages naming the setting, never its value.
-- [ ] T009 [P] Queue consumer tests (research R3) in
+- [X] T009 [P] Queue consumer tests (research R3) in
   `Notification.Tests/Integration/QueueConsumerTests.cs`, with the ElasticMQ fixture (T012) and a
   test handler registered for one triple:
   - a processed message is deleted and logs `event_processed`;
@@ -175,7 +175,7 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
   - a handler running longer than the visibility timeout is not received a second time (heartbeat);
   - at most `Queue__MaxConcurrency` handlers run at once;
   - stopping the host lets in-flight handlers finish and doesn't delete unfinished messages.
-- [ ] T010 [P] Claim protocol tests (research R7) in
+- [X] T010 [P] Claim protocol tests (research R7) in
   `Notification.Tests/Integration/DeliveryClaimTests.cs`, against DynamoDB Local with the
   recording sink:
   - a first claim writes one entry and ends `delivered`; a second delivery of the same identity
@@ -187,7 +187,7 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
     accepted duplicate), and nothing is lost;
   - a sink failure releases the claim, so the retry delivers;
   - reminder claims get `expiresAt`; other kinds don't.
-- [ ] T011 [P] Sink tests (research R9) in `Notification.Tests/Integration/SinkTests.cs`:
+- [X] T011 [P] Sink tests (research R9) in `Notification.Tests/Integration/SinkTests.cs`:
   - the OTLP sink, with the in-memory exporter, emits one record per entry with the resource
     `service.name=notification` and `teampulse.log_stream=notifications`, the entry JSON as body,
     and the attributes `notificationId`, `kind`, `userId`, `correlationId`; the host's logger
@@ -197,11 +197,11 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
 
 ### Implementation for the foundation
 
-- [ ] T012 [P] `ElasticMqContainerFixture` in `BuildingBlocks.Testing/ElasticMqContainerFixture.cs`:
+- [X] T012 [P] `ElasticMqContainerFixture` in `BuildingBlocks.Testing/ElasticMqContainerFixture.cs`:
   a generic Testcontainers container `softwaremill/elasticmq-native:1.7.1` with a configuration
   file declaring a test queue and its dead-letter queue (5 receives), one per test assembly like
   `DynamoDbContainerFixture`, exposing the queue URLs and an `IAmazonSQS` with placeholder keys.
-- [ ] T013 [P] `ContractSchema.LoadJsonSchema(params string[] path)` in
+- [X] T013 [P] `ContractSchema.LoadJsonSchema(params string[] path)` in
   `BuildingBlocks.Testing/ContractSchema.cs` (and `EventSchema.cs` where the checks live), with full
   XML documentation:
   - Load any JSON Schema file under the repository through the same OpenAPI 3.1 wrapper as
@@ -212,16 +212,16 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
   - Refuse to load a schema with a validation keyword the checker doesn't enforce.
   - `LoadEventSchema` keeps its signature and behaviour otherwise.
   - Makes T006 pass.
-- [ ] T014 [P] `DynamoStore<TMarker>.WriteAsync` and the classification change in
+- [X] T014 [P] `DynamoStore<TMarker>.WriteAsync` and the classification change in
   `BuildingBlocks.DynamoDb/DynamoStore.cs` and `DynamoStoreFailure.cs` (research R13), with full
   XML documentation. Makes T005 pass.
-- [ ] T015 [P] Message readers in `Worker/Events/` (research R4): `EventEnvelopeReader`,
+- [X] T015 [P] Message readers in `Worker/Events/` (research R4): `EventEnvelopeReader`,
   `ReadResult`, `EventCatalog` (the nine accepted triples), and one strict reader per event whose
   members mirror its schema exactly: `HabitCreatedData`, `HabitClosedData` (for `HabitArchived` and
   `HabitCompleted`), `ActivityLoggedData`, `StreakUpdatedData`, `BadgeAwardedData`,
   `ChallengeJoinedData`, `ChallengeProgressUpdatedData` and `ReminderDueData`. Problems name the
   path and the check, never a value. Makes T007 pass.
-- [ ] T016 Messaging in `Worker/Messaging/` (research R3), after T015:
+- [X] T016 Messaging in `Worker/Messaging/` (research R3), after T015:
   - `QueueOptions` with `QueueOptionsValidator` (`data-model.md` §14 `Queue__*`), and
     `QueueClientFactory` (placeholder keys when `Queue__ServiceUrl` is set, otherwise the default
     chain, as `DynamoStoreClient` does).
@@ -232,7 +232,7 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
     `DeadLetterSender` for never-retry failures (`data-model.md` §10), `RetryBackoff` for retryable
     ones, `VisibilityHeartbeat` while a handler runs.
   - Makes T008's backoff and validator tests pass; T009 passes once T018 and T019 host it.
-- [ ] T017 Delivery in `Worker/Delivery/` and `Worker/Store/` (research R7, R9), after T014:
+- [X] T017 Delivery in `Worker/Delivery/` and `Worker/Store/` (research R7, R9), after T014:
   - `NotificationKind`, `NotificationIds` and `NotificationEntry` with one factory method per kind.
     Each sets the fields of `data-model.md` §8: `NotificationEntry.schemaVersion`,
     `NotificationEntry.notificationId`, `NotificationEntry.kind`, `NotificationEntry.userId`,
@@ -251,14 +251,14 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
     with `NotificationLog__FlushTimeoutMs`), `CloudWatchNotificationSink` (stream created at start,
     `PutLogEvents`), and `NotificationLogOptions` with its validator.
   - Makes T008's identity and entry tests and T011 pass.
-- [ ] T018 Test host in `Notification.Tests/Integration/NotificationWorkerFactory.cs`, after T012,
+- [X] T018 Test host in `Notification.Tests/Integration/NotificationWorkerFactory.cs`, after T012,
   T013 and T017: the worker hosted with `TeamPulseFactory<Program>` against the DynamoDB Local and
   ElasticMQ fixtures, `NotificationLog__Target` replaced by a `RecordingNotificationSink`
   (implementing `INotificationSink`) that keeps every entry and checks it against
   `notification-entry.schema.json` with `ContractSchema.LoadJsonSchema`, a capturing logger, and
   helpers to send an EventBridge-shaped message for any event and to wait until the queue is
   drained.
-- [ ] T019 Host wiring and logs, after T016, T017 and T018:
+- [X] T019 Host wiring and logs, after T016, T017 and T018:
   - `Worker/NotificationLog.cs`: `LoggerMessage` methods for every worker event in
     `data-model.md` §13, with the listed fields only.
   - `Worker/NotificationTelemetry.cs`: an `ActivitySource` for one consumer span per message,
@@ -268,7 +268,7 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
     `AddTeamPulseDefaults` and `/health` stay.
   - `dotnet test --project services/notification/TeamPulse.Notification.Tests` passes, including
     T009, T010 and the existing conformance and health tests.
-- [ ] T020 [P] Dispatcher queue forwarding tests (research R12) in `dispatcher/test/queues.test.ts`:
+- [X] T020 [P] Dispatcher queue forwarding tests (research R12) in `dispatcher/test/queues.test.ts`:
   `queueTargets` lists the queues of a routing file; startup fails for a queue target without
   `NOTIFICATION_QUEUE_URL`; an accepted entry matching a queue target is sent once per queue, after
   `PutEvents` answers, with the body of `contracts/queue-delivery.md` (equal to `toLambdaEvent`);
@@ -278,11 +278,11 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
   `contracts/events/routing.json` and `infra/local/elasticmq/elasticmq.conf` (FR-029): every queue a
   rule targets is declared in `elasticmq.conf` with a dead-letter queue, as `local-tables.test.ts`
   does for tables.
-- [ ] T021 [P] Dispatcher dead-letter listing by queue in `dispatcher/test/dead-letters.test.ts`:
+- [X] T021 [P] Dispatcher dead-letter listing by queue in `dispatcher/test/dead-letters.test.ts`:
   `queue=notification` reads `NOTIFICATION_DEAD_LETTER_QUEUE_URL`; exactly one of `function` and
   `queue` (otherwise `400`); the response names `queue`; a message without attributes lists
   `errorCode` and `errorMessage` as `null`.
-- [ ] T022 Dispatcher queue forwarding, after T020 and T021 (research R12):
+- [X] T022 Dispatcher queue forwarding, after T020 and T021 (research R12):
   - `dispatcher/src/put-events.ts`: `AcceptedEntry.queues`, and an entry is returned when it
     matched a function or a queue.
   - `dispatcher/src/queues.ts` (new): `queueTargets`, `checkQueueTargets`, `queueUrl(name)`
@@ -292,7 +292,7 @@ the dispatcher's queue forwarding. No routing rule targets the queue yet.
   - `dispatcher/src/server.ts`: check queue targets at startup, forward after answering, pass the
     queue dead-letter URLs to the listing. Don't touch `functions.ts` or `delivery.ts`.
   - `npm test -w @teampulse/event-dispatcher` passes.
-- [ ] T023 Verify the Loki label on the stack (research R9): `docker compose up -d --build --wait`,
+- [X] T023 Verify the Loki label on the stack (research R9): `docker compose up -d --build --wait`,
   then send one OTLP log record with the resource attribute `teampulse.log_stream=notifications`
   to the collector from inside the Compose network, and query Loki for
   `{teampulse_log_stream="notifications"}`. If it isn't indexed, apply research R9's fallback in
@@ -315,17 +315,17 @@ listing those habits, whatever order the habit events arrived in, however often 
 
 ### Tests for User Story 1
 
-- [ ] T024 [P] [US1] `ReminderPlanTests.cs` in `Notification.Tests/Unit/`: the open-habit rule of
+- [X] T024 [P] [US1] `ReminderPlanTests.cs` in `Notification.Tests/Unit/`: the open-habit rule of
   `data-model.md` §7 (active, `createdOn` on or before the day, no logged day), grouping per member,
   sorting by `habitId` and `userId`, members with nothing open omitted, tombstones without
   `createdOn` ignored.
-- [ ] T025 [P] [US1] `ProjectionOrderTests.cs` in `Notification.Tests/Integration/`: every order of
+- [X] T025 [P] [US1] `ProjectionOrderTests.cs` in `Notification.Tests/Integration/`: every order of
   `HabitCreated`, `HabitArchived`, `HabitCompleted` and repeats ends in the state of
   `data-model.md` §1 `HabitRecord.status` (inactive wins for good, with `HabitRecord.expiresAt`
   set), and `HabitRecord.createdOn` is the UTC date of `HabitCreated`'s `occurredAt`; an
   `ActivityLogged` before its habit's creation still records the day (`data-model.md` §2
   `LoggedDay.expiresAt` = date + 8 days, at 00:00 UTC). None of these events writes an entry.
-- [ ] T026 [P] [US1] `ReminderRunTests.cs` in `Notification.Tests/Integration/` (spec US1
+- [X] T026 [P] [US1] `ReminderRunTests.cs` in `Notification.Tests/Integration/` (spec US1
   scenarios 1–6, FR-013): with members whose habits are logged done, logged missed, archived,
   completed, created after the day, and not logged, one run delivers exactly the expected reminders
   (identity `reminder:<userId>:<date>`, `about` the day, `openHabits` sorted); the same run again
@@ -333,7 +333,7 @@ listing those habits, whatever order the habit events arrived in, however often 
   exactly 7 days old still delivers (`data-model.md` §7 stale rule, `LoggedDay.expiresAt`); a
   future day works; 50 members are reminded with at most 8 claims in flight; a store outage half-way fails
   retryably and the retry reminds only the rest; `reminder_run_completed` carries counts only.
-- [ ] T027 [P] [US1] Dispatcher schedule tests in `dispatcher/test/schedules.test.ts` (contract
+- [X] T027 [P] [US1] Dispatcher schedule tests in `dispatcher/test/schedules.test.ts` (contract
   [queue-delivery.md](contracts/queue-delivery.md)):
   - the schedules file is validated against `schedules.schema.json` (`data-model.md` §11
     `Schedule.expression` daily only, unique `Schedule.name`), and every target queue needs its URL,
@@ -352,20 +352,20 @@ listing those habits, whatever order the habit events arrived in, however often 
 
 ### Implementation for User Story 1
 
-- [ ] T028 [P] [US1] `Worker/Rules/ReminderPlan.cs`: the pure rule of `data-model.md` §7. Makes
+- [X] T028 [P] [US1] `Worker/Rules/ReminderPlan.cs`: the pure rule of `data-model.md` §7. Makes
   T024 pass.
-- [ ] T029 [P] [US1] `Worker/Store/HabitRecords.cs` and `Worker/Store/LoggedDays.cs`: the commuting
+- [X] T029 [P] [US1] `Worker/Store/HabitRecords.cs` and `Worker/Store/LoggedDays.cs`: the commuting
   updates of `data-model.md` §1 (`HabitRecord.userId`, `HabitRecord.habitId`,
   `HabitRecord.activityType`, `HabitRecord.createdOn`, `HabitRecord.status`,
   `HabitRecord.expiresAt`) and the put of §2 (`LoggedDay.userId`, `LoggedDay.expiresAt`), plus the
   paged `Query` of `HABITS` and of `LOGGED#<day>`, all through `DynamoStore.WriteAsync` and
   `ReadAsync`.
-- [ ] T030 [US1] Handlers in `Worker/Handlers/`, after T028 and T029: `HabitCreatedHandler`,
+- [X] T030 [US1] Handlers in `Worker/Handlers/`, after T028 and T029: `HabitCreatedHandler`,
   `HabitClosedHandler` (both close events), `ActivityLoggedHandler` and `ReminderDueHandler`
   (research R6: the day from `ReminderDueData.scheduledAt`, the stale rule, the plan, one claim per
   member through `NotificationDeliverer` with at most 8 in flight). Register them in
   `Worker/Program.cs`. Makes T025 and T026 pass.
-- [ ] T031 [US1] `dispatcher/src/schedules.ts` (new) and its wiring (research R10, R12), after T022:
+- [X] T031 [US1] `dispatcher/src/schedules.ts` (new) and its wiring (research R10, R12), after T022:
   load `SCHEDULES_FILE` and validate each entry's `data-model.md` §11 `Schedule.name`,
   `Schedule.expression`, `Schedule.source`, `Schedule.detailType`, `Schedule.schemaVersion` and
   `Schedule.target` (against `schedules.schema.json`, plus unique names), apply overrides, arm one timer per schedule (re-armed after
@@ -374,16 +374,16 @@ listing those habits, whatever order the habit events arrived in, however often 
   `SCHEDULES_ENABLED` to `dispatcher/src/config.ts`, and the route and startup step to
   `dispatcher/src/server.ts`. Check that `dispatcher/Dockerfile` copies `contracts/events/schedules*.json`.
   Makes T027 pass.
-- [ ] T032 [P] [US1] `smoke/notifications.ts` (new): `notificationEntries(query)` reading
+- [X] T032 [P] [US1] `smoke/notifications.ts` (new): `notificationEntries(query)` reading
   `{teampulse_log_stream="notifications"}` from Loki with the filters of
   [notification-delivery.md](contracts/notification-delivery.md), parsing each body and validating
   it against `contracts/notifications/notification-entry.schema.json` with `smoke/event-schema.ts`
   (extend it for `oneOf` and `const` if needed); `waitForEntries(...)` polling until a count or a
   timeout; `runSchedule(name, date, correlationId)` calling the dispatcher's run route; and
   `deadLetters('notification')`.
-- [ ] T033 [US1] Add `notifications` to `CHECK_NAMES` (after `challenges`) and `notifications-load`
+- [X] T033 [US1] Add `notifications` to `CHECK_NAMES` (after `challenges`) and `notifications-load`
   to `NAMED_ONLY_CHECK_NAMES` in `smoke/registry.ts`, with comments naming research R14 and R15.
-- [ ] T034 [US1] Route the reminder inputs (FR-001, research R11), after T030 and T022: add
+- [X] T034 [US1] Route the reminder inputs (FR-001, research R11), after T030 and T022: add
   `habit-created-to-notification`, `habit-archived-to-notification`,
   `habit-completed-to-notification` and `activity-logged-to-notification` to
   `contracts/events/routing.json` (`data-model.md` §12), and update the dispatcher's tests that
@@ -414,17 +414,17 @@ message per badge, never repeated.
 
 ### Tests for User Story 2
 
-- [ ] T037 [P] [US2] `MilestonesTests.cs` in `Notification.Tests/Unit/`: both rules of
+- [X] T037 [P] [US2] `MilestonesTests.cs` in `Notification.Tests/Unit/`: both rules of
   `data-model.md` §6, at, below and above every threshold, jumps across several, zero, and the
   team rule's minimum group size (2 participants → none, 3 → the threshold) so US3 inherits a
   tested rule.
-- [ ] T038 [P] [US2] `MilestoneRecordTests.cs` in `Notification.Tests/Integration/`: the protocol of
+- [X] T038 [P] [US2] `MilestoneRecordTests.cs` in `Notification.Tests/Integration/`: the protocol of
   `data-model.md` §5 (`MilestoneRecord.highest`, `MilestoneRecord.pending`,
   `MilestoneRecord.claimToken`, `MilestoneRecord.leaseUntil`): a first milestone is delivered; a
   lower or equal one later delivers nothing; a jump delivers only the highest and the skipped ones
   never come; a live pending claim is retryable; a sink failure releases back to the previous
   `highest`; concurrent copies of one milestone write one entry.
-- [ ] T039 [P] [US2] `StreakMilestoneTests.cs` and `BadgeMessageTests.cs` in
+- [X] T039 [P] [US2] `StreakMilestoneTests.cs` and `BadgeMessageTests.cs` in
   `Notification.Tests/Integration/` (spec US2 scenarios 1–4): a `StreakUpdated` reaching 3 delivers
   `streak-milestone` to the owner with `activityType` from the habit record, and without it when no
   record exists; 0 and below-threshold values write nothing at all; a redelivered or republished
@@ -433,16 +433,16 @@ message per badge, never repeated.
 
 ### Implementation for User Story 2
 
-- [ ] T040 [P] [US2] `Worker/Rules/Milestones.cs`: both threshold lists and the minimum group size
+- [X] T040 [P] [US2] `Worker/Rules/Milestones.cs`: both threshold lists and the minimum group size
   of `data-model.md` §6, as named constants. Makes T037 pass.
-- [ ] T041 [P] [US2] `Worker/Store/MilestoneRecords.cs`: claim, confirm and release of
+- [X] T041 [P] [US2] `Worker/Store/MilestoneRecords.cs`: claim, confirm and release of
   `data-model.md` §5, setting and clearing `MilestoneRecord.highest`, `MilestoneRecord.pending`,
   `MilestoneRecord.claimToken` and `MilestoneRecord.leaseUntil`, with the `ALL_OLD` reading on
   condition failure and the previous `MilestoneRecord.highest` kept for release. Extend `NotificationDeliverer` with a milestone path (one claim, several
   entries, one confirm) for US3's fan-out.
-- [ ] T042 [US2] `Worker/Handlers/StreakUpdatedHandler.cs` and `BadgeAwardedHandler.cs`, registered
+- [X] T042 [US2] `Worker/Handlers/StreakUpdatedHandler.cs` and `BadgeAwardedHandler.cs`, registered
   in `Program.cs`, after T040 and T041. Makes T038 and T039 pass.
-- [ ] T043 [US2] Route the milestone inputs, after T042: add `streak-updated-to-notification` and
+- [X] T043 [US2] Route the milestone inputs, after T042: add `streak-updated-to-notification` and
   `badge-awarded-to-notification` to `contracts/events/routing.json` (`data-model.md` §12), and
   update the dispatcher's rule-count tests.
 - [ ] T044 [US2] Milestone steps in `smoke/checks/notifications.ts`, after T043 and T036:
@@ -468,11 +468,11 @@ each recorded participant, once.
 
 ### Tests for User Story 3
 
-- [ ] T045 [P] [US3] `ChallengeJoinedTests.cs` in `Notification.Tests/Integration/` (spec US3
+- [X] T045 [P] [US3] `ChallengeJoinedTests.cs` in `Notification.Tests/Integration/` (spec US3
   scenario 1, FR-017): one `challenge-joined` per member and challenge, with exactly the details of
   `data-model.md` §8; a participant item with `data-model.md` §3 `Participant.joinedOn` and
   `Participant.expiresAt` (`endDate` + 30 days); redelivery writes no second entry.
-- [ ] T046 [P] [US3] `GroupSizeTests.cs` in `Notification.Tests/Integration/` (scenarios 2–6,
+- [X] T046 [P] [US3] `GroupSizeTests.cs` in `Notification.Tests/Integration/` (scenarios 2–6,
   FR-018 to FR-020, SC-004): for `participants` 1, 2 and 3+ and several `percentComplete` values:
   below 3, nothing is read, written or delivered, and a later event with 3 announces only the
   highest milestone reached; at 3+, every recorded participant gets one `team-milestone` and
@@ -481,13 +481,13 @@ each recorded participant, once.
 
 ### Implementation for User Story 3
 
-- [ ] T047 [P] [US3] `Worker/Store/Participants.cs`: the put and the paged `Query` of
+- [X] T047 [P] [US3] `Worker/Store/Participants.cs`: the put and the paged `Query` of
   `data-model.md` §3 (`Participant.joinedOn`, `Participant.expiresAt`).
-- [ ] T048 [US3] `Worker/Handlers/ChallengeJoinedHandler.cs` and
+- [X] T048 [US3] `Worker/Handlers/ChallengeJoinedHandler.cs` and
   `ChallengeProgressUpdatedHandler.cs`, registered in `Program.cs`, after T047 and T041: the
   group-size check first (`Milestones`), then the team milestone record, the participant query and
   one entry per participant. Makes T045 and T046 pass.
-- [ ] T049 [US3] Route the challenge inputs, after T048: add `challenge-joined-to-notification` and
+- [X] T049 [US3] Route the challenge inputs, after T048: add `challenge-joined-to-notification` and
   `challenge-progress-updated-to-notification` to `contracts/events/routing.json`
   (`data-model.md` §12), and update the dispatcher's rule-count tests.
 - [ ] T050 [US3] Challenge steps in `smoke/checks/notifications.ts`, after T049: teams "Smoke
@@ -511,22 +511,22 @@ and a poison message is set aside at once without stopping the rest.
 
 ### Tests for User Story 4
 
-- [ ] T051 [P] [US4] `CorrelationTests.cs` in `Notification.Tests/Integration/` (scenario 1): every
+- [X] T051 [P] [US4] `CorrelationTests.cs` in `Notification.Tests/Integration/` (scenario 1): every
   entry carries its cause's `eventId`, `correlationId` and `traceId`; the worker's consumer span
   continues the envelope's `traceparent`; reminders carry the run's correlation ID.
-- [ ] T052 [P] [US4] `LogPrivacyTests.cs` in `Notification.Tests/Integration/` (FR-022 to FR-024,
+- [X] T052 [P] [US4] `LogPrivacyTests.cs` in `Notification.Tests/Integration/` (FR-022 to FR-024,
   SC-005): drive every handler with events whose surrounding test data includes habit names,
   challenge names, emails and tokens, then run `SensitiveValueScan` over the recorded entries, the
   captured operational logs and the dead-letter queue's messages; check that operational log
   entries carry only the fields of `data-model.md` §13, never an entry's `details`.
-- [ ] T053 [P] [US4] Extend the worker's conformance coverage in
+- [X] T053 [P] [US4] Extend the worker's conformance coverage in
   `Notification.Tests/ConformanceTests.cs` or a new `EndpointEnumerationTests.cs` (scenario 2,
   FR-023): the host maps no endpoint except `/health`; every other path, with or without a token
   of any role, answers `404`.
 
 ### Implementation for User Story 4
 
-- [ ] T054 [US4] Make T051 to T053 pass, changing only what they show is wrong:
+- [X] T054 [US4] Make T051 to T053 pass, changing only what they show is wrong:
   - `Worker/NotificationTelemetry.cs`: the consumer span's parent is the envelope's `traceparent`.
   - `Worker/Delivery/NotificationEntry.cs`: `NotificationEntry.eventId`,
     `NotificationEntry.correlationId` and `NotificationEntry.traceId` (`data-model.md` §8) come from
@@ -552,7 +552,7 @@ and a poison message is set aside at once without stopping the rest.
 
 ## Phase 7: Polish & cross-cutting concerns
 
-- [ ] T056 [P] Property test (SC-003, research R15) in
+- [X] T056 [P] Property test (SC-003, research R15) in
   `Notification.Tests/Integration/NotificationPropertyTests.cs`: at least 100 seeded random
   scenarios (members, habits, logs, closes, streak values, badges, joins, standing updates with 1–6
   participants), every event delivered twice in a shuffled order through the queue, then the
@@ -572,15 +572,15 @@ and a poison message is set aside at once without stopping the rest.
     seeded as logged for a day ahead; `runSchedule` for that day; require every expected reminder
     within 60 s (SC-002) and print the duration;
   - run on a freshly reset stack.
-- [ ] T058 [P] Update `README.md`: notifications and reminders (what triggers each kind, the minimum
+- [X] T058 [P] Update `README.md`: notifications and reminders (what triggers each kind, the minimum
   group size, delivery as log entries for operators only), reading them in Grafana with the LogQL of
   [notification-delivery.md](contracts/notification-delivery.md), triggering a run, the
   notification dead-letter listing, the walkthrough steps (SC-007) and the two new smoke checks.
-- [ ] T059 [P] Update `CLAUDE.md`: repository status (slice 8 is built), the Notification worker's
+- [X] T059 [P] Update `CLAUDE.md`: repository status (slice 8 is built), the Notification worker's
   layout (research R2) in "Service layout", the new pins, the ElasticMQ fixture, the dispatcher's
   queue forwarding, schedule and run route, the `notifications` and `notifications-load` smoke
   checks and their settings, `NOTIFICATION_PROPERTY_SEED`, and the Loki label.
-- [ ] T060 [P] Re-read `docs/architecture/system-design.md` D26 to D29 and sections 3, 4.3, 5, 6,
+- [X] T060 [P] Re-read `docs/architecture/system-design.md` D26 to D29 and sections 3, 4.3, 5, 6,
   9.1, 9.2 and 10 against what was built. Fix any drift there, in this feature's
   [contracts/](contracts/) or in the repository's root `contracts/`, before finishing.
 - [ ] T061 Measure the worker's and the dispatcher's memory under `notifications-load`, and raise a

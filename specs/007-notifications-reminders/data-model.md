@@ -85,14 +85,17 @@ FR-018). Every milestone at or below `highest` counts as announced.
 | `pending` | number | The milestone being delivered. Only during delivery |
 | `claimToken` | string | Only during delivery |
 | `leaseUntil` | string (time) | Claim time + 30 s. Only during delivery |
+| `previous` | number | `highest` before this claim, 0 when there was none. Only during delivery |
 
-**Claiming milestone `m`:** `UpdateItem SET highest = :m, pending = :m, claimToken, leaseUntil` with
-condition `attribute_not_exists(highest) OR highest < :m OR (pending = :m AND leaseUntil < :now)`.
-On failure, old `pending = :m` with a live lease is retryable; anything else means `m` is already
-announced or superseded, and nothing is delivered. **Confirming:** `REMOVE pending, claimToken,
-leaseUntil` with condition `claimToken = :token`. **Releasing** after a sink failure: `SET highest =
-:previous REMOVE pending, claimToken, leaseUntil` with condition `claimToken = :token`, or
-`DeleteItem` when there was no previous record.
+**Claiming milestone `m`:** `UpdateItem SET previous = if_not_exists(highest, 0), highest = :m,
+pending = :m, claimToken, leaseUntil` with condition `attribute_not_exists(highest) OR highest < :m`.
+On failure, when the old item has `pending = :m`, a takeover is tried: `SET claimToken, leaseUntil`
+with condition `pending = :m AND leaseUntil < :now`, which keeps `previous`; if that fails too, the
+live lease is retryable. Anything else means `m` is already announced or superseded, and nothing is
+delivered. **Confirming:** `REMOVE pending, claimToken, leaseUntil, previous` with condition
+`claimToken = :token`. **Releasing** after a sink failure: `SET highest = previous REMOVE pending,
+claimToken, leaseUntil` with condition `claimToken = :token`; `highest = 0` means nothing announced
+(research R19).
 
 ## 6. Milestone rules (`Milestones`, `Rules/Milestones.cs`)
 

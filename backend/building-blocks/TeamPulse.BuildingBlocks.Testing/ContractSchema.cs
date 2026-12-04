@@ -14,15 +14,33 @@ namespace TeamPulse.BuildingBlocks.Testing;
 /// </summary>
 /// <remarks>
 /// It checks required properties, undeclared properties (unless the schema has
-/// <c>additionalProperties</c>), JSON types, <c>null</c>, <c>enum</c>, <c>pattern</c>, and the
-/// <c>uuid</c>, <c>date</c>, <c>date-time</c> and <c>uri-reference</c> formats. It resolves <c>$ref</c>,
-/// <c>allOf</c>, <c>oneOf</c> (including <c>oneOf</c> with <c>null</c>), type lists, <c>items</c>
-/// and <c>additionalProperties</c>. Any other composition keyword is reported as unsupported, so a
-/// gap in the checker can't pass silently.
+/// <c>additionalProperties</c>), JSON types, <c>null</c>, <c>enum</c>, <c>const</c>, <c>pattern</c>,
+/// <c>minimum</c>, <c>maximum</c>, <c>minItems</c>, <c>maxLength</c>, and the <c>uuid</c>,
+/// <c>date</c>, <c>date-time</c> and <c>uri-reference</c> formats. It resolves <c>$ref</c> (also into
+/// <c>$defs</c>), <c>allOf</c>, <c>oneOf</c> (including <c>oneOf</c> with <c>null</c>, and branches
+/// that refine the properties beside them), type lists, <c>items</c> and
+/// <c>additionalProperties</c>. Any other composition keyword is reported as unsupported, and a JSON
+/// Schema file using a validation keyword outside this list fails to load
+/// (specs/007-notifications-reminders tasks T013), so a gap in the checker can't pass silently.
+/// Differences name the JSON path and the rule, never the value, so a sensitive value doesn't reach
+/// the test output through them.
 /// </remarks>
 public sealed partial class ContractSchema
 {
     #region Constants and fields
+
+    /// <summary>The validation keywords the checker enforces in a JSON Schema file.</summary>
+    private static readonly HashSet<string> SupportedKeywords = new(StringComparer.Ordinal)
+    {
+        "type", "properties", "required", "additionalProperties", "items", "enum", "const", "pattern", "format",
+        "$ref", "allOf", "oneOf", "minimum", "maximum", "minItems", "maxLength", "$defs",
+    };
+
+    /// <summary>Keywords that only describe a schema, so the checker may ignore them (besides <c>x-</c> extensions).</summary>
+    private static readonly HashSet<string> AnnotationKeywords = new(StringComparer.Ordinal)
+    {
+        "title", "description", "$comment", "$schema", "$id", "examples", "default",
+    };
 
     /// <summary>The parsed contract that response bodies are checked against.</summary>
     private readonly OpenApiDocument _document;
@@ -118,34 +136,29 @@ public sealed partial class ContractSchema
     public static EventSchema LoadEventSchema(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        var path = RepositoryPaths.Combine("contracts", "events", $"{name}.schema.json");
-        var schema = JsonNode.Parse(File.ReadAllText(path))?.AsObject()
-            ?? throw new InvalidOperationException($"{path} is not a JSON object.");
+        return LoadFile(RepositoryPaths.Combine("contracts", "events", $"{name}.schema.json"), name);
+    }
 
-        // $schema and $id identify the standalone file; inside the wrapper they would only add a
-        // second base URI.
-        schema.Remove("$schema");
-        schema.Remove("$id");
-        var wrapper = new JsonObject
+    /// <summary>
+    /// Loads any JSON Schema file in the repository, for example
+    /// <c>LoadJsonSchema("contracts", "notifications", "notification-entry.schema.json")</c>
+    /// (specs/007-notifications-reminders tasks T013). It is wrapped like
+    /// <see cref="LoadEventSchema"/>, with the root's <c>$defs</c> moved to the wrapper's components
+    /// and <c>#/$defs/&lt;name&gt;</c> references pointed at them.
+    /// </summary>
+    /// <param name="path">The path segments below the repository root.</param>
+    /// <returns>The schema.</returns>
+    /// <exception cref="InvalidOperationException">The file uses a validation keyword the checker
+    /// doesn't enforce, or doesn't wrap into a valid OpenAPI document.</exception>
+    public static EventSchema LoadJsonSchema(params string[] path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (path.Length == 0)
         {
-            ["openapi"] = "3.1.1",
-            ["info"] = new JsonObject { ["title"] = name, ["version"] = "1" },
-            ["paths"] = new JsonObject(),
-            ["components"] = new JsonObject { ["schemas"] = new JsonObject { [EventSchema.ComponentName] = schema } },
-        };
-
-        var settings = new OpenApiReaderSettings();
-        var result = OpenApiDocument.Parse(wrapper.ToJsonString(), "json", settings);
-        var errors = result.Diagnostic?.Errors ?? [];
-        if (result.Document?.Components?.Schemas is not { } schemas
-            || !schemas.TryGetValue(EventSchema.ComponentName, out var parsed)
-            || errors.Count > 0)
-        {
-            throw new InvalidOperationException(
-                $"{path} doesn't wrap into a valid OpenAPI 3.1 document: {string.Join("; ", errors.Select(e => e.Message))}");
+            throw new ArgumentException("Name the schema file.", nameof(path));
         }
 
-        return new EventSchema(parsed, path);
+        return LoadFile(RepositoryPaths.Combine(path), Path.GetFileName(path[^1]));
     }
 
     /// <summary>Every difference between <paramref name="value"/> and <paramref name="schema"/>; empty when it matches.</summary>
@@ -164,8 +177,146 @@ public sealed partial class ContractSchema
 
     #region Private methods
 
-    /// <summary>Checks one value against its schema, recursing into <c>oneOf</c> branches, properties and items.</summary>
-    private static void Validate(IOpenApiSchema schema, JsonElement value, string path, List<string> differences)
+    /// <summary>
+    /// Reads a JSON Schema file, refuses keywords the checker doesn't enforce, and wraps it into an
+    /// in-memory OpenAPI 3.1 document under <c>components/schemas</c>.
+    /// </summary>
+    private static EventSchema LoadFile(string path, string title)
+    {
+        var schema = JsonNode.Parse(File.ReadAllText(path))?.AsObject()
+            ?? throw new InvalidOperationException($"{path} is not a JSON object.");
+
+        var problems = new List<string>();
+        CheckKeywords(schema, "#", isRoot: true, problems);
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"{path} uses what the contract checker doesn't enforce: {string.Join("; ", problems)}");
+        }
+
+        // $schema and $id identify the standalone file; inside the wrapper they would only add a
+        // second base URI.
+        schema.Remove("$schema");
+        schema.Remove("$id");
+        var components = new JsonObject();
+        if (schema["$defs"] is JsonObject definitions)
+        {
+            schema.Remove("$defs");
+            foreach (var (name, definition) in definitions.ToList())
+            {
+                definitions.Remove(name);
+                components[name] = definition;
+            }
+        }
+
+        components[EventSchema.ComponentName] = schema;
+        RewriteDefinitionReferences(components);
+        var wrapper = new JsonObject
+        {
+            ["openapi"] = "3.1.1",
+            ["info"] = new JsonObject { ["title"] = title, ["version"] = "1" },
+            ["paths"] = new JsonObject(),
+            ["components"] = new JsonObject { ["schemas"] = components },
+        };
+
+        var settings = new OpenApiReaderSettings();
+        var result = OpenApiDocument.Parse(wrapper.ToJsonString(), "json", settings);
+        var errors = result.Diagnostic?.Errors ?? [];
+        if (result.Document?.Components?.Schemas is not { } schemas
+            || !schemas.TryGetValue(EventSchema.ComponentName, out var parsed)
+            || errors.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"{path} doesn't wrap into a valid OpenAPI 3.1 document: {string.Join("; ", errors.Select(e => e.Message))}");
+        }
+
+        return new EventSchema(parsed, path);
+    }
+
+    /// <summary>
+    /// Reports every keyword at a schema position that is neither enforced by the checker nor an
+    /// annotation, walking into properties, <c>$defs</c> (at the root only), items,
+    /// <c>additionalProperties</c>, <c>allOf</c> and <c>oneOf</c>.
+    /// </summary>
+    private static void CheckKeywords(JsonNode? node, string pointer, bool isRoot, List<string> problems)
+    {
+        if (node is not JsonObject schema)
+        {
+            return;
+        }
+
+        foreach (var (keyword, value) in schema)
+        {
+            if (AnnotationKeywords.Contains(keyword) || keyword.StartsWith("x-", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!SupportedKeywords.Contains(keyword) || (keyword == "$defs" && !isRoot))
+            {
+                problems.Add($"{pointer}: keyword '{keyword}'");
+                continue;
+            }
+
+            switch (keyword)
+            {
+                case "properties" or "$defs" when value is JsonObject children:
+                    foreach (var (name, child) in children)
+                    {
+                        CheckKeywords(child, $"{pointer}/{keyword}/{name}", isRoot: false, problems);
+                    }
+
+                    break;
+                case "items" or "additionalProperties":
+                    CheckKeywords(value, $"{pointer}/{keyword}", isRoot: false, problems);
+                    break;
+                case "allOf" or "oneOf" when value is JsonArray parts:
+                    for (var i = 0; i < parts.Count; i++)
+                    {
+                        CheckKeywords(parts[i], $"{pointer}/{keyword}/{i}", isRoot: false, problems);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Points every <c>#/$defs/&lt;name&gt;</c> reference at the wrapper's <c>#/components/schemas/&lt;name&gt;</c>.</summary>
+    private static void RewriteDefinitionReferences(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject schema:
+                foreach (var (key, value) in schema.ToList())
+                {
+                    if (key == "$ref" && value?.GetValueKind() == JsonValueKind.String
+                        && value.GetValue<string>() is { } target && target.StartsWith("#/$defs/", StringComparison.Ordinal))
+                    {
+                        schema[key] = "#/components/schemas/" + target["#/$defs/".Length..];
+                    }
+                    else
+                    {
+                        RewriteDefinitionReferences(value);
+                    }
+                }
+
+                break;
+            case JsonArray items:
+                foreach (var item in items)
+                {
+                    RewriteDefinitionReferences(item);
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Checks one value against its schema, recursing into <c>oneOf</c> branches, properties and
+    /// items. <paramref name="known"/> names properties declared beside a <c>oneOf</c>, which its
+    /// branches may leave undeclared.
+    /// </summary>
+    private static void Validate(IOpenApiSchema schema, JsonElement value, string path, List<string> differences, IReadOnlySet<string>? known = null)
     {
         var shape = Shape.Collect(schema, path, differences);
         if (shape is null)
@@ -175,7 +326,7 @@ public sealed partial class ContractSchema
 
         if (shape.OneOf is { Count: > 0 })
         {
-            ValidateOneOf(shape.OneOf, value, path, differences);
+            ValidateOneOf(shape.OneOf, value, path, differences, shape.Properties.Keys.ToHashSet(StringComparer.Ordinal));
         }
 
         if (shape.Type is { } type && !Allows(type, value))
@@ -189,8 +340,13 @@ public sealed partial class ContractSchema
             var actual = JsonNode.Parse(value.GetRawText());
             if (!allowed.Any(a => JsonNode.DeepEquals(a, actual)))
             {
-                differences.Add($"{path}: {value.GetRawText()} is not one of [{string.Join(", ", allowed.Select(a => a?.ToJsonString() ?? "null"))}]");
+                differences.Add($"{path}: is not one of [{string.Join(", ", allowed.Select(a => a?.ToJsonString() ?? "null"))}]");
             }
+        }
+
+        if (shape.Const is { } constant && !MatchesConst(constant, value))
+        {
+            differences.Add($"{path}: is not the value the schema's const requires");
         }
 
         switch (value.ValueKind)
@@ -198,14 +354,25 @@ public sealed partial class ContractSchema
             case JsonValueKind.String:
                 ValidateString(shape, value.GetString()!, path, differences);
                 break;
-            case JsonValueKind.Object:
-                ValidateObject(shape, value, path, differences);
+            case JsonValueKind.Number:
+                ValidateNumber(shape, value, path, differences);
                 break;
-            case JsonValueKind.Array when shape.Items is not null:
-                var index = 0;
-                foreach (var item in value.EnumerateArray())
+            case JsonValueKind.Object:
+                ValidateObject(shape, value, path, differences, known);
+                break;
+            case JsonValueKind.Array:
+                if (shape.MinItems is { } minItems && value.GetArrayLength() < minItems)
                 {
-                    Validate(shape.Items, item, $"{path}[{index++}]", differences);
+                    differences.Add($"{path}: has fewer than {minItems} item(s)");
+                }
+
+                if (shape.Items is not null)
+                {
+                    var index = 0;
+                    foreach (var item in value.EnumerateArray())
+                    {
+                        Validate(shape.Items, item, $"{path}[{index++}]", differences);
+                    }
                 }
 
                 break;
@@ -214,14 +381,15 @@ public sealed partial class ContractSchema
 
     /// <summary>
     /// Requires the value to match exactly one <c>oneOf</c> branch, and reports the closest
-    /// branch's differences when it matches none.
+    /// branch's differences when it matches none. Properties declared beside the <c>oneOf</c>
+    /// count as declared in every branch.
     /// </summary>
-    private static void ValidateOneOf(IList<IOpenApiSchema> branches, JsonElement value, string path, List<string> differences)
+    private static void ValidateOneOf(IList<IOpenApiSchema> branches, JsonElement value, string path, List<string> differences, IReadOnlySet<string> known)
     {
         var results = branches.Select(branch =>
         {
             var branchDifferences = new List<string>();
-            Validate(branch, value, path, branchDifferences);
+            Validate(branch, value, path, branchDifferences, known);
             return branchDifferences;
         }).ToList();
 
@@ -252,20 +420,67 @@ public sealed partial class ContractSchema
         };
         if (!valid)
         {
-            differences.Add($"{path}: \"{text}\" is not a valid {shape.Format}");
+            differences.Add($"{path}: is not a valid {shape.Format}");
         }
 
         if (shape.Pattern is { } pattern && !Regex.IsMatch(text, pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
         {
-            differences.Add($"{path}: \"{text}\" does not match {pattern}");
+            differences.Add($"{path}: does not match {pattern}");
+        }
+
+        if (shape.MaxLength is { } maxLength && text.EnumerateRunes().Count() > maxLength)
+        {
+            differences.Add($"{path}: is longer than {maxLength} character(s)");
         }
     }
 
+    /// <summary>Checks a number against the schema's <c>minimum</c> and <c>maximum</c>.</summary>
+    private static void ValidateNumber(Shape shape, JsonElement value, string path, List<string> differences)
+    {
+        if (!value.TryGetDecimal(out var number))
+        {
+            return;
+        }
+
+        if (shape.Minimum is { } minimum && number < minimum)
+        {
+            differences.Add($"{path}: is below the minimum {minimum.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        if (shape.Maximum is { } maximum && number > maximum)
+        {
+            differences.Add($"{path}: is above the maximum {maximum.ToString(CultureInfo.InvariantCulture)}");
+        }
+    }
+
+    /// <summary>Whether a value equals the schema's <c>const</c>: numbers by value, everything else by its JSON text.</summary>
+    private static bool MatchesConst(string constant, JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString() == constant,
+        JsonValueKind.Number => decimal.TryParse(constant, NumberStyles.Float, CultureInfo.InvariantCulture, out var expected)
+            && value.TryGetDecimal(out var actual) && actual == expected,
+        _ => value.GetRawText() == constant,
+    };
+
+    /// <summary>A schema keyword's value as invariant text, whatever type the OpenAPI library keeps it in.</summary>
+    private static string? Text(object? keyword) => keyword switch
+    {
+        null => null,
+        JsonNode node => node.GetValueKind() == JsonValueKind.String ? node.GetValue<string>() : node.ToJsonString(),
+        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+        _ => keyword.ToString(),
+    };
+
+    /// <summary>A numeric keyword's value, or null when absent.</summary>
+    private static decimal? Number(object? keyword) =>
+        Text(keyword) is { } text && decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+
     /// <summary>
     /// Checks an object for missing required properties and for properties the contract doesn't
-    /// declare, then checks each property's value against its schema.
+    /// declare (other than <paramref name="known"/> ones, declared beside a <c>oneOf</c>), then
+    /// checks each property's value against its schema.
     /// </summary>
-    private static void ValidateObject(Shape shape, JsonElement value, string path, List<string> differences)
+    private static void ValidateObject(Shape shape, JsonElement value, string path, List<string> differences, IReadOnlySet<string>? known)
     {
         foreach (var required in shape.Required.Order(StringComparer.Ordinal))
         {
@@ -286,7 +501,7 @@ public sealed partial class ContractSchema
             {
                 Validate(shape.AdditionalProperties, property.Value, childPath, differences);
             }
-            else if (shape.Properties.Count > 0 || !shape.AdditionalPropertiesAllowed)
+            else if ((shape.Properties.Count > 0 && known?.Contains(property.Name) != true) || !shape.AdditionalPropertiesAllowed)
             {
                 differences.Add($"{path}: property '{property.Name}' is not declared in the contract");
             }
@@ -364,6 +579,21 @@ public sealed partial class ContractSchema
         /// <summary>The regular expression a string must match.</summary>
         public string? Pattern { get; private set; }
 
+        /// <summary>The <c>const</c> value as text (a JSON number's text for numbers), if a part gives one.</summary>
+        public string? Const { get; private set; }
+
+        /// <summary>The smallest allowed number, if a part gives one.</summary>
+        public decimal? Minimum { get; private set; }
+
+        /// <summary>The largest allowed number, if a part gives one.</summary>
+        public decimal? Maximum { get; private set; }
+
+        /// <summary>The fewest items an array may have, if a part gives a number.</summary>
+        public int? MinItems { get; private set; }
+
+        /// <summary>The longest a string may be, in characters, if a part gives a number.</summary>
+        public int? MaxLength { get; private set; }
+
         /// <summary>The root schema's <c>oneOf</c> branches; <c>oneOf</c> inside <c>allOf</c> is unsupported.</summary>
         public IList<IOpenApiSchema>? OneOf { get; private set; }
 
@@ -414,6 +644,11 @@ public sealed partial class ContractSchema
             Enum ??= schema.Enum;
             Format ??= schema.Format;
             Pattern ??= schema.Pattern;
+            Const ??= Text(schema.Const);
+            Minimum ??= Number(schema.Minimum);
+            Maximum ??= Number(schema.Maximum);
+            MinItems ??= schema.MinItems;
+            MaxLength ??= schema.MaxLength;
             AdditionalProperties ??= schema.AdditionalProperties;
             AdditionalPropertiesAllowed &= schema.AdditionalPropertiesAllowed;
             foreach (var (name, property) in schema.Properties ?? new Dictionary<string, IOpenApiSchema>())

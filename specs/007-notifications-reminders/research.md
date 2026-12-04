@@ -523,3 +523,51 @@ adds D25. Until the two branches merge, this branch's decision log skips D25.
   the `notificationId`, which is opaque. They never repeat an entry's details (FR-024).
 - **Dead-lettered messages** are the events as published, which hold identifiers only.
 - **Who can read:** operators only (R9). Managers and administrators have no route to any entry.
+
+## R19. Implementation findings
+
+Recorded while building the slice; each finding names the task that found it.
+
+- **Loki label (T023):** confirmed on the stack. One OTLP log record sent to
+  `otel-collector:4318/v1/logs` from inside the Compose network, with the resource attributes
+  `service.name = notification` and `teampulse.log_stream = notifications`, is returned by
+  `{teampulse_log_stream="notifications"}` within seconds, beside the default `service_name` label.
+  Log attributes such as `kind` come back as structured metadata. R9's fallback
+  (`service.name = notification-delivery`) isn't needed, so `OtlpNotificationSink`, the Loki
+  configuration and `contracts/notification-delivery.md` stay as designed.
+- **ElasticMQ readiness (T018):** the container's HTTP wait strategy never matched, so
+  `ElasticMqContainerFixture` waits for the `ElasticMQ server (…) started` log line instead, and
+  builds queue URLs from the mapped port, because ElasticMQ's own URLs name the port inside the
+  container.
+- **Dead-letter tests (T021):** the dispatcher's queue dead-letter tests are in
+  `test/queue-dead-letters.test.ts`, beside the function ones in `test/dead-letters.test.ts`.
+- **Milestone release (T041):** the release has to return `highest` to its value before the claim,
+  including after a takeover of a crashed copy's claim, whose own `highest` is already the
+  milestone. The record therefore keeps `previous` while a delivery is in progress, set by the
+  first claim and left alone by a takeover, which is a second conditional update. A release sets
+  `highest = previous` rather than deleting the item, so `highest = 0` stands for "nothing
+  announced" (data-model.md section 5).
+- **Reminder run failures (T030):** after the first member's delivery fails, the run starts no new
+  delivery but lets those in flight finish instead of cancelling them, so no claim is left held for
+  its lease and the retry reminds only the members not reminded yet.
+- **Operator stories (T051 to T054):** `CorrelationTests`, `LogPrivacyTests` and
+  `EndpointEnumerationTests` passed against the worker as built, so T054 changed no production
+  code. The host's routes are `/health` and the platform's anonymous catch-all from
+  `UseTeamPulseDefaults` (`{**path}`), which answers 404; the enumeration test allows exactly those
+  two. A dead-lettered message keeps its body unchanged (D22), so the privacy test scans its
+  attributes, which name the check and the path only.
+- **Property test (T056):** 100 seeded scenarios in one worker, about 3 minutes plus the
+  containers' start. Joins go first, in their own shuffled phase: a join arriving after an update
+  misses it by design (spec US3 scenario 6), which the property would otherwise have to model.
+- **CI (T061):** `.github/workflows/ci.yml` needs no change. Its `dotnet test` runs every test
+  project, so the Notification container tests (DynamoDB Local and ElasticMQ through Testcontainers)
+  run on the GitHub runner's Docker, and `docker compose run --rm smoke` (`all`) includes
+  `notifications`.
+- **A busy local DynamoDB (T035, T036):** with a second Compose stack running smoke checks on the
+  same WSL host, DynamoDB Local answered some writes after the worker's 5 s timeout. A claim written
+  server-side then looks like `store_unavailable` to the worker, and the next copy finds it held
+  until its 30 s lease expires (`claim_held`), after which the takeover delivers it once; the logs
+  show exactly that, and no duplicate entry. The challenge processor, timing out at 10 s under the
+  same load, republished `BadgeAwarded`, and the copies were absorbed as `duplicate`. The
+  `notifications` smoke check now waits up to 60 s for the setup events, so one lost claim's lease
+  fits.

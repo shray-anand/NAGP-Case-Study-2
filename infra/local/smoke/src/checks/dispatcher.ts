@@ -22,13 +22,12 @@ register('dispatcher', async (ctx) => {
       headers: { 'X-Amz-Target': 'AWSEvents.PutEvents', 'Content-Type': 'application/x-amz-json-1.1' },
       body: JSON.stringify({
         Entries: [
-          // Unrouted types only: since slice 5, ActivityLogged is delivered to streak-processor, and
-          // since slice 6 HabitCompleted to challenge-processor, so this sample's placeholder data
-          // would be dead-lettered (specs/004-event-pipeline-streaks research R14,
-          // specs/005-challenges-leaderboards-badges research R11).
-          { Source: 'teampulse.habit', DetailType: 'HabitCreated', Detail: envelope(), EventBusName: 'teampulse' },
-          { Source: 'teampulse.habit', DetailType: 'HabitCreated', Detail: 'not json', EventBusName: 'teampulse' },
-          { Source: 'teampulse.habit', DetailType: 'HabitArchived', Detail: envelope() },
+          // An unrouted source and type only: since slice 8 every habit, tracking and challenge
+          // event goes to a consumer (the Notification worker among them), so this sample's
+          // placeholder data would be dead-lettered (specs/007-notifications-reminders research R11).
+          { Source: 'teampulse.smoke', DetailType: 'SmokeProbe', Detail: envelope(), EventBusName: 'teampulse' },
+          { Source: 'teampulse.smoke', DetailType: 'SmokeProbe', Detail: 'not json', EventBusName: 'teampulse' },
+          { Source: 'teampulse.smoke', DetailType: 'SmokeProbe', Detail: envelope() },
         ],
       }),
       signal: AbortSignal.timeout(5000),

@@ -6,10 +6,12 @@ using Microsoft.OpenApi;
 namespace TeamPulse.BuildingBlocks.Testing;
 
 /// <summary>
-/// One event contract from <c>contracts/events/</c>, loaded by
-/// <see cref="ContractSchema.LoadEventSchema"/> (specs/003-habits-activity-logging research R6). It
-/// checks a value against the schema and exposes the <c>x-source</c>, <c>x-detail-type</c> and
-/// <c>x-schema-version</c> keywords, which the envelope schema doesn't carry.
+/// One JSON Schema contract: an event contract from <c>contracts/events/</c>, loaded by
+/// <see cref="ContractSchema.LoadEventSchema"/> (specs/003-habits-activity-logging research R6), or
+/// any other schema file, loaded by <see cref="ContractSchema.LoadJsonSchema"/> (for example the
+/// notification entry, specs/007-notifications-reminders tasks T013). It checks a value against the
+/// schema and exposes the <c>x-source</c>, <c>x-detail-type</c> and <c>x-schema-version</c>
+/// keywords, which only event schemas carry.
 /// </summary>
 public sealed class EventSchema
 {
@@ -46,7 +48,7 @@ public sealed class EventSchema
     /// <summary>The file the schema came from, named in failure messages.</summary>
     public string Source { get; }
 
-    /// <summary>The <c>x-source</c> keyword, for example <c>teampulse.habit</c>; null for the envelope.</summary>
+    /// <summary>The <c>x-source</c> keyword, for example <c>teampulse.habit</c>; null for the envelope and non-event schemas.</summary>
     public string? XSource { get; }
 
     /// <summary>The <c>x-detail-type</c> keyword, for example <c>HabitCreated</c>; null for the envelope.</summary>

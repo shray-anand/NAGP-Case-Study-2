@@ -126,7 +126,7 @@ credentials. No service reads another's database (Principle II).
 | Challenge | Domain model | `Challenge` and `Enrollment` aggregates (time window, one enrollment per user). Badge rules are a domain policy over the static rule JSON |
 | Identity | Domain model | `User` aggregate (role and managed team, `active` ⇄ `deactivated`, the last active administrator) and `Team` aggregate, plus value objects `EmailAddress`, `UserRole` and `AccountStatus`. It publishes no integration events, so its aggregates raise none |
 | Insight | Query model | Read-side projections kept by `analytics-aggregator`. k=3 suppression is one explicit policy class, `TeamAggregatePolicy` (D25) |
-| Notification | Event handlers | Each handler turns an event into a log entry |
+| Notification | Event handlers | Each handler either updates the worker's own projection (habits, logged days, participants) or writes notification log entries. The only rules are pure functions: the milestone thresholds and the reminder plan |
 
 **Rules for the four domain-model services:**
 - **Layout:** one project, with `Domain/`, `Application/` and `Infrastructure/` folders, plus

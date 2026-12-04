@@ -1,6 +1,6 @@
 // Smoke checks for the local stack.
-// Usage: node src/main.ts [all|health|gateway|db-isolation|api|correlation|dispatcher|identity|habits|streaks|challenges|signin-load|habits-load|streaks-load|challenges-load]
-// `all` runs every check except the named-only ones (signin-load, habits-load, streaks-load, challenges-load).
+// Usage: node src/main.ts [all|health|gateway|db-isolation|api|correlation|dispatcher|identity|habits|streaks|challenges|notifications|signin-load|habits-load|streaks-load|challenges-load|notifications-load]
+// `all` runs every check except the named-only ones (signin-load, habits-load, streaks-load, challenges-load, notifications-load).
 import { readdir } from 'node:fs/promises';
 import { CHECK_NAMES, NAMED_ONLY_CHECK_NAMES, registry, type CheckContext, type CheckName } from './registry.ts';
 

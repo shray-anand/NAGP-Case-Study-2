@@ -33,6 +33,15 @@ limits_config:
   allow_structured_metadata: true
   volume_enabled: true
   retention_period: 168h
+  # The notification entries' own label (specs/007-notifications-reminders research R9, D27): the
+  # worker's notification sink sets the resource attribute teampulse.log_stream=notifications, and
+  # Loki indexes it as teampulse_log_stream, beside the default labels such as service_name.
+  otlp_config:
+    resource_attributes:
+      attributes_config:
+        - action: index_label
+          attributes:
+            - teampulse.log_stream
 
 compactor:
   working_directory: /loki/compactor

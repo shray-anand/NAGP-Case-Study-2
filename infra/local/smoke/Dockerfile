@@ -7,5 +7,7 @@ WORKDIR /app
 COPY infra/local/smoke/src/ ./src/
 # The event schemas the challenge checks validate against (specs/005-challenges-leaderboards-badges tasks T043).
 COPY contracts/events/ ./contracts/events/
+# The notification entry schema the notifications checks validate against (specs/007-notifications-reminders tasks T032).
+COPY contracts/notifications/ ./contracts/notifications/
 ENTRYPOINT ["node", "src/main.ts"]
 CMD ["all"]

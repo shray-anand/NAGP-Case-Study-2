@@ -1,5 +1,5 @@
 {
-  "$comment": "DynamoDB tables the local event-dispatcher creates at startup, standing in for the CDK (specs/004-event-pipeline-streaks research R10). Each entry is a CreateTable input plus timeToLiveAttribute, which the dispatcher turns on with UpdateTimeToLive. Item formats: specs/004-event-pipeline-streaks/data-model.md sections 1 to 3 (tracking-streaks), specs/005-challenges-leaderboards-badges/data-model.md sections 4 to 9 (challenge-progress) and specs/006-insights-manager-view/data-model.md sections 1 to 5 (insight-user-daily, insight-team-daily).",
+  "$comment": "DynamoDB tables the local event-dispatcher creates at startup, standing in for the CDK (specs/004-event-pipeline-streaks research R10). Each entry is a CreateTable input plus timeToLiveAttribute, which the dispatcher turns on with UpdateTimeToLive. Item formats: specs/004-event-pipeline-streaks/data-model.md sections 1 to 3 (tracking-streaks), specs/005-challenges-leaderboards-badges/data-model.md sections 4 to 9 (challenge-progress), specs/006-insights-manager-view/data-model.md sections 1 to 5 (insight-user-daily, insight-team-daily) and specs/007-notifications-reminders/data-model.md sections 1 to 5 (notification-reminders).",
   "tables": [
     {
       "TableName": "tracking-streaks",
@@ -42,6 +42,19 @@
     },
     {
       "TableName": "insight-team-daily",
+      "AttributeDefinitions": [
+        { "AttributeName": "pk", "AttributeType": "S" },
+        { "AttributeName": "sk", "AttributeType": "S" }
+      ],
+      "KeySchema": [
+        { "AttributeName": "pk", "KeyType": "HASH" },
+        { "AttributeName": "sk", "KeyType": "RANGE" }
+      ],
+      "BillingMode": "PAY_PER_REQUEST",
+      "timeToLiveAttribute": "expiresAt"
+    },
+    {
+      "TableName": "notification-reminders",
       "AttributeDefinitions": [
         { "AttributeName": "pk", "AttributeType": "S" },
         { "AttributeName": "sk", "AttributeType": "S" }

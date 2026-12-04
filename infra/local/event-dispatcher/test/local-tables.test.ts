@@ -52,8 +52,9 @@ class FakeTables implements TableClient {
   }
 }
 
-// The shipped tables: slice 5's, slice 6's and slice 7's two (specs/006-insights-manager-view data-model.md section 11).
-const SHIPPED = ['tracking-streaks', 'challenge-progress', 'insight-user-daily', 'insight-team-daily'];
+// The shipped tables, in file order: slice 5's, slice 6's, slice 7's two (specs/006-insights-manager-view
+// data-model.md section 11) and slice 8's (specs/007-notifications-reminders data-model.md section 10).
+const SHIPPED = ['tracking-streaks', 'challenge-progress', 'insight-user-daily', 'insight-team-daily', 'notification-reminders'];
 
 describe('ensureTables', () => {
   it('reads every shipped table from the shipped file', () => {

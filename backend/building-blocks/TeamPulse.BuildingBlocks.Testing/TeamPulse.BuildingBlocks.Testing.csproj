@@ -16,6 +16,10 @@
     <!-- One DynamoDB Local container per test assembly for Tracking's streak reads (specs/004-event-pipeline-streaks research R14). -->
     <PackageReference Include="Testcontainers.DynamoDb" />
     <PackageReference Include="AWSSDK.DynamoDBv2" />
+    <!-- One ElasticMQ container per test assembly for the Notification worker's queue
+         (specs/007-notifications-reminders research R1, R15). -->
+    <PackageReference Include="Testcontainers" />
+    <PackageReference Include="AWSSDK.SQS" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\TeamPulse.BuildingBlocks\TeamPulse.BuildingBlocks.csproj" />
