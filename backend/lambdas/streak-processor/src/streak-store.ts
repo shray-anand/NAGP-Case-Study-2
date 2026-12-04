@@ -46,13 +46,25 @@ export interface HabitState {
   streak: StreakItem | undefined;
 }
 
-/** Reads every day status of the habit and its streak item, with consistent reads. */
+/** Reads the habit's streak item, then every day status of the habit, with consistent reads. */
 export async function readHabitState(
   db: DynamoDBDocumentClient,
   tableName: string,
   userId: string,
   habitId: string,
 ): Promise<HabitState> {
+  // The streak first: every day change bumps its version in the same transaction, so a day committed
+  // after this read fails the streak's condition and the attempt re-runs. Reading the days first let a
+  // change land between the two reads and pass the condition with days that missed it (read skew,
+  // specs/005-challenges-leaderboards-badges research R19).
+  const streak = await db.send(
+    new GetCommand({
+      TableName: tableName,
+      Key: { pk: userPartition(userId), sk: streakSortKey(habitId) },
+      ConsistentRead: true,
+    }),
+  );
+
   const days: DayStatusItem[] = [];
   let startKey: Record<string, unknown> | undefined;
   do {
@@ -68,14 +80,6 @@ export async function readHabitState(
     days.push(...((page.Items ?? []) as DayStatusItem[]));
     startKey = page.LastEvaluatedKey;
   } while (startKey);
-
-  const streak = await db.send(
-    new GetCommand({
-      TableName: tableName,
-      Key: { pk: userPartition(userId), sk: streakSortKey(habitId) },
-      ConsistentRead: true,
-    }),
-  );
   return { days, streak: streak.Item as StreakItem | undefined };
 }
 

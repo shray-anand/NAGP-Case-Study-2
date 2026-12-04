@@ -118,13 +118,23 @@ async function queryAll(
   return items;
 }
 
-/** Reads the member's whole partition with one consistent Query (research R6). */
+/**
+ * Reads the member's whole partition (research R6). The lock is read first, on its own: every
+ * change to the member's days or progress bumps it in the same transaction, so a change committed
+ * after this read fails the lock's condition and the attempt re-runs on fresh reads. Reading it
+ * inside the Query would put it after the `DAY#` items in key order, and a change committed between
+ * the two would pass the condition with days that miss it (read skew; research R19).
+ */
 export async function readMemberState(db: DynamoDBDocumentClient, tableName: string, userId: string): Promise<MemberState> {
-  const state: MemberState = { lock: undefined, days: [], progress: [], badges: [] };
+  const lock = await db.send(
+    new GetCommand({ TableName: tableName, Key: { pk: userPartition(userId), sk: LOCK_SORT_KEY }, ConsistentRead: true }),
+  );
+  const state: MemberState = { lock: lock.Item as MemberLockItem | undefined, days: [], progress: [], badges: [] };
   for (const item of await queryAll(db, tableName, userPartition(userId), undefined)) {
     const sk = String(item.sk);
     if (sk === LOCK_SORT_KEY) {
-      state.lock = item as unknown as MemberLockItem;
+      // Already read above, before the rest; the Query's copy may be newer and must not replace it.
+      continue;
     } else if (sk.startsWith(DAY_PREFIX)) {
       state.days.push(item as unknown as DayStatusItem);
     } else if (sk.startsWith(PROGRESS_PREFIX)) {

@@ -681,3 +681,11 @@ Recorded during `/speckit-implement` (tasks T056, T085, T087). None changes a sy
   earned. About 6 minutes of active steps (SC-009). On this machine, after hours of container test
   runs, the Docker daemon in WSL slowed every service to 20–60 s responses; restarting it fixed that.
   It wasn't related to this slice (Identity and Habit were equally slow).
+- **Read skew in both processors (found by CI on PR #5):** `streak-processor` queried a habit's day
+  items and then read its streak item, whose version guards the write. A change committed between
+  the two reads passed the version check with days that missed it, so 20 concurrent deliveries
+  could end at a streak of 8/11 instead of 20/20 (slice 5's "concurrent deliveries" test, rarely).
+  The fix is to read the versioned item first: any later change bumps it and fails the condition.
+  `challenge-processor` had the same pattern, because its partition Query returns the member lock
+  (`MEMBER`) after the `DAY#` items, and a Query is no snapshot against concurrent transactions. It
+  now reads the lock with its own consistent `GetItem` before the Query.
