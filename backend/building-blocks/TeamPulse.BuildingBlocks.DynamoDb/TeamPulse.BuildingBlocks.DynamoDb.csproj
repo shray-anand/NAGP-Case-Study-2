@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DynamoDB plumbing for the services that read a high-throughput store (system design section 7, D24):
+       store options, the client, the warm-up read and failure classification. No EF Core (D18). -->
+  <PropertyGroup>
+    <RootNamespace>TeamPulse.BuildingBlocks.DynamoDb</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.DynamoDBv2" />
+  </ItemGroup>
+</Project>

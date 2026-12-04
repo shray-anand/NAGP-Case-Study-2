@@ -1,8 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <RootNamespace>TeamPulse.Challenge</RootNamespace>
+    <!-- Not TeamPulse.Challenge: that namespace would hide the Challenge aggregate type, as
+         TeamPulse.Habit hid Habit (specs/005-challenges-leaderboards-badges research R19). -->
+    <RootNamespace>TeamPulse.Challenges</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The badge catalog, written once and shared with challenge-processor (research R8). -->
+    <EmbeddedResource Include="..\badge-rules\badges.json" LogicalName="TeamPulse.Challenges.BadgeRules.badges.json" Link="Domain\Badges\badges.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- EF Core and Npgsql come from BuildingBlocks.Persistence; Design is for dotnet-ef only. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks\TeamPulse.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks.Persistence\TeamPulse.BuildingBlocks.Persistence.csproj" />
+    <!-- Progress, standing and badge reads from challenge-progress (research R13, D24). -->
+    <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks.DynamoDb\TeamPulse.BuildingBlocks.DynamoDb.csproj" />
   </ItemGroup>
 </Project>

@@ -1,7 +1,7 @@
 using System.Reflection;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
-using Microsoft.Extensions.Options;
+using TeamPulse.BuildingBlocks.DynamoDb;
 using TeamPulse.Tracking.Application.Abstractions;
 using TeamPulse.Tracking.Infrastructure.Streaks;
 
@@ -10,8 +10,8 @@ namespace TeamPulse.Tracking.Tests.Unit;
 /// <summary>
 /// FR-022: an error DynamoDB itself answers with (throttling, an internal error, access denied) makes
 /// both streak reads fail as <see cref="StreakStoreUnavailableException"/>, so they answer <c>503</c>,
-/// not an unhandled <c>500</c>. <c>AmazonServiceException</c> doesn't derive from
-/// <c>AmazonClientException</c>, so it needs its own catch.
+/// not an unhandled <c>500</c>. The classification itself is tested with the shared library
+/// (<c>DynamoStoreFailureTests</c>); this checks Tracking's mapping onto its own exception.
 /// </summary>
 public sealed class DynamoStreakQueriesErrorTests
 {
@@ -64,7 +64,7 @@ public sealed class DynamoStreakQueriesErrorTests
     {
         var dynamo = DispatchProxy.Create<IAmazonDynamoDB, ThrowingDynamo>();
         ((ThrowingDynamo)(object)dynamo).Error = error;
-        return new DynamoStreakQueries(dynamo, Options.Create(new StreaksOptions()));
+        return new DynamoStreakQueries(new DynamoStore<StreakStore>(dynamo, new DynamoStoreOptions { TableName = StreakStore.DefaultTableName }, StreakStore.SectionName));
     }
 
     #endregion

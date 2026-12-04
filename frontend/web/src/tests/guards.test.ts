@@ -3,6 +3,7 @@ import { isRedirect } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
 import { load as appGuard } from '../routes/(app)/+layout';
+import { load as adminGuard } from '../routes/(app)/admin/+layout';
 import { load as publicGuard } from '../routes/(public)/+layout';
 import { inMinutes, sessionResponse } from './support';
 
@@ -54,5 +55,23 @@ describe('(public) guard', () => {
 
   it('shows sign-in to a visitor', async () => {
     expect(await redirectOf(() => publicGuard(event('/signin')))).toBeNull();
+  });
+});
+
+describe('admin guard on /admin/challenges (specs/005 US1)', () => {
+  beforeEach(() => session.signOut());
+
+  const adminEvent = (path: string) => ({ url: new URL(`http://localhost${path}`), parent: async () => ({}) }) as never;
+
+  it.each(['employee', 'manager'])('sends a %s to the dashboard', async (role) => {
+    session.signIn(sessionResponse({ role, ...(role === 'manager' ? { managed_team_id: 'team-1' } : {}) }));
+
+    expect(await redirectOf(() => adminGuard(adminEvent('/admin/challenges')))).toBe('/');
+  });
+
+  it('lets an administrator through', async () => {
+    session.signIn(sessionResponse({ role: 'admin' }));
+
+    expect(await redirectOf(() => adminGuard(adminEvent('/admin/challenges')))).toBeNull();
   });
 });

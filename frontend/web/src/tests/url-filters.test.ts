@@ -2,12 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVITY_TYPE_LABELS, ACTIVITY_TYPES, activityTypeLabel } from '#lib/activity-types.ts';
 import {
+  CHALLENGE_STATUSES,
+  DEFAULT_CHALLENGE_STATUSES,
+  readChallengeFilters,
   readHabitFilters,
   readHistoryFilters,
   readTeamHabitFilters,
   writeHabitFilters,
   writeHistoryFilters,
+  writeChallengeFilters,
   writeTeamHabitFilters,
+  type ChallengeFilters,
 } from '#lib/url-filters.ts';
 
 const params = (search: string) => new URLSearchParams(search);
@@ -83,5 +88,53 @@ describe('history filters', () => {
       to: '2026-11-28',
       page: 1,
     });
+  });
+});
+
+describe('challenge list filters (specs/005 FR-025)', () => {
+  it('defaults to active and upcoming, page 1, with an empty URL', () => {
+    const filters = readChallengeFilters(params(''));
+    expect(filters).toEqual({ status: [...DEFAULT_CHALLENGE_STATUSES], activityType: '', from: '', to: '', page: 1 });
+    expect(DEFAULT_CHALLENGE_STATUSES).toEqual(['active', 'upcoming']);
+    expect(writeChallengeFilters(filters).toString()).toBe('');
+  });
+
+  it('reads every filter and repeats status in the canonical order', () => {
+    const filters = readChallengeFilters(params('status=ended&status=upcoming&type=sleep&from=2026-12-01&to=2026-12-31&page=3'));
+    expect(filters).toEqual({ status: ['upcoming', 'ended'], activityType: 'sleep', from: '2026-12-01', to: '2026-12-31', page: 3 });
+    expect(writeChallengeFilters(filters).toString()).toBe('status=upcoming&status=ended&type=sleep&from=2026-12-01&to=2026-12-31&page=3');
+  });
+
+  it('drops unknown values', () => {
+    const filters = readChallengeFilters(params('status=finished&type=yoga&from=2026-02-30&to=soon&page=0'));
+    expect(filters).toEqual({ status: [...DEFAULT_CHALLENGE_STATUSES], activityType: '', from: '', to: '', page: 1 });
+  });
+
+  it('keeps the known statuses next to an unknown one', () => {
+    expect(readChallengeFilters(params('status=ended&status=nope')).status).toEqual(['ended']);
+  });
+
+  it('treats the default set in any order as the default and leaves it out of the URL', () => {
+    const filters = readChallengeFilters(params('status=upcoming&status=active'));
+    expect(filters.status).toEqual([...DEFAULT_CHALLENGE_STATUSES]);
+    expect(writeChallengeFilters({ ...filters, status: ['upcoming', 'active'] }).toString()).toBe('');
+  });
+
+  it('round-trips every combination of statuses, types and dates', () => {
+    const subsets = Array.from({ length: 1 << CHALLENGE_STATUSES.length }, (_, mask) =>
+      CHALLENGE_STATUSES.filter((_, i) => mask & (1 << i)),
+    ).filter((subset) => subset.length > 0);
+    for (const status of subsets) {
+      for (const activityType of ['', ...ACTIVITY_TYPES] as const) {
+        for (const [from, to] of [['', ''], ['2026-12-01', ''], ['', '2026-12-31'], ['2026-12-01', '2026-12-31']]) {
+          for (const page of [1, 2]) {
+            const filters: ChallengeFilters = { status: [...status], activityType, from: from!, to: to!, page };
+            const back = readChallengeFilters(writeChallengeFilters(filters));
+            expect(new Set(back.status)).toEqual(new Set(status));
+            expect(back).toEqual({ ...filters, status: back.status });
+          }
+        }
+      }
+    }
   });
 });

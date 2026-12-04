@@ -1,0 +1,35 @@
+{
+  "$comment": "The badge catalog, written once (specs/005-challenges-leaderboards-badges data-model.md section 11, research R8). challenge-processor evaluates each rule; the Challenge service embeds this file and serves id, name and description. The order of `badges` is the display order. Events and the progress store carry only `id`.",
+  "badges": [
+    {
+      "id": "first-step",
+      "name": "First step",
+      "description": "Mark any habit as done for the first time.",
+      "rule": { "kind": "firstDoneDay" }
+    },
+    {
+      "id": "one-week-strong",
+      "name": "One week strong",
+      "description": "Keep a habit going for 7 days in a row.",
+      "rule": { "kind": "longestStreakAtLeast", "days": 7 }
+    },
+    {
+      "id": "thirty-day-habit",
+      "name": "Thirty-day habit",
+      "description": "Keep a habit going for 30 days in a row.",
+      "rule": { "kind": "longestStreakAtLeast", "days": 30 }
+    },
+    {
+      "id": "goal-achieved",
+      "name": "Goal achieved",
+      "description": "Mark one of your habits as completed.",
+      "rule": { "kind": "habitCompleted" }
+    },
+    {
+      "id": "challenge-finisher",
+      "name": "Challenge finisher",
+      "description": "Reach the target in a challenge you joined.",
+      "rule": { "kind": "challengeTargetReached" }
+    }
+  ]
+}

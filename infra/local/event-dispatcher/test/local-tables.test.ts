@@ -53,17 +53,18 @@ class FakeTables implements TableClient {
 }
 
 describe('ensureTables', () => {
-  it('reads tracking-streaks from the shipped file', () => {
+  it('reads tracking-streaks and challenge-progress from the shipped file', () => {
     const tables = readTablesFile(shippedTables);
-    assert.equal(tables.length, 1);
-    assert.equal(tables[0]!.TableName, 'tracking-streaks');
-    assert.equal(tables[0]!.timeToLiveAttribute, 'expiresAt');
+    assert.deepEqual(tables.map((t) => t.TableName), ['tracking-streaks', 'challenge-progress']);
+    for (const table of tables) {
+      assert.equal(table.timeToLiveAttribute, 'expiresAt');
+    }
   });
 
   it('creates a missing table without the TTL key in its input, then turns TTL on', async () => {
     const client = new FakeTables();
     const created = await ensureTables(client, readTablesFile(shippedTables));
-    assert.deepEqual(created, ['tracking-streaks']);
+    assert.deepEqual(created, ['tracking-streaks', 'challenge-progress']);
     const create = client.sent.find((s) => s.name === 'CreateTableCommand')!;
     assert.equal('timeToLiveAttribute' in create.input, false);
     const ttl = client.sent.find((s) => s.name === 'UpdateTimeToLiveCommand')!;
@@ -72,18 +73,27 @@ describe('ensureTables', () => {
 
   it('leaves an existing table with TTL on alone', async () => {
     const client = new FakeTables();
-    client.existing.add('tracking-streaks');
-    client.ttlEnabled.add('tracking-streaks');
+    for (const name of ['tracking-streaks', 'challenge-progress']) {
+      client.existing.add(name);
+      client.ttlEnabled.add(name);
+    }
     const created = await ensureTables(client, readTablesFile(shippedTables));
     assert.deepEqual(created, []);
-    assert.deepEqual(client.sent.map((s) => s.name), ['DescribeTableCommand', 'DescribeTimeToLiveCommand']);
+    assert.deepEqual(client.sent.map((s) => s.name), [
+      'DescribeTableCommand',
+      'DescribeTimeToLiveCommand',
+      'DescribeTableCommand',
+      'DescribeTimeToLiveCommand',
+    ]);
   });
 
   it('turns TTL on for an existing table that has it off', async () => {
     const client = new FakeTables();
     client.existing.add('tracking-streaks');
+    client.existing.add('challenge-progress');
     assert.deepEqual(await ensureTables(client, readTablesFile(shippedTables)), []);
     assert.ok(client.ttlEnabled.has('tracking-streaks'));
+    assert.ok(client.ttlEnabled.has('challenge-progress'));
   });
 
   it('retries the TTL step when it fails right after CreateTable', async () => {
@@ -93,7 +103,9 @@ describe('ensureTables', () => {
     await ensureTables(client, readTablesFile(shippedTables), options);
     assert.ok(client.existing.has('tracking-streaks'));
     assert.ok(client.ttlEnabled.has('tracking-streaks'));
-    assert.equal(client.sent.filter((s) => s.name === 'UpdateTimeToLiveCommand').length, 2);
+    assert.ok(client.ttlEnabled.has('challenge-progress'));
+    // One failed and one retried call for the first table, one call for the second.
+    assert.equal(client.sent.filter((s) => s.name === 'UpdateTimeToLiveCommand').length, 3);
   });
 
   it('retries while DynamoDB is unreachable, and gives up at the deadline', async () => {
@@ -101,7 +113,7 @@ describe('ensureTables', () => {
     client.unreachableFor = 3;
     let clock = 0;
     const options = { retryDelayMs: 1000, deadlineMs: 60000, now: () => clock, sleep: async (ms: number) => void (clock += ms) };
-    assert.deepEqual(await ensureTables(client, readTablesFile(shippedTables), options), ['tracking-streaks']);
+    assert.deepEqual(await ensureTables(client, readTablesFile(shippedTables), options), ['tracking-streaks', 'challenge-progress']);
 
     const down = new FakeTables();
     down.unreachableFor = 1000;

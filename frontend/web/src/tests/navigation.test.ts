@@ -5,17 +5,25 @@ import { linksFor } from '#lib/navigation.ts';
 const labels = (role: Parameters<typeof linksFor>[0]) => linksFor(role).map((link) => link.label);
 
 describe('navigation', () => {
-  it('gives employees and managers Home and Habits', () => {
-    expect(labels('employee')).toEqual(['Home', 'Habits']);
-    expect(labels('manager')).toEqual(['Home', 'Habits']);
+  it('gives employees and managers Home, Habits and Challenges', () => {
+    expect(labels('employee')).toEqual(['Home', 'Habits', 'Challenges']);
+    expect(labels('manager')).toEqual(['Home', 'Habits', 'Challenges']);
   });
 
-  it('gives administrators Home, Habits and Administration', () => {
+  it('gives administrators Home, Habits, Challenges and Administration', () => {
     expect(linksFor('admin')).toEqual([
       { href: '/', label: 'Home' },
       { href: '/habits', label: 'Habits' },
+      { href: '/challenges', label: 'Challenges' },
       { href: '/admin', label: 'Administration' },
     ]);
+  });
+
+  it('puts Challenges right after Habits for every role (specs/005 contracts/web-routes.md)', () => {
+    for (const role of ['employee', 'manager', 'admin'] as const) {
+      const list = labels(role);
+      expect(list.indexOf('Challenges')).toBe(list.indexOf('Habits') + 1);
+    }
   });
 
   it('gives no links when signed out', () => {

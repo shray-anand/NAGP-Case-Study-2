@@ -7,6 +7,30 @@
       "source": "teampulse.tracking",
       "detailType": "ActivityLogged",
       "targets": [{ "type": "lambda", "function": "streak-processor" }]
+    },
+    {
+      "name": "challenge-joined-to-challenge-processor",
+      "source": "teampulse.challenge",
+      "detailType": "ChallengeJoined",
+      "targets": [{ "type": "lambda", "function": "challenge-processor" }]
+    },
+    {
+      "name": "activity-logged-to-challenge-processor",
+      "source": "teampulse.tracking",
+      "detailType": "ActivityLogged",
+      "targets": [{ "type": "lambda", "function": "challenge-processor" }]
+    },
+    {
+      "name": "streak-updated-to-challenge-processor",
+      "source": "teampulse.tracking",
+      "detailType": "StreakUpdated",
+      "targets": [{ "type": "lambda", "function": "challenge-processor" }]
+    },
+    {
+      "name": "habit-completed-to-challenge-processor",
+      "source": "teampulse.habit",
+      "detailType": "HabitCompleted",
+      "targets": [{ "type": "lambda", "function": "challenge-processor" }]
     }
   ]
 }

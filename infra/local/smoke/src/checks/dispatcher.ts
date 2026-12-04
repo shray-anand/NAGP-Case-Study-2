@@ -22,11 +22,13 @@ register('dispatcher', async (ctx) => {
       headers: { 'X-Amz-Target': 'AWSEvents.PutEvents', 'Content-Type': 'application/x-amz-json-1.1' },
       body: JSON.stringify({
         Entries: [
-          // An unrouted type: since slice 5, ActivityLogged is delivered to streak-processor, and this
-          // sample's data would be dead-lettered (specs/004-event-pipeline-streaks research R14).
+          // Unrouted types only: since slice 5, ActivityLogged is delivered to streak-processor, and
+          // since slice 6 HabitCompleted to challenge-processor, so this sample's placeholder data
+          // would be dead-lettered (specs/004-event-pipeline-streaks research R14,
+          // specs/005-challenges-leaderboards-badges research R11).
           { Source: 'teampulse.habit', DetailType: 'HabitCreated', Detail: envelope(), EventBusName: 'teampulse' },
           { Source: 'teampulse.habit', DetailType: 'HabitCreated', Detail: 'not json', EventBusName: 'teampulse' },
-          { Source: 'teampulse.habit', DetailType: 'HabitCompleted', Detail: envelope() },
+          { Source: 'teampulse.habit', DetailType: 'HabitArchived', Detail: envelope() },
         ],
       }),
       signal: AbortSignal.timeout(5000),

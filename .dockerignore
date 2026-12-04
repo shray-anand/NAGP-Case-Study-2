@@ -18,6 +18,12 @@
 backend/*
 # The dispatcher hosts the Lambda consumers in-process (specs/004-event-pipeline-streaks research R12).
 !backend/lambdas
+# challenge-processor imports the badge catalog at run time (specs/005-challenges-leaderboards-badges research R8, R11).
+!backend/services
+backend/services/*
+!backend/services/challenge
+backend/services/challenge/*
+!backend/services/challenge/badge-rules
 docs
 specs
 .specify

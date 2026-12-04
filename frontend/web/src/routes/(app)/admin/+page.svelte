@@ -10,6 +10,10 @@
     <p>Create teams and see how many active members each has.</p>
   </li>
   <li>
+    <a href="/admin/challenges">Challenges</a>
+    <p>Create time-boxed team challenges, and delete those nobody has joined yet.</p>
+  </li>
+  <li>
     <a href="/admin/users">Users</a>
     <p>Find accounts, change roles and managed teams, and deactivate or reactivate accounts.</p>
   </li>

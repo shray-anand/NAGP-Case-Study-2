@@ -9,6 +9,13 @@ This amends slice 5's [consumer-module.md](../../004-event-pipeline-streaks/cont
 was nothing to do, for example a `StreakUpdated` below every badge threshold, or a badge the member
 already holds.
 
+## `ProcessResult.committed` (added in implementation)
+
+An optional `committed?: () => void`. The module calls it once, after the attempt whose transaction
+commits, and never for an empty result or a cancelled attempt. A consumer logs counts of what it
+changed there (`standing_updated`, `badge_awarded`), so a conflict retry never logs a change twice
+(research R19).
+
 ## What the returned handler does (step 3, changed)
 
 3. Call `process`.

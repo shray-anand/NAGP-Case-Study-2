@@ -6,14 +6,37 @@
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
 import { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/tp-habit-card";
+import { LeaderboardResults, LeaderboardRow, LeaderboardState } from "./components/tp-leaderboard/tp-leaderboard";
+import { ProgressCardState } from "./components/tp-progress-card/tp-progress-card";
 import { ProgressRingSize } from "./components/tp-progress-ring/tp-progress-ring";
 import { BadgeStatus } from "./components/tp-status-badge/tp-status-badge";
 import { StreakState } from "./components/tp-streak/tp-streak";
 export { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/tp-habit-card";
+export { LeaderboardResults, LeaderboardRow, LeaderboardState } from "./components/tp-leaderboard/tp-leaderboard";
+export { ProgressCardState } from "./components/tp-progress-card/tp-progress-card";
 export { ProgressRingSize } from "./components/tp-progress-ring/tp-progress-ring";
 export { BadgeStatus } from "./components/tp-status-badge/tp-status-badge";
 export { StreakState } from "./components/tp-streak/tp-streak";
 export namespace Components {
+    /**
+     * One badge in a member's collection (specs/005-challenges-leaderboards-badges
+     * contracts/ui-components.md): earned with its date, or not earned yet. The two states differ in
+     * their words, not just their colours. Name and description are rendered as text.
+     */
+    interface TpBadge {
+        /**
+          * What the badge asks for.
+         */
+        "description": string;
+        /**
+          * `YYYY-MM-DD` when the member earned it; absent or empty when not earned yet.
+         */
+        "earnedOn"?: string;
+        /**
+          * The badge name.
+         */
+        "name": string;
+    }
     /**
      * One habit: its name, activity type, visibility and status, with a slot for actions such as the
      * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
@@ -43,6 +66,77 @@ export namespace Components {
           * @default 'private'
          */
         "visibility": HabitCardVisibility;
+    }
+    /**
+     * A challenge's team standings as a table (specs/005-challenges-leaderboards-badges
+     * contracts/ui-components.md). It renders the rows it is given, in their order: the service ranks
+     * and suppresses, never this component. The viewer's team is marked with words and aria-current,
+     * so colour is never the only signal, and tied teams repeat their rank number.
+     */
+    interface TpLeaderboard {
+        /**
+          * The table caption.
+          * @default 'Team standings'
+         */
+        "caption": string;
+        /**
+          * `YYYY-MM-DD`: the day results become final, shown while they are provisional.
+         */
+        "finalOn"?: string;
+        /**
+          * The viewer's team, highlighted and marked "Your team".
+         */
+        "ownTeamId"?: string;
+        /**
+          * Whether the standings can still change; shown under the caption.
+          * @default 'live'
+         */
+        "results": LeaderboardResults;
+        /**
+          * The standings in display order.
+          * @default []
+         */
+        "rows": LeaderboardRow[];
+        /**
+          * What to show: the table, a loading text, or that standings can't be read right now.
+          * @default 'ready'
+         */
+        "state": LeaderboardState;
+    }
+    /**
+     * A card with a heading, a progress ring and two lines of text (specs/005-challenges-leaderboards-badges
+     * contracts/ui-components.md): a member's own progress in a challenge, or their team's standing.
+     * The value line is a polite live region, so an update after logging is announced once.
+     */
+    interface TpProgressCard {
+        /**
+          * The secondary line, for example "Rank 2 of 5". Left out when empty.
+          * @default ''
+         */
+        "detail": string;
+        /**
+          * The card heading, for example the challenge name. Rendered as text.
+         */
+        "heading": string;
+        /**
+          * When set, the heading links here.
+         */
+        "href"?: string;
+        /**
+          * What to show: the values, a loading text, or that they can't be read right now.
+          * @default 'ready'
+         */
+        "state": ProgressCardState;
+        /**
+          * Progress from 0 to 100 for the ring. Out-of-range values are clamped; NaN counts as 0.
+          * @default 0
+         */
+        "value": number;
+        /**
+          * The main line, for example "4 of 15 days".
+          * @default ''
+         */
+        "valueText": string;
     }
     /**
      * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
@@ -103,6 +197,17 @@ export namespace Components {
 }
 declare global {
     /**
+     * One badge in a member's collection (specs/005-challenges-leaderboards-badges
+     * contracts/ui-components.md): earned with its date, or not earned yet. The two states differ in
+     * their words, not just their colours. Name and description are rendered as text.
+     */
+    interface HTMLTpBadgeElement extends Components.TpBadge, HTMLStencilElement {
+    }
+    var HTMLTpBadgeElement: {
+        prototype: HTMLTpBadgeElement;
+        new (): HTMLTpBadgeElement;
+    };
+    /**
      * One habit: its name, activity type, visibility and status, with a slot for actions such as the
      * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
      * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
@@ -113,6 +218,29 @@ declare global {
     var HTMLTpHabitCardElement: {
         prototype: HTMLTpHabitCardElement;
         new (): HTMLTpHabitCardElement;
+    };
+    /**
+     * A challenge's team standings as a table (specs/005-challenges-leaderboards-badges
+     * contracts/ui-components.md). It renders the rows it is given, in their order: the service ranks
+     * and suppresses, never this component. The viewer's team is marked with words and aria-current,
+     * so colour is never the only signal, and tied teams repeat their rank number.
+     */
+    interface HTMLTpLeaderboardElement extends Components.TpLeaderboard, HTMLStencilElement {
+    }
+    var HTMLTpLeaderboardElement: {
+        prototype: HTMLTpLeaderboardElement;
+        new (): HTMLTpLeaderboardElement;
+    };
+    /**
+     * A card with a heading, a progress ring and two lines of text (specs/005-challenges-leaderboards-badges
+     * contracts/ui-components.md): a member's own progress in a challenge, or their team's standing.
+     * The value line is a polite live region, so an update after logging is announced once.
+     */
+    interface HTMLTpProgressCardElement extends Components.TpProgressCard, HTMLStencilElement {
+    }
+    var HTMLTpProgressCardElement: {
+        prototype: HTMLTpProgressCardElement;
+        new (): HTMLTpProgressCardElement;
     };
     /**
      * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
@@ -146,7 +274,10 @@ declare global {
         new (): HTMLTpStreakElement;
     };
     interface HTMLElementTagNameMap {
+        "tp-badge": HTMLTpBadgeElement;
         "tp-habit-card": HTMLTpHabitCardElement;
+        "tp-leaderboard": HTMLTpLeaderboardElement;
+        "tp-progress-card": HTMLTpProgressCardElement;
         "tp-progress-ring": HTMLTpProgressRingElement;
         "tp-status-badge": HTMLTpStatusBadgeElement;
         "tp-streak": HTMLTpStreakElement;
@@ -155,6 +286,25 @@ declare global {
 declare namespace LocalJSX {
     type OneOf<K extends string, PropT, AttrT = PropT> = { [P in K]: PropT } & { [P in `attr:${K}`]?: never } | { [P in `attr:${K}`]: AttrT } & { [P in K]?: never };
 
+    /**
+     * One badge in a member's collection (specs/005-challenges-leaderboards-badges
+     * contracts/ui-components.md): earned with its date, or not earned yet. The two states differ in
+     * their words, not just their colours. Name and description are rendered as text.
+     */
+    interface TpBadge {
+        /**
+          * What the badge asks for.
+         */
+        "description": string;
+        /**
+          * `YYYY-MM-DD` when the member earned it; absent or empty when not earned yet.
+         */
+        "earnedOn"?: string;
+        /**
+          * The badge name.
+         */
+        "name": string;
+    }
     /**
      * One habit: its name, activity type, visibility and status, with a slot for actions such as the
      * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
@@ -184,6 +334,77 @@ declare namespace LocalJSX {
           * @default 'private'
          */
         "visibility"?: HabitCardVisibility;
+    }
+    /**
+     * A challenge's team standings as a table (specs/005-challenges-leaderboards-badges
+     * contracts/ui-components.md). It renders the rows it is given, in their order: the service ranks
+     * and suppresses, never this component. The viewer's team is marked with words and aria-current,
+     * so colour is never the only signal, and tied teams repeat their rank number.
+     */
+    interface TpLeaderboard {
+        /**
+          * The table caption.
+          * @default 'Team standings'
+         */
+        "caption"?: string;
+        /**
+          * `YYYY-MM-DD`: the day results become final, shown while they are provisional.
+         */
+        "finalOn"?: string;
+        /**
+          * The viewer's team, highlighted and marked "Your team".
+         */
+        "ownTeamId"?: string;
+        /**
+          * Whether the standings can still change; shown under the caption.
+          * @default 'live'
+         */
+        "results"?: LeaderboardResults;
+        /**
+          * The standings in display order.
+          * @default []
+         */
+        "rows"?: LeaderboardRow[];
+        /**
+          * What to show: the table, a loading text, or that standings can't be read right now.
+          * @default 'ready'
+         */
+        "state"?: LeaderboardState;
+    }
+    /**
+     * A card with a heading, a progress ring and two lines of text (specs/005-challenges-leaderboards-badges
+     * contracts/ui-components.md): a member's own progress in a challenge, or their team's standing.
+     * The value line is a polite live region, so an update after logging is announced once.
+     */
+    interface TpProgressCard {
+        /**
+          * The secondary line, for example "Rank 2 of 5". Left out when empty.
+          * @default ''
+         */
+        "detail"?: string;
+        /**
+          * The card heading, for example the challenge name. Rendered as text.
+         */
+        "heading": string;
+        /**
+          * When set, the heading links here.
+         */
+        "href"?: string;
+        /**
+          * What to show: the values, a loading text, or that they can't be read right now.
+          * @default 'ready'
+         */
+        "state"?: ProgressCardState;
+        /**
+          * Progress from 0 to 100 for the ring. Out-of-range values are clamped; NaN counts as 0.
+          * @default 0
+         */
+        "value"?: number;
+        /**
+          * The main line, for example "4 of 15 days".
+          * @default ''
+         */
+        "valueText"?: string;
     }
     /**
      * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
@@ -242,11 +463,31 @@ declare namespace LocalJSX {
         "state"?: StreakState;
     }
 
+    interface TpBadgeAttributes {
+        "name": string;
+        "description": string;
+        "earnedOn": string;
+    }
     interface TpHabitCardAttributes {
         "heading": string;
         "activityType": string;
         "visibility": HabitCardVisibility;
         "status": HabitCardStatus;
+        "href": string;
+    }
+    interface TpLeaderboardAttributes {
+        "ownTeamId": string;
+        "results": LeaderboardResults;
+        "finalOn": string;
+        "state": LeaderboardState;
+        "caption": string;
+    }
+    interface TpProgressCardAttributes {
+        "heading": string;
+        "value": number;
+        "valueText": string;
+        "detail": string;
+        "state": ProgressCardState;
         "href": string;
     }
     interface TpProgressRingAttributes {
@@ -265,7 +506,10 @@ declare namespace LocalJSX {
     }
 
     interface IntrinsicElements {
+        "tp-badge": Omit<TpBadge, keyof TpBadgeAttributes> & { [K in keyof TpBadge & keyof TpBadgeAttributes]?: TpBadge[K] } & { [K in keyof TpBadge & keyof TpBadgeAttributes as `attr:${K}`]?: TpBadgeAttributes[K] } & { [K in keyof TpBadge & keyof TpBadgeAttributes as `prop:${K}`]?: TpBadge[K] } & OneOf<"name", TpBadge["name"], TpBadgeAttributes["name"]> & OneOf<"description", TpBadge["description"], TpBadgeAttributes["description"]>;
         "tp-habit-card": Omit<TpHabitCard, keyof TpHabitCardAttributes> & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes]?: TpHabitCard[K] } & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes as `attr:${K}`]?: TpHabitCardAttributes[K] } & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes as `prop:${K}`]?: TpHabitCard[K] } & OneOf<"heading", TpHabitCard["heading"], TpHabitCardAttributes["heading"]> & OneOf<"activityType", TpHabitCard["activityType"], TpHabitCardAttributes["activityType"]>;
+        "tp-leaderboard": Omit<TpLeaderboard, keyof TpLeaderboardAttributes> & { [K in keyof TpLeaderboard & keyof TpLeaderboardAttributes]?: TpLeaderboard[K] } & { [K in keyof TpLeaderboard & keyof TpLeaderboardAttributes as `attr:${K}`]?: TpLeaderboardAttributes[K] } & { [K in keyof TpLeaderboard & keyof TpLeaderboardAttributes as `prop:${K}`]?: TpLeaderboard[K] };
+        "tp-progress-card": Omit<TpProgressCard, keyof TpProgressCardAttributes> & { [K in keyof TpProgressCard & keyof TpProgressCardAttributes]?: TpProgressCard[K] } & { [K in keyof TpProgressCard & keyof TpProgressCardAttributes as `attr:${K}`]?: TpProgressCardAttributes[K] } & { [K in keyof TpProgressCard & keyof TpProgressCardAttributes as `prop:${K}`]?: TpProgressCard[K] } & OneOf<"heading", TpProgressCard["heading"], TpProgressCardAttributes["heading"]>;
         "tp-progress-ring": Omit<TpProgressRing, keyof TpProgressRingAttributes> & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes]?: TpProgressRing[K] } & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes as `attr:${K}`]?: TpProgressRingAttributes[K] } & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes as `prop:${K}`]?: TpProgressRing[K] } & OneOf<"label", TpProgressRing["label"], TpProgressRingAttributes["label"]>;
         "tp-status-badge": Omit<TpStatusBadge, keyof TpStatusBadgeAttributes> & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes]?: TpStatusBadge[K] } & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes as `attr:${K}`]?: TpStatusBadgeAttributes[K] } & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes as `prop:${K}`]?: TpStatusBadge[K] } & OneOf<"status", TpStatusBadge["status"], TpStatusBadgeAttributes["status"]>;
         "tp-streak": Omit<TpStreak, keyof TpStreakAttributes> & { [K in keyof TpStreak & keyof TpStreakAttributes]?: TpStreak[K] } & { [K in keyof TpStreak & keyof TpStreakAttributes as `attr:${K}`]?: TpStreakAttributes[K] } & { [K in keyof TpStreak & keyof TpStreakAttributes as `prop:${K}`]?: TpStreak[K] };
@@ -276,12 +520,31 @@ declare module "@stencil/core" {
     export namespace JSX {
         interface IntrinsicElements {
             /**
+             * One badge in a member's collection (specs/005-challenges-leaderboards-badges
+             * contracts/ui-components.md): earned with its date, or not earned yet. The two states differ in
+             * their words, not just their colours. Name and description are rendered as text.
+             */
+            "tp-badge": LocalJSX.IntrinsicElements["tp-badge"] & JSXBase.HTMLAttributes<HTMLTpBadgeElement>;
+            /**
              * One habit: its name, activity type, visibility and status, with a slot for actions such as the
              * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
              * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
              * description, takes a tp-streak and collapses when empty (specs/004-event-pipeline-streaks).
              */
             "tp-habit-card": LocalJSX.IntrinsicElements["tp-habit-card"] & JSXBase.HTMLAttributes<HTMLTpHabitCardElement>;
+            /**
+             * A challenge's team standings as a table (specs/005-challenges-leaderboards-badges
+             * contracts/ui-components.md). It renders the rows it is given, in their order: the service ranks
+             * and suppresses, never this component. The viewer's team is marked with words and aria-current,
+             * so colour is never the only signal, and tied teams repeat their rank number.
+             */
+            "tp-leaderboard": LocalJSX.IntrinsicElements["tp-leaderboard"] & JSXBase.HTMLAttributes<HTMLTpLeaderboardElement>;
+            /**
+             * A card with a heading, a progress ring and two lines of text (specs/005-challenges-leaderboards-badges
+             * contracts/ui-components.md): a member's own progress in a challenge, or their team's standing.
+             * The value line is a polite live region, so an update after logging is announced once.
+             */
+            "tp-progress-card": LocalJSX.IntrinsicElements["tp-progress-card"] & JSXBase.HTMLAttributes<HTMLTpProgressCardElement>;
             /**
              * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
              * the percentage is shown as text, and the host exposes progressbar semantics.

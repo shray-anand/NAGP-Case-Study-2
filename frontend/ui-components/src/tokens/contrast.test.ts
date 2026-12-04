@@ -25,6 +25,10 @@ const ROLES: Record<string, 'text' | 'graphic' | 'background' | 'decorative'> = 
   '--tp-color-border': 'decorative',
   '--tp-color-streak-active': 'text',
   '--tp-color-streak-muted': 'text',
+  // specs/005-challenges-leaderboards-badges contracts/ui-components.md.
+  '--tp-color-leaderboard-own-team': 'background',
+  '--tp-color-badge-earned': 'text',
+  '--tp-color-badge-locked': 'text',
   ...Object.fromEntries(
     STATUSES.flatMap((status) => [
       [`--tp-color-status-${status}`, 'background' as const],
@@ -48,6 +52,12 @@ const PAIRS: Array<[string, string, number]> = [
   // tp-streak's text on the card (specs/004-event-pipeline-streaks contracts/ui-components.md).
   ['--tp-color-streak-active', '--tp-color-surface', 4.5],
   ['--tp-color-streak-muted', '--tp-color-surface', 4.5],
+  // tp-leaderboard's own-team row: its text on the highlight (specs/005 contracts/ui-components.md).
+  ['--tp-color-text', '--tp-color-leaderboard-own-team', 4.5],
+  ['--tp-color-text-muted', '--tp-color-leaderboard-own-team', 4.5],
+  // tp-badge's earned and locked text on the card (specs/005 contracts/ui-components.md).
+  ['--tp-color-badge-earned', '--tp-color-surface', 4.5],
+  ['--tp-color-badge-locked', '--tp-color-surface', 4.5],
 ];
 
 function hexToRgb(value: string): [number, number, number] {

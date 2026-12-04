@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ConfigError, deadLetterQueueUrl, loadConfig } from '../src/config.ts';
 import { FUNCTIONS, checkTargets, lambdaTargets, loadHandlers, type LambdaHandler } from '../src/functions.ts';
-import { createRouter } from '../src/routing.ts';
+import { fileURLToPath } from 'node:url';
+import { createRouter, loadRouting } from '../src/routing.ts';
+
+const shippedRouting = fileURLToPath(new URL('../../../../contracts/events/routing.json', import.meta.url));
 
 const router = createRouter([
   {
@@ -75,5 +78,34 @@ describe('routing targets', () => {
     const handler: LambdaHandler = async () => {};
     const handlers = await loadHandlers(router, new Map([['streak-processor', async () => handler]]));
     assert.equal(handlers.get('streak-processor'), handler);
+  });
+});
+
+describe('the shipped routing file (specs/005-challenges-leaderboards-badges research R11)', () => {
+  const shipped = loadRouting(shippedRouting);
+  const env = {
+    STREAK_PROCESSOR_DEAD_LETTER_QUEUE_URL: 'http://elasticmq:9324/000000000000/streak-processor-dlq',
+    CHALLENGE_PROCESSOR_DEAD_LETTER_QUEUE_URL: 'http://elasticmq:9324/000000000000/challenge-processor-dlq',
+  };
+
+  it('targets both functions, and starts with challenge-processor registered', () => {
+    assert.deepEqual(lambdaTargets(shipped), ['streak-processor', 'challenge-processor']);
+    assert.ok(FUNCTIONS.has('challenge-processor'));
+    assert.deepEqual(checkTargets(shipped, FUNCTIONS, env), []);
+  });
+
+  it('refuses a missing CHALLENGE_PROCESSOR_DEAD_LETTER_QUEUE_URL', () => {
+    const { CHALLENGE_PROCESSOR_DEAD_LETTER_QUEUE_URL: _missing, ...withoutChallenge } = env;
+    assert.deepEqual(checkTargets(shipped, FUNCTIONS, withoutChallenge), [
+      'CHALLENGE_PROCESSOR_DEAD_LETTER_QUEUE_URL is required for routing target "challenge-processor"',
+    ]);
+  });
+
+  it('imports the real handler of every target', async () => {
+    const handlers = await loadHandlers(shipped, FUNCTIONS);
+    assert.deepEqual([...handlers.keys()], ['streak-processor', 'challenge-processor']);
+    for (const handler of handlers.values()) {
+      assert.equal(typeof handler, 'function');
+    }
   });
 });

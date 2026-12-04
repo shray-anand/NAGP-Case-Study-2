@@ -3,6 +3,8 @@
 //   1. Check the event. Invalid → dead-letter it without retries and resolve (system design D22).
 //   2. Already processed? Finish publishing what's unsent, and stop (D21).
 //   3. Process, then commit the consumer's writes and the processed-event record in one transaction.
+//      A result with no writes and nothing to publish commits nothing: no transaction and no record
+//      (specs/005-challenges-leaderboards-badges contracts/consumer-module.md, research R12).
 //   4. Publish the outgoing events, then mark the record sent.
 // Any other failure rejects, so the platform retries and then dead-letters.
 import { randomUUID } from 'node:crypto';
@@ -42,11 +44,21 @@ export interface ProcessContext {
 }
 
 export interface ProcessResult {
-  /** The state changes, each with a condition that detects a concurrent change. */
+  /**
+   * The state changes, each with a condition that detects a concurrent change. Return no writes and
+   * no events only when the event changes nothing given the current state ('stale' or 'unchanged'):
+   * then nothing is committed, and a redelivery runs `process` again.
+   */
   writes: TransactWrite[];
   /** The events this change publishes. */
   publish: OutgoingEvent[];
   outcome: ProcessingOutcome;
+  /**
+   * Runs once, right after the attempt that commits `writes`, before publishing. For log entries
+   * that must count committed changes only (specs/005-challenges-leaderboards-badges data-model.md
+   * section 16). Not called for an empty result.
+   */
+  committed?: () => void;
 }
 
 export interface ConsumerDefinition<TData> {
@@ -161,6 +173,16 @@ export function createConsumer<TData>(
     const context: ProcessContext = { db: rt.db, tableName: rt.settings.tableName, logger, now: rt.now };
     for (let attempt = 1; ; attempt++) {
       const result = await definition.process(event, context);
+      if (result.writes.length === 0 && result.publish.length === 0) {
+        // Nothing changes, so nothing is recorded: state only moves forward, so a redelivery is
+        // again empty, or applies what is then due exactly once (research R12).
+        logger.log('Information', `Processed ${event.detailType}; nothing to change`, {
+          eventName: 'event_processed',
+          outcome: result.outcome,
+          published: 0,
+        });
+        return;
+      }
       const now = rt.now();
       const outgoing = result.publish.map((e) => buildOutgoing(e, publishes, event, work.traceparent, now));
       const record = processedEventItem({
@@ -204,6 +226,7 @@ export function createConsumer<TData>(
         continue;
       }
 
+      result.committed?.();
       await publishAndMark(rt, event.eventId, outgoing, logger);
       logger.log('Information', `Processed ${event.detailType}`, {
         eventName: 'event_processed',

@@ -10,5 +10,9 @@ describe('component registration', () => {
 
     expect(customElements.get('tp-progress-ring')).toBeDefined();
     expect(customElements.get('tp-streak')).toBeDefined();
+    // specs/005-challenges-leaderboards-badges contracts/ui-components.md.
+    expect(customElements.get('tp-leaderboard')).toBeDefined();
+    expect(customElements.get('tp-progress-card')).toBeDefined();
+    expect(customElements.get('tp-badge')).toBeDefined();
   });
 });

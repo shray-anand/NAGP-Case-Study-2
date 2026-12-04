@@ -3,19 +3,24 @@
   import {
     ApiProblem,
     GENERIC_ERROR,
+    challengeApi,
     identityApi,
     trackingApi,
     type Account,
     type ActivityEntry,
+    type Challenge,
     type Habit,
+    type Progress,
     type Streak,
   } from '#lib/api/client.ts';
   import { activityTypeLabel } from '#lib/activity-types.ts';
+  import { leaderboardRows, noProgress, ownTeamLine, progressText, watchProgress, type LeaderboardRow } from '#lib/challenges.ts';
   import DayLogControls from '#lib/components/DayLogControls.svelte';
   import { localToday } from '#lib/dates.ts';
   import { allOwnHabits } from '#lib/habits.ts';
   import { session } from '#lib/session.svelte.ts';
   import { loadStreaks, noStreak, watchStreak } from '#lib/streaks.ts';
+  import { allTeams, type TeamRef } from '#lib/teams.ts';
 
   let account = $state<Account | null>(null);
   let accountError = $state<string | null>(null);
@@ -35,6 +40,24 @@
   /** Habits logged while the streaks were loading: the list may predate the log, so they are watched once it arrives. */
   const awaitingStreaks = new Set<string>();
 
+  // Challenges (specs/005-challenges-leaderboards-badges data-model.md section 18
+  // AppChallengeState.myChallenges): the member's active joined challenges, each with their own
+  // progress and their team's standing, loaded after the habits and streaks. A failure marks only
+  // this section, or one card, unavailable (FR-029).
+  type AreaState = 'loading' | 'ready' | 'unavailable';
+  interface ChallengeCard {
+    challenge: Challenge;
+    progress: Progress | null;
+    progressState: AreaState;
+    rows: LeaderboardRow[] | null;
+    leaderboardState: AreaState;
+  }
+  let myChallenges = $state<ChallengeCard[]>([]);
+  let challengesState = $state<AreaState>('loading');
+  /** One progress watch per challenge, after a log of its activity type. */
+  const challengeWatches = new Map<string, AbortController>();
+  let teams: Promise<TeamRef[]> | null = null;
+
   // Only today's done entries of habits that are still active count, so the ring never passes 100%.
   const doneActive = $derived(active ? active.filter((habit) => todayEntries[habit.id]?.status === 'done').length : 0);
   const progress = $derived(active && active.length > 0 ? Math.round((100 * doneActive) / active.length) : 0);
@@ -51,8 +74,7 @@
   });
 
   onMount(() => {
-    void loadToday();
-    void loadStreakMap();
+    void Promise.all([loadToday(), loadStreakMap()]).then(loadChallenges);
   });
 
   onDestroy(() => {
@@ -61,7 +83,92 @@
     }
     watches.clear();
     awaitingStreaks.clear();
+    for (const watch of challengeWatches.values()) {
+      watch.abort();
+    }
+    challengeWatches.clear();
   });
+
+  const cardOf = (challengeId: string) => myChallenges.find((card) => card.challenge.id === challengeId);
+
+  async function loadChallenges() {
+    challengesState = 'loading';
+    try {
+      const page = await challengeApi.list({ today, status: ['active'], joined: true, pageSize: 100 });
+      myChallenges = page.items.map((challenge) => ({ challenge, progress: null, progressState: 'loading', rows: null, leaderboardState: 'loading' }));
+      challengesState = 'ready';
+    } catch {
+      challengesState = 'unavailable';
+      return;
+    }
+    await Promise.all(myChallenges.map((card) => Promise.all([loadCardProgress(card.challenge.id), loadCardStanding(card.challenge.id)])));
+  }
+
+  async function loadCardProgress(challengeId: string) {
+    try {
+      const progress = await challengeApi.getProgress(challengeId);
+      const card = cardOf(challengeId);
+      if (card) {
+        card.progress = progress;
+        card.progressState = 'ready';
+      }
+    } catch {
+      const card = cardOf(challengeId);
+      if (card) {
+        card.progressState = 'unavailable';
+      }
+    }
+  }
+
+  async function loadCardStanding(challengeId: string) {
+    teams ??= allTeams().catch(() => []);
+    try {
+      const [leaderboard, teamList] = await Promise.all([challengeApi.getLeaderboard(challengeId, today), teams]);
+      const card = cardOf(challengeId);
+      if (card) {
+        card.rows = leaderboardRows(leaderboard, teamList);
+        card.leaderboardState = 'ready';
+      }
+    } catch {
+      const card = cardOf(challengeId);
+      if (card) {
+        card.leaderboardState = 'unavailable';
+      }
+    }
+  }
+
+  function standingLine(card: ChallengeCard): string {
+    if (card.leaderboardState === 'unavailable') {
+      return 'Team standing temporarily unavailable';
+    }
+    return (card.rows && ownTeamLine(card.rows, session.teamId)) ?? '';
+  }
+
+  // A logged day counts toward every active joined challenge of its activity type, a few seconds
+  // later: re-read that progress until it changes, then the leaderboard once (FR-027).
+  async function refreshChallenge(challengeId: string) {
+    const card = cardOf(challengeId);
+    if (!card || card.progressState !== 'ready') {
+      return;
+    }
+    challengeWatches.get(challengeId)?.abort();
+    const watch = new AbortController();
+    challengeWatches.set(challengeId, watch);
+    const previous = $state.snapshot(card.progress) ?? noProgress(challengeId);
+    const next = await watchProgress(challengeId, previous, { signal: watch.signal });
+    if (watch.signal.aborted) {
+      return;
+    }
+    challengeWatches.delete(challengeId);
+    if (next.countedDays !== previous.countedDays || next.percentComplete !== previous.percentComplete) {
+      const current = cardOf(challengeId);
+      if (current) {
+        current.progress = next;
+        current.progressState = 'ready';
+      }
+      void loadCardStanding(challengeId);
+    }
+  }
 
   async function loadToday() {
     todayError = null;
@@ -97,6 +204,11 @@
   function logged(entry: ActivityEntry) {
     todayEntries[entry.habitId] = entry;
     void refreshStreak(entry.habitId);
+    for (const card of myChallenges) {
+      if (card.challenge.activityType === entry.activityType) {
+        void refreshChallenge(card.challenge.id);
+      }
+    }
   }
 
   // The streak trails the log by a few seconds: re-read it until it changes (clarification Q4).
@@ -209,6 +321,32 @@
       </ul>
     {/if}
   </section>
+
+  <section class="card challenges" aria-labelledby="challenges-heading">
+    <h2 id="challenges-heading">Challenges</h2>
+    {#if challengesState === 'loading'}
+      <p>Loading challenges…</p>
+    {:else if challengesState === 'unavailable'}
+      <p>Challenges temporarily unavailable</p>
+    {:else if myChallenges.length === 0}
+      <p>You haven't joined a challenge yet. <a href="/challenges">Find a challenge</a></p>
+    {:else}
+      <ul class="challenge-cards" aria-label="Your challenges">
+        {#each myChallenges as card (card.challenge.id)}
+          <li>
+            <tp-progress-card
+              heading={card.challenge.name}
+              href="/challenges/{card.challenge.id}"
+              value={card.progress?.percentComplete ?? 0}
+              value-text={progressText(card.progress ?? noProgress(card.challenge.id), card.challenge.target)}
+              detail={standingLine(card)}
+              state={card.progressState}
+            ></tp-progress-card>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
 </div>
 
 <style>
@@ -242,7 +380,8 @@
     margin-block-end: var(--tp-space-4);
   }
 
-  .habits {
+  .habits,
+  .challenge-cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
     gap: var(--tp-space-4);

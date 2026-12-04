@@ -1,7 +1,8 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import { ApiProblem, GENERIC_ERROR, habitApi, type ActivityType, type Visibility } from '#lib/api/client.ts';
-  import { ACTIVITY_TYPE_LABELS, ACTIVITY_TYPES } from '#lib/activity-types.ts';
+  import { ACTIVITY_TYPE_LABELS, ACTIVITY_TYPES, isActivityType } from '#lib/activity-types.ts';
   import ErrorSummary from '#lib/components/ErrorSummary.svelte';
   import FormField from '#lib/components/FormField.svelte';
 
@@ -9,7 +10,9 @@
 
   let name = $state('');
   let description = $state('');
-  let activityType = $state<ActivityType | ''>('');
+  // A challenge page links here with its type preselected (specs/005-challenges-leaderboards-badges FR-005).
+  const preselected = page.url.searchParams.get('activityType');
+  let activityType = $state<ActivityType | ''>(isActivityType(preselected) ? preselected : '');
   let visibility = $state<Visibility>('private');
   let fieldErrors = $state<Record<string, string[]>>({});
   let formMessage = $state<string | null>(null);

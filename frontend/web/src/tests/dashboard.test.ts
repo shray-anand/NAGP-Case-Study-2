@@ -1,14 +1,16 @@
 // The dashboard: the "Your account" card (US5, FR-026), "Today" with the progress ring
-// (specs/003 FR-029, data-model.md section 9) and the streaks (specs/004 FR-023 to FR-025,
-// data-model.md section 11).
+// (specs/003 FR-029, data-model.md section 9), the streaks (specs/004 FR-023 to FR-025,
+// data-model.md section 11) and the challenges (specs/005 FR-027, FR-029, data-model.md section 18).
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Streak } from '#lib/api/client.ts';
+import type { Progress, Streak } from '#lib/api/client.ts';
 
-const { watchStreak } = vi.hoisted(() => ({ watchStreak: vi.fn() }));
+const { watchStreak, watchProgress } = vi.hoisted(() => ({ watchStreak: vi.fn(), watchProgress: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 // The real loadStreaks, and a watchStreak the tests control (its timing is covered by streaks.test.ts).
 vi.mock('#lib/streaks.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('#lib/streaks.ts')>()), watchStreak }));
+// The same for watchProgress (its timing is covered by challenges.test.ts).
+vi.mock('#lib/challenges.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('#lib/challenges.ts')>()), watchProgress }));
 
 import Dashboard from '../routes/(app)/+page.svelte';
 import { localToday } from '#lib/dates.ts';
@@ -25,8 +27,8 @@ function card(): Record<string, string> {
 }
 
 /**
- * The dashboard's requests: the account, the active habits, today's entries and the streaks (none
- * by default). `extra` routes are matched first, so they can replace the streak list.
+ * The dashboard's requests: the account, the active habits, today's entries, the streaks and the
+ * joined challenges (none by default). `extra` routes are matched first, so they can replace any.
  */
 function stubDashboard(habits: unknown[], entries: unknown[], extra: Route[] = [], me = account()) {
   return stubRoutes(
@@ -35,6 +37,8 @@ function stubDashboard(habits: unknown[], entries: unknown[], extra: Route[] = [
     ['/api/habits', () => json({ items: habits, page: 1, pageSize: 100, total: habits.length })],
     [method('GET', '/api/tracking/entries'), () => pageOf(entries)],
     [method('GET', '/api/tracking/streaks'), () => pageOf([], 0, 1, 100)],
+    [method('GET', '/api/challenges?'), () => pageOf([], 0, 1, 100)],
+    ['/api/identity/teams', () => json({ items: [{ id: 'team-1', name: 'Platform Engineering' }], page: 1, pageSize: 100, total: 1 })],
   );
 }
 
@@ -324,5 +328,179 @@ describe('dashboard streaks', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Done' }).getAttribute('aria-pressed')).toBe('true'));
     expect(watchStreak).not.toHaveBeenCalled();
+  });
+});
+
+describe('dashboard challenges', () => {
+  const progress = (challengeId: string, countedDays: number, percentComplete: number): Progress => ({ challengeId, countedDays, percentComplete });
+
+  function challenge(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 'c-1',
+      name: 'January Move',
+      description: null,
+      activityType: 'hydration',
+      startDate: today,
+      endDate: today,
+      target: 2,
+      status: 'active',
+      lastDayToJoin: today,
+      joined: true,
+      canJoin: false,
+      ...overrides,
+    };
+  }
+
+  const standings = (challengeId: string) =>
+    json({
+      challengeId,
+      results: 'live',
+      finalOn: today,
+      teams: [
+        { teamId: 'team-1', ranked: true, rank: 2, percentComplete: 16, score: 1, participants: 3 },
+        { teamId: 'team-x', ranked: true, rank: 1, percentComplete: 50, score: 3, participants: 3 },
+      ],
+    });
+
+  /** The joined challenges with their progress and leaderboard reads. */
+  const challengeRoutes = (items: ReturnType<typeof challenge>[]): Route[] => [
+    [method('GET', '/api/challenges?'), () => pageOf(items, items.length, 1, 100)],
+    ...items.flatMap((c): Route[] => [
+      [method('GET', `/api/challenges/${c.id}/progress`), () => json(progress(c.id, 1, 50))],
+      [method('GET', `/api/challenges/${c.id}/leaderboard`), () => standings(c.id)],
+    ]),
+  ];
+
+  const cardFor = (container: HTMLElement, id: string) => container.querySelector(`tp-progress-card[href="/challenges/${id}"]`);
+  const urls = (fetch: ReturnType<typeof stubRoutes>, prefix: string) => fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith(prefix));
+
+  beforeEach(() => {
+    session.signOut();
+    session.signIn(sessionResponse({ team_id: 'team-1' }));
+    watchStreak.mockReset();
+    watchStreak.mockImplementation(async (_habitId: string, previous: Streak) => previous);
+    watchProgress.mockReset();
+    watchProgress.mockImplementation(async (_id: string, previous: Progress) => previous);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows one card per active joined challenge, with own progress and the own team\'s standing', async () => {
+    const fetch = stubDashboard([], [], challengeRoutes([challenge(), challenge({ id: 'c-2', name: 'Sleep month', activityType: 'sleep', target: 1 })]));
+
+    const { container } = render(Dashboard);
+
+    await waitFor(() => expect(cardFor(container, 'c-1')?.getAttribute('state')).toBe('ready'));
+    const first = cardFor(container, 'c-1')!;
+    expect(first.getAttribute('heading')).toBe('January Move');
+    expect(first.getAttribute('value')).toBe('50');
+    expect(first.getAttribute('value-text')).toBe('1 of 2 days');
+    await waitFor(() => expect(first.getAttribute('detail')).toBe('Your team: rank 2 of 2, 16%'));
+    expect(cardFor(container, 'c-2')?.getAttribute('value-text')).toBe('1 of 1 day');
+    expect(urls(fetch, '/api/challenges?')).toEqual([`/api/challenges?today=${today}&status=active&pageSize=100&joined=true`]);
+  });
+
+  it('invites a member with no joined challenge to find one', async () => {
+    stubDashboard([], []);
+
+    render(Dashboard);
+
+    await waitFor(() => expect(screen.getByText(/You haven't joined a challenge yet/)).toBeTruthy());
+    expect(screen.getByRole('link', { name: 'Find a challenge' }).getAttribute('href')).toBe('/challenges');
+  });
+
+  it('loads the challenges only after the habits and streaks', async () => {
+    const gate = deferred<Response>();
+    const fetch = stubDashboard([habit({ id: 'a' })], [], [
+      [method('GET', '/api/tracking/streaks'), () => gate.promise as unknown as Response],
+      ...challengeRoutes([challenge()]),
+    ]);
+
+    const { container } = render(Dashboard);
+    await waitFor(() => expect(streakOf(container, 'a').state).toBe('loading'));
+    expect(screen.getByText('Loading challenges…')).toBeTruthy();
+    expect(urls(fetch, '/api/challenges')).toEqual([]);
+
+    gate.resolve(pageOf([], 0, 1, 100));
+    await waitFor(() => expect(cardFor(container, 'c-1')).not.toBeNull());
+  });
+
+  it('marks only the section unavailable when the list fails; habits and streaks still work', async () => {
+    stubDashboard([habit({ id: 'a' })], [], [[method('GET', '/api/challenges?'), () => problem(503)]]);
+
+    const { container } = render(Dashboard);
+
+    await waitFor(() => expect(screen.getByText('Challenges temporarily unavailable')).toBeTruthy());
+    expect(streakOf(container, 'a').state).toBe('ready');
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('marks a card unavailable when its progress fails, and its standing line when the leaderboard fails', async () => {
+    stubDashboard([], [], [
+      [method('GET', '/api/challenges/c-1/progress'), () => problem(503)],
+      [method('GET', '/api/challenges/c-1/leaderboard'), () => problem(503)],
+      ...challengeRoutes([challenge()]),
+    ]);
+
+    const { container } = render(Dashboard);
+
+    await waitFor(() => expect(cardFor(container, 'c-1')?.getAttribute('state')).toBe('unavailable'));
+    await waitFor(() => expect(cardFor(container, 'c-1')?.getAttribute('detail')).toBe('Team standing temporarily unavailable'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('watches a challenge after a log of its activity type only, then re-reads its leaderboard once', async () => {
+    const watched = deferred<Progress>();
+    watchProgress.mockImplementation(() => watched.promise);
+    const fetch = stubDashboard([habit({ id: 'a', activityType: 'hydration' })], [], [
+      [PUT_A, () => json(entry({ habitId: 'a', activityType: 'hydration', activityDate: today, status: 'done' }), 201)],
+      ...challengeRoutes([challenge(), challenge({ id: 'c-2', name: 'Sleep month', activityType: 'sleep' })]),
+    ]);
+    const { container } = render(Dashboard);
+    await waitFor(() => expect(cardFor(container, 'c-2')?.getAttribute('state')).toBe('ready'));
+    await waitFor(() => expect(urls(fetch, '/api/challenges/c-1/leaderboard').length).toBe(1));
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    await waitFor(() => expect(watchProgress).toHaveBeenCalledTimes(1));
+    const [challengeId, previous, options] = watchProgress.mock.calls[0]!;
+    expect([challengeId, previous]).toEqual(['c-1', progress('c-1', 1, 50)]);
+    expect((options as { signal: AbortSignal }).signal.aborted).toBe(false);
+
+    watched.resolve(progress('c-1', 2, 100));
+    await waitFor(() => expect(cardFor(container, 'c-1')?.getAttribute('value-text')).toBe('2 of 2 days'));
+    await waitFor(() => expect(urls(fetch, '/api/challenges/c-1/leaderboard').length).toBe(2));
+    expect(urls(fetch, '/api/challenges/c-2/leaderboard').length).toBe(1);
+  });
+
+  it('does not watch after a log of another activity type', async () => {
+    stubDashboard([habit({ id: 'a', activityType: 'hydration' })], [], [
+      [PUT_A, () => json(entry({ habitId: 'a', activityType: 'hydration', activityDate: today, status: 'done' }), 201)],
+      ...challengeRoutes([challenge({ activityType: 'sleep' })]),
+    ]);
+    const { container } = render(Dashboard);
+    await waitFor(() => expect(cardFor(container, 'c-1')?.getAttribute('state')).toBe('ready'));
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(watchStreak).toHaveBeenCalledTimes(1));
+
+    expect(watchProgress).not.toHaveBeenCalled();
+  });
+
+  it('aborts the challenge watches on leaving the page', async () => {
+    watchProgress.mockImplementation(() => new Promise(() => {}));
+    stubDashboard([habit({ id: 'a', activityType: 'hydration' })], [], [
+      [PUT_A, () => json(entry({ habitId: 'a', activityType: 'hydration', activityDate: today, status: 'done' }), 201)],
+      ...challengeRoutes([challenge()]),
+    ]);
+    const { container, unmount } = render(Dashboard);
+    await waitFor(() => expect(cardFor(container, 'c-1')?.getAttribute('state')).toBe('ready'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(watchProgress).toHaveBeenCalledTimes(1));
+
+    const signal = (watchProgress.mock.calls[0]![2] as { signal: AbortSignal }).signal;
+    unmount();
+    expect(signal.aborted).toBe(true);
   });
 });

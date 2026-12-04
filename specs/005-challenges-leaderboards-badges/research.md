@@ -605,3 +605,79 @@ library this slice needs is already pinned (R1).
 - **D14:** its trade-off note ("an activity logged in the same instant as joining can be missed")
   no longer holds. The processor keeps recent day statuses and a member lock (R6), so the note is
   replaced.
+
+## R19. Implementation findings
+
+Recorded during `/speckit-implement` (tasks T056, T085, T087). None changes a system design decision.
+
+- **Root namespace `TeamPulse.Challenges`:** a `TeamPulse.Challenge` root namespace hides the
+  `Challenge` aggregate type, exactly as `TeamPulse.Habit` hid `Habit`. The service and its tests use
+  `TeamPulse.Challenges` and `TeamPulse.Challenges.Tests`; the assemblies keep their names
+  (`TeamPulse.Challenge.Api`). CLAUDE.md records it.
+- **Postgres reports a `RESTRICT` refusal as SQLSTATE 23001, not 23503.** A delete refused by the
+  enrollments' `ON DELETE RESTRICT` foreign key raises `restrict_violation` (23001); an insert whose
+  challenge is gone raises `foreign_key_violation` (23503). The join/delete race test found it (the
+  delete answered `500`). `IsForeignKeyViolation()` in `TeamPulse.BuildingBlocks.Persistence` accepts
+  both. Over 50 concurrent runs, every run ends with exactly one success (R2 holds).
+- **The gateway needed an exact match for `/api/challenges`,** as for `/api/habits`: the list and
+  create are the prefix itself, and `location /api/challenges/` alone answers them with a 301.
+- **Content-type matching runs before authorization for a body-less POST:** an anonymous `POST
+  /api/challenges` with no body is a `404`, not a `401`. With the JSON body every client sends, it is
+  `401`. Habit's create behaves the same; the enumeration test sends a body.
+- **.NET OTLP log entries carry no `eventName` attribute** in Loki (the Node consumers' do). The smoke
+  check finds `challenge_joined` by its message under the join's correlation ID.
+- **`ProcessResult.committed` (consumer module):** an optional callback the module runs once after
+  the attempt that commits, never for an empty result. `standing_updated` and `badge_awarded` are
+  logged there, so a conflict retry never logs a change twice. [contracts/consumer-module.md](contracts/consumer-module.md)
+  documents it.
+- **`first-step` is awarded for a stale done event too:** done@t1 followed by missed@t2, delivered in
+  reverse order, makes the done event stale, yet the member did mark a habit as done. Without this
+  the badge would depend on delivery order (SC-003). The badge-rules README states it.
+- **`challenge-finisher` depends on delivery order, by design:** it is never withdrawn (FR-023), so a
+  transient reach that a later correction undoes keeps the badge in one order and never awards it in
+  another. The property test checks that it is held whenever the final count reaches a target, and
+  never held when the days ever done couldn't reach one. The other four badges are order-independent
+  and checked exactly.
+- **`reachedTargetOn`** is the `target`-th counted day in date order at the moment the target is
+  first reached; it is set once and is the finisher's `awardedOn` on both the join and the log path.
+- **A newer change with the same status still rewrites the day item** (and takes the member lock), so
+  the stored `changedAt` stays right for later out-of-order events.
+- **Transaction size:** the worst case for one `ActivityLogged` is a new member's first done day in
+  `n` overlapping target-1 challenges of one type: the lock, the day, two items per challenge, two
+  badges and the processed record. `n = 47` (99 items) commits; `n = 48` (101 items) is rejected by
+  DynamoDB with `ValidationException`, so the event is retried and dead-lettered, as R6 documents.
+- **Concurrency:** three teammates logging at once produce `consumer_conflict_retry` and end with the
+  exact standing. A member's join and log at the same instant never lose the day (25 runs).
+- **`watchProgress` takes no `today`:** `getMyProgress` has no `today` parameter, so data-model.md
+  section 18 now matches contracts/web-routes.md.
+- **The leaderboard component's `results` prop** clashes with an old HTML attribute of the same name
+  in Stencil's and Svelte's typings (a number). It works at run time; `svelte-elements.d.ts` omits the
+  built-in attribute for `tp-leaderboard`.
+- **`ChallengePage`** is the shared `PagedResponse<T>` (D17), not a separate response record.
+- **Load (T082, fresh stack, 10 members in two teams, target 5):** own progress visible at p50 2.9 s,
+  p95 3.9 s (SC-001, under 5 s); `first-step` visible at p95 3.9 s (SC-002); every
+  `ChallengeProgressUpdated` within 3.0 s of its `ActivityLogged` (under 10 s); with 100 challenges,
+  the list at p95 52 ms (SC-008, under 1 s).
+- **Memory (T085):** under `challenges-load` the dispatcher, hosting both functions, stayed at about
+  54 MiB of its 192 MiB limit, so the limit is unchanged. Challenge used about 107 MiB of 192 MiB,
+  Tracking about 92 MiB.
+- **CI (T085):** `.github/workflows/ci.yml` needs no change: its solution-level `dotnet test` runs
+  Challenge's container tests, and the root `npm test` runs `@teampulse/challenge-processor`.
+- **Every check (T087), 2026-12-03:** `npm run build` and `npm run lint` clean; `dotnet build` with 0
+  warnings and 0 errors; no pending model changes for Challenge; `npm test` 605 passed (ui-components
+  119, web 244, lambda-shared 26, streak-processor 40, challenge-processor 87, event-dispatcher 89).
+  `dotnet test` 763 of 766 in the full parallel run: one Challenge test waited for any
+  `ChallengeJoined` on the shared bus instead of its own (fixed), and two badge reads hit the 10 s
+  progress-store timeout while every test assembly's containers started at once on a busy machine
+  (the cold first SDK call, as Tracking's factory notes). Rerun on its own, Challenge passed 94 of 94.
+  On the stack: `smoke all` passed (the `challenges` check's 25 steps included), and
+  `challenges-load` passed on a freshly reset stack.
+- **Quickstart on a fresh installation (T088):** sections 1 to 7 behave as written. In a browser on a
+  freshly reset stack: an administrator created teams and "January Move" (the 31-day target was
+  refused under its field), a new member filtered the list (the address followed), joined ("You're
+  taking part"), followed "Create an exercise habit" (the type preselected), marked the habit done on
+  the dashboard, and the Challenges card changed to "1 of 2 days" within about 7 s without a reload;
+  the leaderboard listed the member's team as "Not enough participants yet", and **First step** was
+  earned. About 6 minutes of active steps (SC-009). On this machine, after hours of container test
+  runs, the Docker daemon in WSL slowed every service to 20–60 s responses; restarting it fixed that.
+  It wasn't related to this slice (Identity and Habit were equally slow).

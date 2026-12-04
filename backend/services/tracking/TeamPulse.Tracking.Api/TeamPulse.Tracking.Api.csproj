@@ -5,11 +5,12 @@
   <ItemGroup>
     <!-- EF Core and Npgsql come from BuildingBlocks.Persistence; Design is for dotnet-ef only. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
-    <!-- Streak reads from tracking-streaks (specs/004-event-pipeline-streaks research R8). -->
-    <PackageReference Include="AWSSDK.DynamoDBv2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks\TeamPulse.BuildingBlocks.csproj" />
     <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks.Persistence\TeamPulse.BuildingBlocks.Persistence.csproj" />
+    <!-- Streak reads from tracking-streaks (specs/004-event-pipeline-streaks research R8), through the
+         shared DynamoDB plumbing (specs/005-challenges-leaderboards-badges research R13, D24). -->
+    <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks.DynamoDb\TeamPulse.BuildingBlocks.DynamoDb.csproj" />
   </ItemGroup>
 </Project>

@@ -339,5 +339,5 @@ Each page owns its state as runes, as in slices 4 and 5.
 - **`/admin/challenges`:** the create form's fields and `errors` (from the `400` problem's
   `errors`), and the list with a delete action per row. A `409` shows "People have joined this
   challenge, so it can't be deleted."
-- **Watching:** `watchProgress(challengeId, previous, today, { signal })` re-reads every 1 s for up
-  to 10 s (research R15). An `AbortController` per challenge cancels an older watch.
+- **Watching:** `watchProgress(challengeId, previous, { signal })` re-reads every 1 s for up to 10 s
+  (research R15). It takes no `today`: `getMyProgress` doesn't. An `AbortController` per challenge cancels an older watch.

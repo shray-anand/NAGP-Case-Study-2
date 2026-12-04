@@ -217,13 +217,86 @@ describe('createConsumer', () => {
       assert.equal(processed[0]!.traceId, TRACE_ID);
     });
 
-    it('creates a record that publishes nothing as already sent', async () => {
+    it('creates a record for writes that publish nothing as already sent', async () => {
       const event = activityLogged();
-      await handlerFor(definition(async () => ({ writes: [], publish: [], outcome: 'stale' })))(event);
+      await handlerFor(
+        definition(async (e, ctx) => ({
+          writes: [{ Put: { TableName: ctx.tableName, Item: { pk: `STATE#${e.data.habitId}`, sk: e.eventId } } }],
+          publish: [],
+          outcome: 'applied',
+        })),
+      )(event);
       const record = db.items.get(`${processedEventKey(CONSUMER, event.detail.eventId).pk}|PROCESSED`)!;
-      assert.equal(record.outcome, 'stale');
+      assert.equal(record.outcome, 'applied');
       assert.equal(record.sentAt, NOW.toISOString());
       assert.equal(bus.entries.length, 0);
+    });
+  });
+
+  // specs/005-challenges-leaderboards-badges contracts/consumer-module.md, research R12.
+  describe('an empty result commits nothing', () => {
+    for (const outcome of ['stale', 'unchanged'] as const) {
+      it(`${outcome}: no transaction, no record, nothing published, event_processed logged, and the handler resolves`, async () => {
+        const event = activityLogged();
+        await handlerFor(definition(async () => ({ writes: [], publish: [], outcome })))(event);
+
+        assert.equal(db.transactionCount, 0);
+        assert.equal(db.items.size, 0);
+        assert.equal(bus.entries.length, 0);
+        const processed = logsNamed('event_processed');
+        assert.equal(processed.length, 1);
+        assert.equal(processed[0]!.outcome, outcome);
+        assert.equal(processed[0]!.published, 0);
+      });
+    }
+
+    it('a redelivery runs process again and is still empty', async () => {
+      const event = activityLogged();
+      let calls = 0;
+      const handler = handlerFor(
+        definition(async () => {
+          calls++;
+          return { writes: [], publish: [], outcome: 'unchanged' };
+        }),
+      );
+      await handler(event);
+      await handler(event);
+
+      assert.equal(calls, 2);
+      assert.equal(db.transactionCount, 0);
+      assert.equal(db.items.size, 0);
+      assert.deepEqual(
+        logsNamed('event_processed').map((l) => l.outcome),
+        ['unchanged', 'unchanged'],
+      );
+    });
+
+    it('committed runs once, after the attempt that commits, and never for an empty result', async () => {
+      const event = activityLogged();
+      db.beforeTransact = (attempt) => {
+        if (attempt === 1) {
+          throw transactionCanceled([{ Code: 'ConditionalCheckFailed' }, { Code: 'None' }]);
+        }
+      };
+      let committed = 0;
+      await handlerFor(
+        definition(async (e, ctx) => ({ ...(await definition().process(e, ctx)), committed: () => committed++ })),
+      )(event);
+      assert.equal(db.transactionCount, 2);
+      assert.equal(committed, 1);
+
+      let emptyCommitted = 0;
+      await handlerFor(
+        definition(async () => ({ writes: [], publish: [], outcome: 'unchanged', committed: () => emptyCommitted++ })),
+      )(activityLogged());
+      assert.equal(emptyCommitted, 0);
+    });
+
+    it('a result with writes still commits them with the record', async () => {
+      const event = activityLogged();
+      await handlerFor()(event);
+      assert.equal(db.transactionCount, 1);
+      assert.ok(db.items.get(`${processedEventKey(CONSUMER, event.detail.eventId).pk}|PROCESSED`));
     });
   });
 

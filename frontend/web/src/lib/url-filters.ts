@@ -1,8 +1,9 @@
 // Filter state <-> URL query for the habit pages (specs/003-habits-activity-logging data-model.md
-// section 9, FR-030). The URL is the source of truth: each page reads its filters from it on load,
+// section 9, FR-030) and the challenge list (specs/005-challenges-leaderboards-badges data-model.md
+// section 18, FR-025). The URL is the source of truth: each page reads its filters from it on load,
 // so a reload or a shared link restores the view. Unknown values fall back to the defaults, and
 // default values are left out of the URL.
-import type { ActivityType, EntryStatus, HabitStatus } from './api/client.ts';
+import type { ActivityType, ChallengeStatus, EntryStatus, HabitStatus } from './api/client.ts';
 import { isActivityType } from './activity-types.ts';
 import { addDays, isIsoDate } from './dates.ts';
 
@@ -129,6 +130,55 @@ export function writeHistoryFilters(filters: HistoryFilters, today: string): URL
   if (filters.status) params.set('status', filters.status);
   if (filters.from && filters.from !== range.from) params.set('from', filters.from);
   if (filters.to && filters.to !== range.to) params.set('to', filters.to);
+  if (filters.page > 1) params.set('page', String(filters.page));
+  return params;
+}
+
+export const CHALLENGE_STATUSES: readonly ChallengeStatus[] = ['upcoming', 'active', 'ended'];
+export const DEFAULT_CHALLENGE_STATUSES: readonly ChallengeStatus[] = ['active', 'upcoming'];
+
+/** `/challenges`: repeatable status, type, from, to, page. */
+export interface ChallengeFilters {
+  status: ChallengeStatus[];
+  activityType: ActivityType | '';
+  from: string;
+  to: string;
+  page: number;
+}
+
+function isDefaultChallengeStatuses(statuses: readonly ChallengeStatus[]): boolean {
+  return statuses.length === DEFAULT_CHALLENGE_STATUSES.length && DEFAULT_CHALLENGE_STATUSES.every((s) => statuses.includes(s));
+}
+
+/**
+ * The challenge list's filters from the URL. Unknown values are dropped; with no valid `status`,
+ * active and upcoming. Dates must be real YYYY-MM-DD dates.
+ */
+export function readChallengeFilters(params: QueryParams): ChallengeFilters {
+  const statuses = CHALLENGE_STATUSES.filter((s) => params.getAll('status').includes(s));
+  const from = params.get('from') ?? '';
+  const to = params.get('to') ?? '';
+  return {
+    status: statuses.length > 0 && !isDefaultChallengeStatuses(statuses) ? statuses : [...DEFAULT_CHALLENGE_STATUSES],
+    activityType: readType(params),
+    from: isIsoDate(from) ? from : '',
+    to: isIsoDate(to) ? to : '',
+    page: readPage(params),
+  };
+}
+
+/** The challenge list's filters as a query, leaving out defaults. Statuses repeat in their canonical order. */
+export function writeChallengeFilters(filters: ChallengeFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  const statuses = CHALLENGE_STATUSES.filter((s) => filters.status.includes(s));
+  if (statuses.length > 0 && !isDefaultChallengeStatuses(statuses)) {
+    for (const status of statuses) {
+      params.append('status', status);
+    }
+  }
+  if (filters.activityType) params.set('type', filters.activityType);
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
   if (filters.page > 1) params.set('page', String(filters.page));
   return params;
 }
