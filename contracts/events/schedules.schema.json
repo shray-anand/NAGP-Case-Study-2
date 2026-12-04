@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:teampulse:contracts:events:schedules",
+  "title": "TeamPulse schedules",
+  "description": "Scheduled messages, read by the CDK app and by the local event-dispatcher (specs/007-notifications-reminders research R10, system design D28). In AWS each schedule is an EventBridge scheduled rule on the default bus whose target writes the message, in the shape of a routed event, straight to the target queue. Only daily schedules at a fixed UTC time are allowed. Schedule names must also be unique, which the readers check because JSON Schema cannot.",
+  "type": "object",
+  "required": ["schedules"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schedules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/schedule"
+      }
+    }
+  },
+  "$defs": {
+    "schedule": {
+      "type": "object",
+      "required": ["name", "expression", "source", "detailType", "schemaVersion", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$"
+        },
+        "expression": {
+          "description": "An EventBridge cron expression firing once a day at a UTC minute and hour: cron(<minute> <hour> * * ? *).",
+          "type": "string",
+          "pattern": "^cron\\(([0-9]|[1-5][0-9]) ([0-9]|1[0-9]|2[0-3]) \\* \\* \\? \\*\\)$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^teampulse\\.[a-z][a-z-]*$"
+        },
+        "detailType": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z]{1,127}$"
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "target": {
+          "type": "object",
+          "required": ["type", "queue"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "sqs"
+            },
+            "queue": {
+              "enum": ["notification"]
+            }
+          }
+        }
+      }
+    }
+  }
+}

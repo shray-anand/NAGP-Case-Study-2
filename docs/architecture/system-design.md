@@ -102,7 +102,7 @@ credentials. No service reads another's database (Principle II).
 | Event Tracking | Activity logging, activity history, streak reads | `tracking` (+ outbox) | `tracking-streaks` | `streak-processor` | `/api/tracking/*` |
 | Challenge | Challenges, enrollment, leaderboards, badge rules | `challenge` (+ outbox) | `challenge-progress` (D23) | `challenge-processor` | `/api/challenges/*` |
 | Insight | Individual analytics, team aggregates | – | `insight-user-daily`, `insight-team-daily` | `analytics-aggregator` | `/api/insights/*` |
-| Notification | Reminders and milestone messages, delivered as structured log entries | – | `notification-reminders` | – | none (no public API) |
+| Notification | Reminders and milestone messages, delivered as structured log entries | – | `notification-reminders` (D26) | – | none (no public API) |
 
 **No Lambda runs inside the VPC.** All three Lambdas touch only DynamoDB and EventBridge.
 - `challenge-processor` doesn't read the `challenge` database.
@@ -206,7 +206,7 @@ policy and who may read which team) live in `Application/Privacy/` as plain clas
 | `ChallengeJoined` | challenge | challengeId, userId, teamId, activityType, startDate, endDate, target, joinedOn | challenge-processor (enrollment projection, D14), Notification |
 | `ChallengeProgressUpdated` | challenge (Lambda) | challengeId, teamId, score (total counted days), percentComplete, participants | Notification (applies the minimum group size of 3 before showing anything) |
 | `BadgeAwarded` | challenge (Lambda) | userId, badgeId | Notification |
-| `ReminderDue` | scheduled rule | date | Notification |
+| `ReminderDue` | scheduler (`teampulse.scheduler`): a daily scheduled rule, straight to the notification queue (D28) | scheduledAt (the reminders are for its UTC date) | Notification |
 
 **Payload rules:**
 - Events carry IDs and categorical fields only. Free text such as habit names or notes never
@@ -224,14 +224,21 @@ policy and who may read which team) live in `Application/Privacy/` as plain clas
   age) and the function's own SQS dead-letter queue, `<function>-dlq` (D22).
 - **Events that can never succeed** (failed envelope or schema check, unsupported schema
   version) are sent to that queue by the consumer itself, without retries (D22).
-- **Notification:** consumes its SQS queue, which also has a dead-letter queue.
-- **Idempotency:** consumers record each `eventId` with a conditional write and a TTL. Counter
+- **Notification:** consumes its SQS queue, `notification`. Each rule targeting it has one queue
+  target. The queue's redrive moves a message to `notification-dlq` after 5 receives, and the
+  worker sends events that can never succeed there itself, at once, in the D22 format
+  (`specs/007-notifications-reminders` research R3).
+- **Idempotency:** the Lambda consumers record each `eventId` with a conditional write and a TTL. Counter
   updates and the marker are written in one `TransactWriteItems` call, so a redelivered event
   is a no-op (Principle IV). The marker also holds the events the change publishes, until the
   bus accepts them, so a crash between the commit and `PutEvents` can't lose them (D21).
 - **Events that change nothing:** when a consumer finds nothing to write and nothing to publish (a
   stale change, a badge already held), it writes no marker. Consumer state only moves forward, so
   a redelivery is again a no-op (`specs/005-challenges-leaderboards-badges` research R12).
+- **Notification deduplicates notifications, not events (D29):** its projection writes commute,
+  and each notification is written through a claim on its identity (`reminder:<userId>:<date>`
+  and so on), so a redelivered event, a republished one or a repeated reminder run writes nothing
+  new.
 
 **Outbox:** Habit, Event Tracking and Challenge write events to an outbox table in the same
 transaction as their data change. A background publisher from BuildingBlocks forwards them to
@@ -290,7 +297,7 @@ sequenceDiagram
 | Team-shared habits | Members of that team | Habit filters by `team_id` |
 | Team aggregates (Insight) | Team members, the team's manager, admins | Insight. Buckets of one day and one activity type, each withheld when it has fewer than **k = 3** distinct contributors (an empty bucket too). Combined figures (a day across types, totals over a range) are built only from shown buckets, so nothing withheld can be recovered by subtraction (D25) |
 | Challenge leaderboards | Every signed-in user | Challenge. **Team-level scores only** ("team competitions"), no individual ranking. A team with fewer than **k = 3** participants is listed without figures and unranked, for every reader |
-| Notification log entries | Operators only | A dedicated log group (AWS) or Loki label (local). Entries are keyed by opaque user ID and contain only categorical content |
+| Notification log entries | Operators only | A dedicated log group, `/teampulse/notifications` (AWS), or the Loki label `teampulse_log_stream="notifications"` (local), separate from operational logs (D27). Entries are keyed by opaque user ID and contain only categorical content (`contracts/notifications/notification-entry.schema.json`). No service offers an operation that returns them. Team figures only for teams of 3 or more participants, and only to those participants |
 
 **Secrets and config:**
 - **Secrets Manager** holds per-service DB credentials and the JWT private key.
@@ -317,7 +324,7 @@ sequenceDiagram
 | Logs | Services write JSON to stdout and export OTLP to the OTel Collector, which forwards to **Loki**. View in **Grafana** | stdout → `awslogs` driver → CloudWatch Logs (7-day retention) |
 | Traces | OTLP → OTel Collector → **Jaeger** | Not deployed. Every log entry carries the trace ID, so a request can be followed in CloudWatch Logs Insights |
 | Metrics and alarms | – | CloudWatch: built-in ALB, SQS, Lambda and ECS metrics, plus log metric filters |
-| Notifications | Log entries in Loki | Log entries in CloudWatch Logs (D7) |
+| Notifications | Log entries in Loki under their own label, from a dedicated OTLP logger in the worker (D27) | Log entries in their own CloudWatch Logs group, written with `PutLogEvents` (D7, D27) |
 
 **Correlation:**
 - Every request gets a correlation ID and W3C `traceparent` from BuildingBlocks middleware.
@@ -469,11 +476,16 @@ defined here once.
   the CDK.
 - It exports its own and the hosted functions' logs and spans over OTLP to the collector, so
   they reach Loki and Jaeger like the services' do.
-- It forwards to ElasticMQ queues and emits `ReminderDue` on the schedule.
+- It forwards events matching an `sqs` target to the ElasticMQ queue, with the same body
+  EventBridge writes to an SQS target, after answering `PutEvents`.
+- It reads `contracts/events/schedules.json` and, once a day at each schedule's UTC time, writes the
+  schedule's message (`ReminderDue`) straight to its queue, as the scheduled rule does in AWS
+  (D28).
 - Locally only, it keeps the newest 500 accepted events in memory and serves them at
-  `GET /_local/events`. It also lists a function's dead-letter queue, without removing anything,
-  at `GET /_local/dead-letters`. The smoke checks read both (slices 4 and 5). EventBridge has no
-  equivalent, and no service calls them.
+  `GET /_local/events`. It also lists a function's or a queue's dead-letter queue, without
+  removing anything, at `GET /_local/dead-letters`, and sends a schedule's message for a chosen
+  day at `POST /_local/schedules/{name}/run`. The smoke checks use all three (slices 4, 5 and 8).
+  EventBridge has no equivalent, and no service calls them.
 - Pending retries live in memory and are lost if the dispatcher restarts. ElasticMQ keeps its
   messages in memory. Both are local-only limitations.
 
@@ -584,7 +596,7 @@ from the internet even when they have public addresses (constitution Principle V
 | Event Tracking | `events:PutEvents` + read `tracking-streaks` |
 | Challenge | `events:PutEvents` + read `challenge-progress` |
 | Insight | Read `insight-*` |
-| Notification | Consume its SQS queue + read/write `notification-reminders` |
+| Notification | Receive, delete and change visibility on its SQS queue, `sqs:SendMessage` on `notification-dlq`, read/write `notification-reminders`, `logs:CreateLogStream` + `logs:PutLogEvents` on `/teampulse/notifications` (D27). No read on any log group |
 
 - Each Lambda has its own role covering only its tables, `events:PutEvents`, and
   `sqs:SendMessage` on its own dead-letter queue (D22).
@@ -650,6 +662,8 @@ contracts/                    shared by backend and frontend
   openapi/<service>.yaml      canonical API contracts (API docs deliverable)
   events/*.schema.json        event schemas
   events/routing.json         rules shared by CDK and event-dispatcher
+  events/schedules.json       scheduled messages (ReminderDue) shared by CDK and event-dispatcher
+  notifications/              the notification entry schema (D27)
 docs/                         requirements, architecture
 specs/                        Spec Kit feature specs (path fixed by Spec Kit)
 compose.yaml                  local stack entry point
@@ -719,6 +733,10 @@ tsconfig.base.json            shared TypeScript settings
 | D23 | **Challenge's high-throughput data lives in one DynamoDB table, `challenge-progress`**, with one item kind per purpose: the member lock, recent day statuses (10-day TTL), member progress with the enrollment projection (D14), team standings, badge awards and the consumer's processed-event records. It replaces the three tables section 3 first listed (`challenge-enrollments`, `challenge-progress`, `challenge-badges`). Added 2026-12-02 by slice 6 (`specs/005-challenges-leaderboards-badges/research.md`, R5) | Accepted | Three tables: the shared consumer module gives a consumer one table, and its processed-event record must commit in the same transaction as the change (D21), so three tables need a multi-table module and cross-table transactions. Three tables also need three bootstraps, three IAM grants and three slices of the free tier's shared provisioned capacity, for data that is always read and written together |
 | D24 | **DynamoDB plumbing for .NET services lives in a third library, `TeamPulse.BuildingBlocks.DynamoDb`** (section 7). Event Tracking's streak-store client, options, warm-up and failure classification move there when Challenge, the second service reading DynamoDB, needs them. Added 2026-12-02 by slice 6 (research R13) | Accepted | Copy the code into each service: four copies of credential handling by slice 8. Put it in `TeamPulse.BuildingBlocks`: the DynamoDB SDK in Identity's and Habit's images. Put it in `TeamPulse.BuildingBlocks.Persistence`: EF Core and Npgsql in Insight and Notification, which D18 rejected |
 | D25 | **Team aggregates are fixed daily buckets per activity type, and combined figures are built only from buckets that are shown.** A bucket (team, day, activity type) is withheld below 3 distinct contributors, including when it has none. A day across activity types and any total over a range sum only shown buckets, and count contributors as the union of theirs, so every number a reader sees is a sum of buckets they can also see. `TeamAggregatePolicy` in Insight is the only code that builds team figures. Added 2026-12-04 by slice 7 (`specs/006-insights-manager-view` clarification and research R7) | Accepted | Checking each figure on its own contributor count: the all-types figure minus the shown types, or one range minus an overlapping one, recovers a withheld bucket. Weekly buckets: fewer withheld figures in small teams, but a coarser trend that doesn't line up with a date range. Secondary suppression (withholding extra buckets so no difference isolates a small one): a search per response, hard to prove complete |
+| D26 | **Notification's state lives in one DynamoDB table, `notification-reminders`**, with one item kind per purpose: habit records (one partition, so a reminder run reads them with one query), logged days (8-day TTL, partitioned by date), challenge participants, delivery claims and milestone records. Every write is a single item. Added 2026-12-04 by slice 8 (`specs/007-notifications-reminders/research.md`, R5) | Accepted | A table per item kind: five bootstraps, IAM grants and shares of the free tier's capacity for data one worker reads and writes. A Scan for the reminder run: reads every claim and day item too |
+| D27 | **Notification entries are written through a sink chosen by configuration: a dedicated OpenTelemetry logger with its own resource (`teampulse.log_stream=notifications`, a Loki label) locally, and `PutLogEvents` to the `/teampulse/notifications` log group in AWS.** The worker's operational logs stay on stdout and its normal OTLP export. Each entry is flushed before it counts as written. The entry format is `contracts/notifications/notification-entry.schema.json`. Added 2026-12-04 by slice 8 (research R9) | Accepted | FireLens with Fluent Bit routing stdout by a field: a sidecar per task and a second log configuration. One stream filtered at query time: not dedicated, and access can't be restricted (Principle I). CloudWatch's OTLP endpoint: needs SigV4, which the .NET OTLP exporter doesn't do |
+| D28 | **`ReminderDue` comes from an EventBridge scheduled rule on the default bus whose input transformer writes it straight to the notification queue, in the same shape as a routed event, with source `teampulse.scheduler` and `data.scheduledAt`.** Schedules are defined once in `contracts/events/schedules.json`, read by the CDK and by the local dispatcher, which fires them on a timer and can run one for a chosen day. Only daily UTC schedules are allowed. Added 2026-12-04 by slice 8 (research R10) | Accepted | EventBridge Scheduler onto the `teampulse` bus: its execution ID isn't a UUID, so the envelope check fails. A timer in the worker: not a scheduled rule, and fires once per task. A `date` field: neither a transformer nor Scheduler can format one. Schedules inside `routing.json`: that file describes rules on the `teampulse` bus |
+| D29 | **Notification deduplicates notifications, not events.** Each notification has an identity (`reminder:<userId>:<date>`, `badge-awarded:<userId>:<badgeId>`, a milestone per habit or team), claimed with a conditional write and a 30-second lease before its entry is written and confirmed after. Milestone records keep the highest milestone announced, so a jump announces only the highest one. A crash between writing and confirming may repeat an entry; nothing is lost. Added 2026-12-04 by slice 8 (research R7, R8) | Accepted | An `eventId` marker as the Lambdas keep (D21): a repeated reminder run has a new `eventId` and would remind everyone again. Recording after writing: two concurrent copies both write. Recording before writing: a crash loses the notification |
 
 The constitution was amended to v1.2.0 to match this design: event payload and notification
 log rules in Principle I, Lambda ownership in Principle II, and CDK in the platform

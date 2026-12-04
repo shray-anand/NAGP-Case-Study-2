@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:teampulse:contracts:events:ReminderDue",
+  "title": "ReminderDue data",
+  "description": "Sent once a day by the `reminder-due-daily` schedule (schedules.json) straight to the notification queue, in the same EventBridge event shape as the routed events, and on demand by the local dispatcher's run route (specs/007-notifications-reminders research R10, system design D28). It never passes through the teampulse bus. The reminders are for the UTC date of `scheduledAt`. The envelope's `eventId` and `correlationId` are the scheduled event's ID. This schema constrains the envelope's `data` (envelope.schema.json).",
+  "x-source": "teampulse.scheduler",
+  "x-detail-type": "ReminderDue",
+  "x-schema-version": 1,
+  "type": "object",
+  "required": ["scheduledAt"],
+  "additionalProperties": false,
+  "properties": {
+    "scheduledAt": {
+      "description": "When the schedule fired (or, for a local run, the chosen day at the schedule's time), in UTC. EventBridge copies the scheduled event's `time`, because neither an input transformer nor EventBridge Scheduler can format a date.",
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

@@ -249,7 +249,9 @@ within a minute without retries, while a valid event sent after it is still deli
   aren't in its copy, so they cause no reminders until a later slice replays them. A fresh installation
   has none.
 - **Run processed late:** if the worker was down when the run was due, it processes the run when it
-  comes back, still for the day the run was for, and the reminders say which day they are about.
+  comes back, still for the day the run was for, and the reminders say which day they are about. A
+  run more than 7 days old delivers nothing: by then the worker no longer keeps the logged days it
+  would need (plan research R6).
 - **Many habits in one run:** a run covers every member with an open habit. If it fails half-way, it is
   retried, and members already reminded aren't reminded again.
 - **Streak milestones after a break:** a habit's milestone is announced once. A member who breaks a

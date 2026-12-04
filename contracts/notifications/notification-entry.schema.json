@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:teampulse:contracts:notifications:entry",
+  "title": "Notification entry",
+  "description": "One notification for one member, delivered as a structured log entry (system design D7, D27): the body of a log record under the Loki label teampulse_log_stream=\"notifications\" locally, and a log event in the /teampulse/notifications log group in AWS. Readable by operators only. Opaque identifiers and categorical content only, never a habit name, a challenge name or description, a badge's display text, an email address or a token (constitution Principle I). Each notificationId is delivered once; a worker crash between writing an entry and recording it is the only way a second copy can appear (specs/007-notifications-reminders research R7).",
+  "type": "object",
+  "required": ["schemaVersion", "notificationId", "kind", "userId", "about", "details", "deliveredAt", "eventId", "correlationId"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "notificationId": {
+      "description": "The notification's identity. Its form depends on the kind (see oneOf).",
+      "type": "string",
+      "maxLength": 160
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["reminder", "streak-milestone", "badge-awarded", "challenge-joined", "team-milestone"]
+    },
+    "userId": {
+      "description": "The member the notification is for (token `sub`).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "about": {
+      "description": "Reminders: the day the reminder is about. Other kinds: the UTC date of the causing event's occurredAt.",
+      "type": "string",
+      "format": "date"
+    },
+    "details": {
+      "type": "object"
+    },
+    "deliveredAt": {
+      "description": "When the entry was written, in UTC.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "eventId": {
+      "description": "The causing event's eventId.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "correlationId": {
+      "description": "The causing event's correlationId.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "traceId": {
+      "description": "The trace ID from the causing event's traceparent, when it had one.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "kind": { "const": "reminder" },
+        "notificationId": { "pattern": "^reminder:[0-9a-f-]{36}:\\d{4}-\\d{2}-\\d{2}$" },
+        "details": {
+          "type": "object",
+          "required": ["openHabits"],
+          "additionalProperties": false,
+          "properties": {
+            "openHabits": {
+              "description": "The member's active habits with no entry, done or missed, for the day. Sorted by habitId.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["habitId", "activityType"],
+                "additionalProperties": false,
+                "properties": {
+                  "habitId": { "type": "string", "format": "uuid" },
+                  "activityType": { "$ref": "#/$defs/activityType" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "streak-milestone" },
+        "notificationId": { "pattern": "^streak-milestone:[0-9a-f-]{36}:(3|7|14|30|60|100)$" },
+        "details": {
+          "type": "object",
+          "required": ["habitId", "milestone"],
+          "additionalProperties": false,
+          "properties": {
+            "habitId": { "type": "string", "format": "uuid" },
+            "milestone": { "description": "Days.", "enum": [3, 7, 14, 30, 60, 100] },
+            "activityType": { "$ref": "#/$defs/activityType" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "badge-awarded" },
+        "notificationId": { "pattern": "^badge-awarded:[0-9a-f-]{36}:[a-z0-9-]{1,40}$" },
+        "details": {
+          "type": "object",
+          "required": ["badgeId"],
+          "additionalProperties": false,
+          "properties": {
+            "badgeId": { "description": "The badge's slug, for example `first-step`.", "type": "string", "pattern": "^[a-z0-9-]{1,40}$" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "challenge-joined" },
+        "notificationId": { "pattern": "^challenge-joined:[0-9a-f-]{36}:[0-9a-f-]{36}$" },
+        "details": {
+          "type": "object",
+          "required": ["challengeId", "activityType", "startDate", "endDate", "target"],
+          "additionalProperties": false,
+          "properties": {
+            "challengeId": { "type": "string", "format": "uuid" },
+            "activityType": { "$ref": "#/$defs/activityType" },
+            "startDate": { "type": "string", "format": "date" },
+            "endDate": { "type": "string", "format": "date" },
+            "target": { "description": "Done days per participant.", "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": { "const": "team-milestone" },
+        "notificationId": { "pattern": "^team-milestone:[0-9a-f-]{36}:[0-9a-f-]{36}:(25|50|75|100)$" },
+        "details": {
+          "type": "object",
+          "required": ["challengeId", "teamId", "milestone", "percentComplete", "participants"],
+          "additionalProperties": false,
+          "properties": {
+            "challengeId": { "type": "string", "format": "uuid" },
+            "teamId": { "type": "string", "format": "uuid" },
+            "milestone": { "description": "Percent.", "enum": [25, 50, 75, 100] },
+            "percentComplete": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "participants": { "description": "Never below 3: smaller teams get no team messages.", "type": "integer", "minimum": 3 }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "activityType": {
+      "description": "Copy of the canonical list in contracts/openapi/habit.yaml (`ActivityType`), checked by a test.",
+      "type": "string",
+      "enum": ["exercise", "hydration", "sleep", "mindfulness", "nutrition"]
+    }
+  }
+}
