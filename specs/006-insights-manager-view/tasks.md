@@ -81,7 +81,7 @@ Svelte 5 runes and imports through `#lib/*` with explicit extensions.
 **Purpose**: the new Node workspace, the project references, and the local resources and settings
 that the service, the aggregator and the dispatcher need (research R1, R3, R11, R16).
 
-- [ ] T001 [P] Prepare the Insight projects (research R2, D24):
+- [X] T001 [P] Prepare the Insight projects (research R2, D24):
   - In `Insight.Api/TeamPulse.Insight.Api.csproj`, reference
     `TeamPulse.BuildingBlocks.DynamoDb` beside `TeamPulse.BuildingBlocks`. No EF Core, no
     `TeamPulse.BuildingBlocks.Persistence`: Insight has no relational database.
@@ -90,7 +90,7 @@ that the service, the aggregator and the dispatcher need (research R1, R3, R11, 
   - Check that `Insight.Tests/TeamPulse.Insight.Tests.csproj` reaches `DynamoDbContainerFixture`
     through `TeamPulse.BuildingBlocks.Testing`, as Challenge's does; add the reference if not.
   - Confirm with `dotnet build` and `docker compose build insight`.
-- [ ] T002 [P] Create the `@teampulse/analytics-aggregator` workspace (research R1, R3):
+- [X] T002 [P] Create the `@teampulse/analytics-aggregator` workspace (research R1, R3):
   - Add `backend/lambdas/analytics-aggregator` to `workspaces` in the root `package.json`.
   - `aggregator/package.json`: name `@teampulse/analytics-aggregator`, `type: module`, `exports` →
     `./src/handler.ts`, scripts `test` (`node --test --test-concurrency=1 "test/**/*.test.ts"`) and
@@ -101,7 +101,7 @@ that the service, the aggregator and the dispatcher need (research R1, R3, R11, 
     and `../../services/insight/analytics-rules` reachable for the tests' JSON imports.
   - Run `npm install` to update `package-lock.json`. Check that `npm run lint` and `npm test`
     reach the workspace, with a placeholder `src/handler.ts` and one trivial test.
-- [ ] T003 Prepare the dispatcher's package and image for the third function (research R11), after T002:
+- [X] T003 Prepare the dispatcher's package and image for the third function (research R11), after T002:
   - Add `@teampulse/analytics-aggregator` (workspace) to `dispatcher/package.json`, then
     `npm install`.
   - In `dispatcher/Dockerfile`, copy `backend/lambdas/analytics-aggregator/package.json` before
@@ -109,14 +109,14 @@ that the service, the aggregator and the dispatcher need (research R1, R3, R11, 
     The aggregator imports no rules file at run time.
   - Confirm that the image builds (`docker compose build event-dispatcher`). No other dispatcher
     file changes in this task.
-- [ ] T004 [P] Add the local resource definitions (research R3, R10, R11):
+- [X] T004 [P] Add the local resource definitions (research R3, R10, R11):
   - `infra/local/dynamodb/tables.json`: two `CreateTable` inputs, `insight-user-daily` and
     `insight-team-daily`, each with keys `pk` (HASH, S) and `sk` (RANGE, S), `PAY_PER_REQUEST`, and
     `"timeToLiveAttribute": "expiresAt"` (`data-model.md` §1 `HabitRuns.expiresAt`, §2
     `HabitDayStatus.expiresAt`, §3 `MemberDay.expiresAt`, §5 `TeamBucket.expiresAt`).
   - `infra/local/elasticmq/elasticmq.conf`: an `analytics-aggregator-dlq {}` queue beside
     `challenge-processor-dlq`.
-- [ ] T005 Configure the stack in `compose.yaml` and `.env.example` with the settings in `data-model.md` §13 `ConfigurationSetting.name` (depends on T003, T004):
+- [X] T005 Configure the stack in `compose.yaml` and `.env.example` with the settings in `data-model.md` §13 `ConfigurationSetting.name` (depends on T003, T004):
   - **`insight`:** `AWS_REGION`, `UserDaily__ServiceUrl`, `UserDaily__TimeoutMs`,
     `TeamDaily__ServiceUrl` and `TeamDaily__TimeoutMs`, with §13's local values. The table names
     keep their defaults. No `depends_on` DynamoDB Local (research R16).
@@ -125,7 +125,7 @@ that the service, the aggregator and the dispatcher need (research R1, R3, R11, 
     stays at `192M` until T054 measures it.
   - **`.env.example`:** document `INSIGHTS_LOAD_MEMBERS` (default 10) and the `*__TimeoutMs`
     settings.
-- [ ] T006 [P] Generate the app's Insight types: append `openapi-typescript ../../contracts/openapi/insight.yaml -o src/lib/api/generated/insight.d.ts` to the `generate` script in `frontend/web/package.json`, and check that `npm run build -w @teampulse/web` produces the file (git-ignored like the others).
+- [X] T006 [P] Generate the app's Insight types: append `openapi-typescript ../../contracts/openapi/insight.yaml -o src/lib/api/generated/insight.d.ts` to the `generate` script in `frontend/web/package.json`, and check that `npm run build -w @teampulse/web` produces the file (git-ignored like the others).
 
 ---
 
@@ -142,7 +142,7 @@ that the service, the aggregator and the dispatcher need (research R1, R3, R11, 
 
 ### Tests for the foundation
 
-- [ ] T007 [P] Write the analytics rules once (FR-002 to FR-004, FR-014, research R5, R6, R7):
+- [X] T007 [P] Write the analytics rules once (FR-002 to FR-004, FR-014, research R5, R6, R7):
   - `analytics-rules/README.md` states every term of `data-model.md` §6 `AnalyticsRules` (run,
     `streakOn`, streak trend, longest run in range, best streak, completion rate), §1's run
     maintenance over `HabitRuns.runs` (`setDay`), §7's deltas for `MemberDay.done` and
@@ -151,7 +151,7 @@ that the service, the aggregator and the dispatcher need (research R1, R3, R11, 
     (`members`, `rates`, `policy`), with expectations worked out by hand. Include quickstart
     section 3's team: exercise shown with 3 contributors, sleep withheld with 1, and the all-types
     day equal to the exercise figure alone.
-- [ ] T008 [P] Write `aggregator/test/projection.test.ts` against `analytics-rules/cases.json` `members` (research R4, R15):
+- [X] T008 [P] Write `aggregator/test/projection.test.ts` against `analytics-rules/cases.json` `members` (research R4, R15):
   - Applying each case's `changes` in order with `setDay` yields `expected.runs`
     (`data-model.md` §1 `HabitRuns.runs`: sorted, non-overlapping, non-adjacent, both ends
     inclusive), and summing the deltas yields `expected.days` (§3 `MemberDay.done`,
@@ -162,14 +162,14 @@ that the service, the aggregator and the dispatcher need (research R1, R3, R11, 
     `HabitDayStatus.expiresAt`, §3 `MemberDay.expiresAt`, §5 `TeamBucket.expiresAt` (date + 400
     days, 00:00 UTC).
   - The newer-than rule of §2 (`occurredAt` greater, or equal with a greater `eventId` by ordinal).
-- [ ] T009 [P] Write the Insight foundation's unit tests in `Insight.Tests/Unit/`:
+- [X] T009 [P] Write the Insight foundation's unit tests in `Insight.Tests/Unit/`:
   - `CompletionRateTests.cs`: every `rates` case in `analytics-rules/cases.json`, read from the
     file (`data-model.md` §6 `AnalyticsRules` completion rate: `null` at 0/0, halves rounded up).
   - `AnalyticsRangeRulesTests.cs`: every rule and message of `data-model.md` §10 `FieldRule.today`,
     `FieldRule.from`, `FieldRule.to` and `FieldRule.activityType`, at each boundary (today ± 1
     against a fixed UTC clock, today − 365, 1 and 90 days counting both ends, 91 days, a range
     ending tomorrow). Several failures give one message per field.
-- [ ] T010 [P] Add the Insight test factory in `Insight.Tests/Integration/`:
+- [X] T010 [P] Add the Insight test factory in `Insight.Tests/Integration/`:
   - `InsightFactory.cs`, modelled on `Challenge.Tests/Integration/ChallengeFactory.cs` without
     Postgres: two `DynamoDbContainerFixture` tables per test class (keys as in T004), a fixed
     `TimeProvider` so tests can set the service's UTC date, `UserDaily__ServiceUrl` and
@@ -183,8 +183,8 @@ that the service, the aggregator and the dispatcher need (research R1, R3, R11, 
 
 ### Implementation for the foundation
 
-- [ ] T011 Implement `aggregator/src/projection.ts`: `setDay`, the deltas, the newer-than comparison, the 400-day pruning of `HabitRuns.runs` and the expiry helpers, as pure functions (`data-model.md` §1 `HabitRuns.runs`, `HabitRuns.expiresAt`, §2 `HabitDayStatus.expiresAt`, §3 `MemberDay.expiresAt`, §5 `TeamBucket.expiresAt`, §7 `AggregatorProcessing`). Make T008 pass.
-- [ ] T012 Implement `aggregator/src/store.ts` and the consumer wiring in `aggregator/src/handler.ts` (research R3, R4):
+- [X] T011 Implement `aggregator/src/projection.ts`: `setDay`, the deltas, the newer-than comparison, the 400-day pruning of `HabitRuns.runs` and the expiry helpers, as pure functions (`data-model.md` §1 `HabitRuns.runs`, `HabitRuns.expiresAt`, §2 `HabitDayStatus.expiresAt`, §3 `MemberDay.expiresAt`, §5 `TeamBucket.expiresAt`, §7 `AggregatorProcessing`). Make T008 pass.
+- [X] T012 Implement `aggregator/src/store.ts` and the consumer wiring in `aggregator/src/handler.ts` (research R3, R4):
   - Settings through `functionSettingName('analytics-aggregator', …)` and `requireSetting`:
     `data-model.md` §13 `ConfigurationSetting.name` `ANALYTICS_AGGREGATOR_TABLE_NAME` (the
     consumer's own table, `ctx.tableName`, where the module writes §4 `ProcessedEvent`) and
@@ -198,8 +198,8 @@ that the service, the aggregator and the dispatcher need (research R1, R3, R11, 
     Local through `testcontainers`, both tables created from `infra/local/dynamodb/tables.json`,
     event builders that pass `validateEvent`, and a stand-in SQS endpoint returning a real
     `MD5OfMessageBody`.
-- [ ] T013 [P] Add `Insight.Api/Application/MemberAnalytics/CompletionRate.cs` (`data-model.md` §6 `AnalyticsRules` completion rate) and `Insight.Api/Application/Validation/AnalyticsRangeRules.cs` with `AnalyticsRange.cs` (`data-model.md` §10 `FieldRule.today`, `FieldRule.from`, `FieldRule.to`, `FieldRule.activityType`, taking the service's `TimeProvider` for `utcToday`), and the activity type list in `Insight.Api/Application/Validation/ActivityTypes.cs` (slice 4's five, in canonical order). Make T009 pass.
-- [ ] T014 Add the Insight service's stores and wiring (depends on T001, T013):
+- [X] T013 [P] Add `Insight.Api/Application/MemberAnalytics/CompletionRate.cs` (`data-model.md` §6 `AnalyticsRules` completion rate) and `Insight.Api/Application/Validation/AnalyticsRangeRules.cs` with `AnalyticsRange.cs` (`data-model.md` §10 `FieldRule.today`, `FieldRule.from`, `FieldRule.to`, `FieldRule.activityType`, taking the service's `TimeProvider` for `utcToday`), and the activity type list in `Insight.Api/Application/Validation/ActivityTypes.cs` (slice 4's five, in canonical order). Make T009 pass.
+- [X] T014 Add the Insight service's stores and wiring (depends on T001, T013):
   - `Insight.Api/Infrastructure/Stores/UserDailyStore.cs` and `TeamDailyStore.cs` (marker types),
     registered in `Insight.Api/Infrastructure/InfrastructureSetup.cs` with
     `AddTeamPulseDynamoStore<UserDailyStore>("UserDaily", "insight-user-daily")` and
@@ -234,7 +234,7 @@ change the filters and reload (spec US1, quickstart section 2).
 
 ### Tests for User Story 1
 
-- [ ] T015 [P] [US1] Write `aggregator/test/handler.integration.test.ts` for the member side, against DynamoDB Local with T012's harness (`data-model.md` §7 `AggregatorProcessing`):
+- [X] T015 [P] [US1] Write `aggregator/test/handler.integration.test.ts` for the member side, against DynamoDB Local with T012's harness (`data-model.md` §7 `AggregatorProcessing`):
   - `ActivityLogged` done: §1 `HabitRuns.runs`, `HabitRuns.activityType`, `HabitRuns.version` = 1,
     `HabitRuns.updatedAt`, `HabitRuns.expiresAt`; §2 `HabitDayStatus.status`,
     `HabitDayStatus.changedAt`, `HabitDayStatus.eventId`; §3 `MemberDay.done` = 1,
@@ -250,7 +250,7 @@ change the filters and reload (spec US1, quickstart section 2).
     `MemberDay.completed` for that date and type; a second one is `unchanged`.
   - Nothing is published (`outgoing` empty). `event_processed` carries the §12 `LogEvent`
     `outcome` and IDs only: no activity type, status, date or count.
-- [ ] T016 [P] [US1] Write the Insight member tests:
+- [X] T016 [P] [US1] Write the Insight member tests:
   - `Insight.Tests/Unit/StreakTrendTests.cs`: every `members` case's `expected.trend` in
     `analytics-rules/cases.json`, and longest run in range and best streak (`data-model.md` §6
     `AnalyticsRules`), including a run that starts before the range and `HabitRuns.longestStreak`
@@ -270,8 +270,8 @@ change the filters and reload (spec US1, quickstart section 2).
     unknown paths answer `404`.
   - `Insight.Tests/Integration/ActivityTypeListTests.cs`: the service's activity types equal the
     `ActivityType` enum in `habit.yaml` and in `insight.yaml`, in the same order.
-- [ ] T017 [P] [US1] Write the dispatcher's registration tests (research R11, R15): extend `dispatcher/test/startup.test.ts` so the shipped routing file targets `streak-processor`, `challenge-processor` and `analytics-aggregator`, `FUNCTIONS` has `analytics-aggregator`, startup refuses a missing `ANALYTICS_AGGREGATOR_DEAD_LETTER_QUEUE_URL`, and `loadHandlers` fails without `ANALYTICS_AGGREGATOR_TEAM_TABLE_NAME` (`data-model.md` §13 `ConfigurationSetting.name`). Extend `dispatcher/test/routing.test.ts` for the three rules by `data-model.md` §11 `RoutingRule.name`, `RoutingRule.source`, `RoutingRule.detailType` and `RoutingRule.targets`, and that the five existing rules are unchanged. The delivery, retry and dead-letter tests are not edited.
-- [ ] T018 [P] [US1] Write `frontend/ui-components/src/components/tp-trend-chart/tp-trend-chart.spec.tsx` and extend `frontend/ui-components/src/tokens/contrast.test.ts` ([contracts/ui-components.md](contracts/ui-components.md), research R14):
+- [X] T017 [P] [US1] Write the dispatcher's registration tests (research R11, R15): extend `dispatcher/test/startup.test.ts` so the shipped routing file targets `streak-processor`, `challenge-processor` and `analytics-aggregator`, `FUNCTIONS` has `analytics-aggregator`, startup refuses a missing `ANALYTICS_AGGREGATOR_DEAD_LETTER_QUEUE_URL`, and `loadHandlers` fails without `ANALYTICS_AGGREGATOR_TEAM_TABLE_NAME` (`data-model.md` §13 `ConfigurationSetting.name`). Extend `dispatcher/test/routing.test.ts` for the three rules by `data-model.md` §11 `RoutingRule.name`, `RoutingRule.source`, `RoutingRule.detailType` and `RoutingRule.targets`, and that the five existing rules are unchanged. The delivery, retry and dead-letter tests are not edited.
+- [X] T018 [P] [US1] Write `frontend/ui-components/src/components/tp-trend-chart/tp-trend-chart.spec.tsx` and extend `frontend/ui-components/src/tokens/contrast.test.ts` ([contracts/ui-components.md](contracts/ui-components.md), research R14):
   - `kind` `line` and `bar`; `max` and `unit`; a `null` value drawn as a gap; a `withheld` point
     drawn as a hatched band with `withheldText`; the legend from `series[].label` and `colorIndex`;
     the values-table toggle listing every point (withheld ones as `withheldText`); `state`
@@ -279,7 +279,7 @@ change the filters and reload (spec US1, quickstart section 2).
     the documented parts.
   - Contrast: `--tp-color-trend-1` to `-5`, `--tp-color-trend-axis-text` and
     `--tp-color-trend-withheld` against `--tp-color-surface`, at the ratios the contract states.
-- [ ] T019 [P] [US1] Write the app's own-analytics tests in `frontend/web/src/tests/` ([contracts/web-routes.md](contracts/web-routes.md)):
+- [X] T019 [P] [US1] Write the app's own-analytics tests in `frontend/web/src/tests/` ([contracts/web-routes.md](contracts/web-routes.md)):
   - `url-filters.test.ts`: `readAnalyticsFilters` and `writeAnalyticsFilters` round-trip every
     `ANALYTICS_RANGES` value and a custom range; the default (`data-model.md` §14
     `AppAnalyticsState` filters: `range = '30'`, all types); presets derive `from` and `to` from the
@@ -298,7 +298,7 @@ change the filters and reload (spec US1, quickstart section 2).
 
 ### Implementation for User Story 1
 
-- [ ] T020 [US1] Implement the member side of `aggregator/src/handler.ts` (depends on T011, T012; `data-model.md` §7 `AggregatorProcessing`, research R4):
+- [X] T020 [US1] Implement the member side of `aggregator/src/handler.ts` (depends on T011, T012; `data-model.md` §7 `AggregatorProcessing`, research R4):
   - `ActivityLogged`: read `HabitRuns`, then `HabitDayStatus`; `stale` unless newer (§2); else one
     transaction: `HabitRuns` (`HabitRuns.runs` via `setDay`, `HabitRuns.activityType` if absent,
     `HabitRuns.version + 1`, `HabitRuns.updatedAt`, `HabitRuns.expiresAt`, conditioned on the read
@@ -313,12 +313,12 @@ change the filters and reload (spec US1, quickstart section 2).
   - `HabitCompleted`: `unchanged` when `HabitRuns.completedOn` is set; else `HabitRuns.completedOn`,
     `HabitRuns.activityType` if absent, and `MemberDay.completed` `ADD 1` on that date and type.
   - Outcomes `applied`, `stale`, `unchanged` (§12 `LogEvent` `event_processed`). Make T015 pass.
-- [ ] T021 [US1] Add the streak trend in `Insight.Api/Application/MemberAnalytics/StreakTrend.cs`: from `HabitRuns.runs` and `HabitRuns.longestStreak` of the member's habits with a `HabitRuns.activityType`, compute the daily streak trend, longest run in range and best streak per type (`data-model.md` §6 `AnalyticsRules`). Make `StreakTrendTests` pass.
-- [ ] T022 [US1] Add `Insight.Api/Application/Abstractions/IMemberAnalyticsQueries.cs` and `Insight.Api/Infrastructure/Stores/DynamoMemberAnalyticsQueries.cs` (depends on T014): one `Query` on `USER#<sub>` with `sk BETWEEN DAY#<from> AND DAY#<to>#~` for `MemberDay` (`data-model.md` §3 `MemberDay.sk`), and one `Query` with `begins_with(sk, "RUNS#")` for `HabitRuns`, both through `DynamoStore<UserDailyStore>.ReadAsync`, paging to the end. The key comes from the caller's `sub` only. Store failures become `AnalyticsStoreUnavailableException`.
-- [ ] T023 [US1] Add `Insight.Api/Application/MemberAnalytics/Queries/GetMyAnalyticsQuery.cs` and `GetMyAnalyticsHandler.cs`, with `Insight.Api/Application/MemberAnalytics/Models/MemberAnalyticsModel.cs`, `MemberFigureModel.cs`, `MemberDayFigureModel.cs`, `MemberActivityTypeModel.cs` and `StreakPointModel.cs`: validate with `AnalyticsRangeRules`, read through the port, and build every field of `data-model.md` §9 `MemberAnalytics` (`MemberFigure` with `CompletionRate`, a day for every date, all five types or the filtered one). Returns `Result<MemberAnalyticsModel>` (`503` on `AnalyticsStoreUnavailableException`).
-- [ ] T024 [US1] Add `Insight.Api/Api/MemberAnalytics/MemberAnalyticsEndpoints.cs` with `Contracts/MemberAnalyticsResponse.cs` (and its figure records): `GET /api/insights/me` with `today`, `from`, `to` and `activityType` (depends on T023). Remove `getMyAnalytics` from `PendingOperationIds` in `Insight.Tests/ConformanceTests.cs`; if `getTeamAnalytics` is already gone (T039 done first), remove the now-empty override too. Make T016 pass.
-- [ ] T025 [P] [US1] Add the trend tokens `--tp-color-trend-1` to `-5`, `--tp-color-trend-grid`, `--tp-color-trend-axis-text` and `--tp-color-trend-withheld` to `frontend/ui-components/src/tokens/tokens.css`, and `frontend/ui-components/src/components/tp-trend-chart/` (`tp-trend-chart.tsx`, `tp-trend-chart.css`) as [contracts/ui-components.md](contracts/ui-components.md) defines it: an SVG chart, the hatched withheld band, the values table, the legend and the states. Add it to the preview `frontend/ui-components/src/index.html` and the library's typings, and register it in the app's component registration. Make T018 pass.
-- [ ] T026 [US1] Add the app's own analytics (depends on T006, T025; [contracts/web-routes.md](contracts/web-routes.md)):
+- [X] T021 [US1] Add the streak trend in `Insight.Api/Application/MemberAnalytics/StreakTrend.cs`: from `HabitRuns.runs` and `HabitRuns.longestStreak` of the member's habits with a `HabitRuns.activityType`, compute the daily streak trend, longest run in range and best streak per type (`data-model.md` §6 `AnalyticsRules`). Make `StreakTrendTests` pass.
+- [X] T022 [US1] Add `Insight.Api/Application/Abstractions/IMemberAnalyticsQueries.cs` and `Insight.Api/Infrastructure/Stores/DynamoMemberAnalyticsQueries.cs` (depends on T014): one `Query` on `USER#<sub>` with `sk BETWEEN DAY#<from> AND DAY#<to>#~` for `MemberDay` (`data-model.md` §3 `MemberDay.sk`), and one `Query` with `begins_with(sk, "RUNS#")` for `HabitRuns`, both through `DynamoStore<UserDailyStore>.ReadAsync`, paging to the end. The key comes from the caller's `sub` only. Store failures become `AnalyticsStoreUnavailableException`.
+- [X] T023 [US1] Add `Insight.Api/Application/MemberAnalytics/Queries/GetMyAnalyticsQuery.cs` and `GetMyAnalyticsHandler.cs`, with `Insight.Api/Application/MemberAnalytics/Models/MemberAnalyticsModel.cs`, `MemberFigureModel.cs`, `MemberDayFigureModel.cs`, `MemberActivityTypeModel.cs` and `StreakPointModel.cs`: validate with `AnalyticsRangeRules`, read through the port, and build every field of `data-model.md` §9 `MemberAnalytics` (`MemberFigure` with `CompletionRate`, a day for every date, all five types or the filtered one). Returns `Result<MemberAnalyticsModel>` (`503` on `AnalyticsStoreUnavailableException`).
+- [X] T024 [US1] Add `Insight.Api/Api/MemberAnalytics/MemberAnalyticsEndpoints.cs` with `Contracts/MemberAnalyticsResponse.cs` (and its figure records): `GET /api/insights/me` with `today`, `from`, `to` and `activityType` (depends on T023). Remove `getMyAnalytics` from `PendingOperationIds` in `Insight.Tests/ConformanceTests.cs`; if `getTeamAnalytics` is already gone (T039 done first), remove the now-empty override too. Make T016 pass.
+- [X] T025 [P] [US1] Add the trend tokens `--tp-color-trend-1` to `-5`, `--tp-color-trend-grid`, `--tp-color-trend-axis-text` and `--tp-color-trend-withheld` to `frontend/ui-components/src/tokens/tokens.css`, and `frontend/ui-components/src/components/tp-trend-chart/` (`tp-trend-chart.tsx`, `tp-trend-chart.css`) as [contracts/ui-components.md](contracts/ui-components.md) defines it: an SVG chart, the hatched withheld band, the values table, the legend and the states. Add it to the preview `frontend/ui-components/src/index.html` and the library's typings, and register it in the app's component registration. Make T018 pass.
+- [X] T026 [US1] Add the app's own analytics (depends on T006, T025; [contracts/web-routes.md](contracts/web-routes.md)):
   - `insightApi.getMine` in `frontend/web/src/lib/api/client.ts`, typed from `insight.d.ts`.
   - `ANALYTICS_RANGES`, `DEFAULT_ANALYTICS_RANGE`, `readAnalyticsFilters` and
     `writeAnalyticsFilters` in `frontend/web/src/lib/url-filters.ts`.
@@ -332,7 +332,7 @@ change the filters and reload (spec US1, quickstart section 2).
     three `tp-trend-chart`s, and §14 `AppAnalyticsState` `mine` and `mineState` as runes, the
     series `$derived`.
   - Make T019 pass.
-- [ ] T027 [US1] Register the aggregator in the dispatcher and route to it (depends on T003, T020; research R11, FR-019, FR-020):
+- [X] T027 [US1] Register the aggregator in the dispatcher and route to it (depends on T003, T020; research R11, FR-019, FR-020):
   - Add `['analytics-aggregator', …]` to `FUNCTIONS` in `dispatcher/src/functions.ts`, with a
     `specs/006-insights-manager-view research R11` comment as for `challenge-processor`. Nothing
     else in `dispatcher/src/` changes.
@@ -342,7 +342,7 @@ change the filters and reload (spec US1, quickstart section 2).
     `habit-completed-to-analytics-aggregator`), to `contracts/events/routing.json`, after the
     existing five.
   - Make T017 pass, and keep every other dispatcher test green unchanged.
-- [ ] T028 [US1] Start the `insights` smoke check (research R15, quickstart sections 2 and 6):
+- [X] T028 [US1] Start the `insights` smoke check (research R15, quickstart sections 2 and 6):
   - `smoke/insight-client.ts`: `getMine` and `getTeam` with `today`, `from`, `to` and
     `activityType`, returning status and body.
   - `smoke/checks/insights.ts`, added to `CHECK_NAMES` in `smoke/registry.ts` (so `all` runs it):
@@ -369,7 +369,7 @@ totals, refusals and that no member ID appears (spec US2, quickstart sections 3 
 
 ### Tests for User Story 2
 
-- [ ] T029 [P] [US2] Write `aggregator/test/team.integration.test.ts` against DynamoDB Local (`data-model.md` §5 `TeamBucket`, §7 `AggregatorProcessing`):
+- [X] T029 [P] [US2] Write `aggregator/test/team.integration.test.ts` against DynamoDB Local (`data-model.md` §5 `TeamBucket`, §7 `AggregatorProcessing`):
   - An `ActivityLogged` adds its deltas to `TeamBucket.done` and `TeamBucket.missed` and adds the
     member to `TeamBucket.contributors`, with `TeamBucket.teamId`, `TeamBucket.date`,
     `TeamBucket.activityType` and `TeamBucket.expiresAt`, in the same transaction as the member's
@@ -380,7 +380,7 @@ totals, refusals and that no member ID appears (spec US2, quickstart sections 3 
   - A day logged by the team's manager (an `ActivityLogged` carrying the team's `teamId`) counts in
     the bucket like any member's (FR-013): the aggregator doesn't look at roles.
   - The transaction holds at most 5 items (§7 "Transaction size").
-- [ ] T030 [P] [US2] Write `Insight.Tests/Unit/TeamAggregatePolicyTests.cs` (FR-010, FR-011, FR-014, research R7):
+- [X] T030 [P] [US2] Write `Insight.Tests/Unit/TeamAggregatePolicyTests.cs` (FR-010, FR-011, FR-014, research R7):
   - Every `policy` case in `analytics-rules/cases.json`, read from the file.
   - Buckets at 0 (missing), 1, 2 and 3 contributors against `data-model.md` §9
     `TeamAggregatePolicy` `MinimumGroupSize`; a shown figure's fields and a withheld figure's
@@ -391,8 +391,8 @@ totals, refusals and that no member ID appears (spec US2, quickstart sections 3 
     contributors (keeping it under 3) leaves every shown figure of the response unchanged: each
     single bucket, each day's all-types figure, each type's total and the range total. So no
     difference of shown figures can reveal a withheld bucket.
-- [ ] T031 [P] [US2] Write `Insight.Tests/Unit/TeamAccessTests.cs`: every caller role (`employee`, `manager`, `admin`) against their own team, their managed team, another existing team and an unknown team, per `data-model.md` §8 `TeamAccess`; a manager with no `managed_team_id`; a token with no `team_id`.
-- [ ] T032 [P] [US2] Write the Insight team integration tests in `Insight.Tests/Integration/`:
+- [X] T031 [P] [US2] Write `Insight.Tests/Unit/TeamAccessTests.cs`: every caller role (`employee`, `manager`, `admin`) against their own team, their managed team, another existing team and an unknown team, per `data-model.md` §8 `TeamAccess`; a manager with no `managed_team_id`; a token with no `team_id`.
+- [X] T032 [P] [US2] Write the Insight team integration tests in `Insight.Tests/Integration/`:
   - `TeamAnalyticsTests.cs`: `getTeamAnalytics` over seeded `TeamBucket` items gives every rule of
     `data-model.md` §9 `TeamAggregatePolicy` (`minimumGroupSize` 3, `days`, `activityTypes[T].days`,
     `activityTypes[T].total`, `total`), with withheld buckets and quickstart section 3's exercise
@@ -408,7 +408,7 @@ totals, refusals and that no member ID appears (spec US2, quickstart sections 3 
   - `LogPrivacyTests.cs`: a team read logs `team_analytics_read` and a refusal
     `team_analytics_refused`, with `teamId` only (§12 `LogEvent`); `SensitiveValueScan` finds no
     activity type, status, date, count or rate next to a user ID in any Insight log entry.
-- [ ] T033 [P] [US2] Write the app's team view tests in `frontend/web/src/tests/`:
+- [X] T033 [P] [US2] Write the app's team view tests in `frontend/web/src/tests/`:
   - `manager-guard.test.ts`: `/manager` sends an `employee` to `/analytics` and lets `manager` and
     `admin` through.
   - `manager-page.test.ts`: a manager sees `data-model.md` §14 `AppAnalyticsState` `teamId` =
@@ -423,13 +423,13 @@ totals, refusals and that no member ID appears (spec US2, quickstart sections 3 
 
 ### Implementation for User Story 2
 
-- [ ] T034 [US2] Add the team bucket write to the `ActivityLogged` transaction in `aggregator/src/handler.ts` and `aggregator/src/store.ts`: an `Update` of `data-model.md` §5 `TeamBucket` (`TeamBucket.pk`, `TeamBucket.sk`, `TeamBucket.teamId`, `TeamBucket.date`, `TeamBucket.activityType`, `ADD TeamBucket.done`, `TeamBucket.missed` with the deltas, `ADD TeamBucket.contributors` with the member's ID, `TeamBucket.expiresAt`) on `ANALYTICS_AGGREGATOR_TEAM_TABLE_NAME`. Make T029 pass, and keep T015 green.
-- [ ] T035 [P] [US2] Add `Insight.Api/Application/Privacy/TeamAggregatePolicy.cs` and `Insight.Api/Application/TeamAnalytics/Models/TeamFigureModel.cs`, `TeamDayFigureModel.cs`, `TeamActivityTypeModel.cs` and `TeamAnalyticsModel.cs`: the only code that decides whether a bucket or a combined figure is shown (`data-model.md` §9 `TeamAggregatePolicy` `MinimumGroupSize`, bucket, shown figure, withheld figure, combined figure). The contributor sets never leave this class. Make T030 pass.
-- [ ] T036 [P] [US2] Add `Insight.Api/Application/Privacy/TeamAccess.cs` and `CallerContext` reading (`role`, `team_id`, `managed_team_id` from the session) per `data-model.md` §8 `TeamAccess`. Make T031 pass.
-- [ ] T037 [US2] Add `Insight.Api/Application/Abstractions/ITeamAnalyticsQueries.cs` and `Insight.Api/Infrastructure/Stores/DynamoTeamAnalyticsQueries.cs` (depends on T014): one `Query` on `TEAM#<teamId>` with `sk BETWEEN DAY#<from> AND DAY#<to>#~` (`data-model.md` §5 `TeamBucket.sk`) through `DynamoStore<TeamDailyStore>.ReadAsync`, paging to the end, returning `TeamBucket.date`, `TeamBucket.activityType`, `TeamBucket.done`, `TeamBucket.missed` and `TeamBucket.contributors` to the policy only. Store failures become `AnalyticsStoreUnavailableException`.
-- [ ] T038 [US2] Add `Insight.Api/Application/TeamAnalytics/Queries/GetTeamAnalyticsQuery.cs` and `GetTeamAnalyticsHandler.cs` (depends on T035–T037): range rules, then `TeamAccess` (`403` before any read, logging `team_analytics_refused`), then the read and `TeamAggregatePolicy` for every figure of `data-model.md` §9 `TeamAnalytics`, logging `team_analytics_read` (§12 `LogEvent`).
-- [ ] T039 [US2] Add `Insight.Api/Api/TeamAnalytics/TeamAnalyticsEndpoints.cs` with `Contracts/TeamAnalyticsResponse.cs` and its figure records (shown and withheld shapes as `insight.yaml` defines them): `GET /api/insights/teams/{teamId:guid}` (the route constraint is `data-model.md` §10 `FieldRule.teamId`: anything but a UUID answers `404`), `403` `TeamNotAllowed`, `503` `AnalyticsUnavailable`. Remove `getTeamAnalytics` from `PendingOperationIds` in `Insight.Tests/ConformanceTests.cs`; if `getMyAnalytics` is already gone (T024 done first), remove the now-empty override too. Make T032 pass.
-- [ ] T040 [US2] Add the team view to the app (depends on T026; [contracts/web-routes.md](contracts/web-routes.md)):
+- [X] T034 [US2] Add the team bucket write to the `ActivityLogged` transaction in `aggregator/src/handler.ts` and `aggregator/src/store.ts`: an `Update` of `data-model.md` §5 `TeamBucket` (`TeamBucket.pk`, `TeamBucket.sk`, `TeamBucket.teamId`, `TeamBucket.date`, `TeamBucket.activityType`, `ADD TeamBucket.done`, `TeamBucket.missed` with the deltas, `ADD TeamBucket.contributors` with the member's ID, `TeamBucket.expiresAt`) on `ANALYTICS_AGGREGATOR_TEAM_TABLE_NAME`. Make T029 pass, and keep T015 green.
+- [X] T035 [P] [US2] Add `Insight.Api/Application/Privacy/TeamAggregatePolicy.cs` and `Insight.Api/Application/TeamAnalytics/Models/TeamFigureModel.cs`, `TeamDayFigureModel.cs`, `TeamActivityTypeModel.cs` and `TeamAnalyticsModel.cs`: the only code that decides whether a bucket or a combined figure is shown (`data-model.md` §9 `TeamAggregatePolicy` `MinimumGroupSize`, bucket, shown figure, withheld figure, combined figure). The contributor sets never leave this class. Make T030 pass.
+- [X] T036 [P] [US2] Add `Insight.Api/Application/Privacy/TeamAccess.cs` and `CallerContext` reading (`role`, `team_id`, `managed_team_id` from the session) per `data-model.md` §8 `TeamAccess`. Make T031 pass.
+- [X] T037 [US2] Add `Insight.Api/Application/Abstractions/ITeamAnalyticsQueries.cs` and `Insight.Api/Infrastructure/Stores/DynamoTeamAnalyticsQueries.cs` (depends on T014): one `Query` on `TEAM#<teamId>` with `sk BETWEEN DAY#<from> AND DAY#<to>#~` (`data-model.md` §5 `TeamBucket.sk`) through `DynamoStore<TeamDailyStore>.ReadAsync`, paging to the end, returning `TeamBucket.date`, `TeamBucket.activityType`, `TeamBucket.done`, `TeamBucket.missed` and `TeamBucket.contributors` to the policy only. Store failures become `AnalyticsStoreUnavailableException`.
+- [X] T038 [US2] Add `Insight.Api/Application/TeamAnalytics/Queries/GetTeamAnalyticsQuery.cs` and `GetTeamAnalyticsHandler.cs` (depends on T035–T037): range rules, then `TeamAccess` (`403` before any read, logging `team_analytics_refused`), then the read and `TeamAggregatePolicy` for every figure of `data-model.md` §9 `TeamAnalytics`, logging `team_analytics_read` (§12 `LogEvent`).
+- [X] T039 [US2] Add `Insight.Api/Api/TeamAnalytics/TeamAnalyticsEndpoints.cs` with `Contracts/TeamAnalyticsResponse.cs` and its figure records (shown and withheld shapes as `insight.yaml` defines them): `GET /api/insights/teams/{teamId:guid}` (the route constraint is `data-model.md` §10 `FieldRule.teamId`: anything but a UUID answers `404`), `403` `TeamNotAllowed`, `503` `AnalyticsUnavailable`. Remove `getTeamAnalytics` from `PendingOperationIds` in `Insight.Tests/ConformanceTests.cs`; if `getMyAnalytics` is already gone (T024 done first), remove the now-empty override too. Make T032 pass.
+- [X] T040 [US2] Add the team view to the app (depends on T026; [contracts/web-routes.md](contracts/web-routes.md)):
   - `insightApi.getTeam` in `frontend/web/src/lib/api/client.ts`.
   - "Team view" (`/manager`) for managers and administrators after "Analytics" in
     `frontend/web/src/lib/navigation.ts`.
@@ -439,7 +439,7 @@ totals, refusals and that no member ID appears (spec US2, quickstart sections 3 
     over all types and per type, a done-count chart per type, the withheld note, and the states,
     with `data-model.md` §14 `AppAnalyticsState` `teamId`, `team` and `teamState` as runes.
   - Make T033 pass.
-- [ ] T041 [US2] Extend `smoke/checks/insights.ts` (quickstart sections 3 and 4): register a fifth account, make it the manager of the run's team through Identity's administration API, and sign it in again. Members 2 and 3 log today's exercise as done and member 4 today's sleep. Within 10 s the manager's `getTeam` shows today's exercise bucket with 3 contributors and the sleep bucket withheld, the all-types figure for today equals the exercise figure, and the body has no UUID but the team ID. The manager is refused another team (`403`) and gets `404` on `/api/insights/users/<member 1>`. The administrator reads the team too.
+- [X] T041 [US2] Extend `smoke/checks/insights.ts` (quickstart sections 3 and 4): register a fifth account, make it the manager of the run's team through Identity's administration API, and sign it in again. Members 2 and 3 log today's exercise as done and member 4 today's sleep. Within 10 s the manager's `getTeam` shows today's exercise bucket with 3 contributors and the sleep bucket withheld, the all-types figure for today equals the exercise figure, and the body has no UUID but the team ID. The manager is refused another team (`403`) and gets `404` on `/api/insights/users/<member 1>`. The administrator reads the team too.
 
 **Checkpoint**: managers and administrators read team trends with suppression; nobody reads anyone
 else's figures. US1 and US2 together are the slice's walkthrough.
@@ -458,8 +458,8 @@ dead-letter queue; search the logs (spec US3, quickstart section 5).
 
 ### Tests for User Story 3
 
-- [ ] T042 [P] [US3] Write `aggregator/test/ordering.property.test.ts` (FR-016, SC-003, research R15): random members in two teams, random habits of random types, random day histories with corrections, `StreakUpdated` (some before their `ActivityLogged`) and `HabitCompleted`, delivered in at least 100 shuffled orders with repeats against DynamoDB Local. Afterwards every `data-model.md` §3 `MemberDay` (`MemberDay.done`, `MemberDay.missed`, `MemberDay.completed`), §1 `HabitRuns.runs` and `HabitRuns.longestStreak`, and §5 `TeamBucket` (`TeamBucket.done`, `TeamBucket.missed`, `TeamBucket.contributors`) equals the one computed directly from the final statuses with `projection.ts`. The seed comes from `ANALYTICS_PROPERTY_SEED` when set and is printed on failure.
-- [ ] T043 [P] [US3] Write `aggregator/test/redelivery.integration.test.ts` (FR-016, FR-017, SC-004, spec US3 scenarios 2, 5 and 6):
+- [X] T042 [P] [US3] Write `aggregator/test/ordering.property.test.ts` (FR-016, SC-003, research R15): random members in two teams, random habits of random types, random day histories with corrections, `StreakUpdated` (some before their `ActivityLogged`) and `HabitCompleted`, delivered in at least 100 shuffled orders with repeats against DynamoDB Local. Afterwards every `data-model.md` §3 `MemberDay` (`MemberDay.done`, `MemberDay.missed`, `MemberDay.completed`), §1 `HabitRuns.runs` and `HabitRuns.longestStreak`, and §5 `TeamBucket` (`TeamBucket.done`, `TeamBucket.missed`, `TeamBucket.contributors`) equals the one computed directly from the final statuses with `projection.ts`. The seed comes from `ANALYTICS_PROPERTY_SEED` when set and is printed on failure.
+- [X] T043 [P] [US3] Write `aggregator/test/redelivery.integration.test.ts` (FR-016, FR-017, SC-004, spec US3 scenarios 2, 5 and 6):
   - Every event of a history delivered a second time changes no item in either table (outcome
     `duplicate` from `data-model.md` §4 `ProcessedEvent`).
   - Concurrent logs of two habits of one member, same type and day, both count: the two
@@ -473,12 +473,12 @@ dead-letter queue; search the logs (spec US3, quickstart section 5).
   - With both tables unreachable, the handler rejects and writes no §4 `ProcessedEvent`, so the
     platform retries and then dead-letters it; the dispatcher's existing retry tests cover that
     delivery path, which this slice doesn't change.
-- [ ] T044 [P] [US3] Write `aggregator/test/telemetry.test.ts` (FR-032, FR-033): `event_processed` carries the envelope's `correlationId` and the trace context, and its fields hold only the IDs and the outcome of `data-model.md` §12 `LogEvent` (no activity type, status, date, count or rate); a dead-lettered event's log entries hold no habit name.
+- [X] T044 [P] [US3] Write `aggregator/test/telemetry.test.ts` (FR-032, FR-033): `event_processed` carries the envelope's `correlationId` and the trace context, and its fields hold only the IDs and the outcome of `data-model.md` §12 `LogEvent` (no activity type, status, date, count or rate); a dead-lettered event's log entries hold no habit name.
 
 ### Implementation for User Story 3
 
-- [ ] T045 [US3] Harden `aggregator/src/handler.ts` and `aggregator/src/store.ts` until T042–T044 pass: reads strictly `HabitRuns` first (the version guard), every write conditioned per `data-model.md` §1 `HabitRuns.version`, retries left to the shared module, and no field of §12's "never carry" list in any log or span attribute. Record any rule clarification in `analytics-rules/README.md` and research.md R18.
-- [ ] T046 [US3] Extend `smoke/checks/insights.ts` (quickstart section 5, research R15): republish one seeded `ActivityLogged` through `smoke/bus-seed.ts` with the same `eventId`; member 1's own figures and the team's buckets are unchanged after 5 s. Under the log request's correlation ID, Loki holds `event_processed` from `analytics-aggregator` (`{service_name="analytics-aggregator"} | correlationId="…"`); `/_local/dead-letters?function=analytics-aggregator` holds nothing from this run.
+- [X] T045 [US3] Harden `aggregator/src/handler.ts` and `aggregator/src/store.ts` until T042–T044 pass: reads strictly `HabitRuns` first (the version guard), every write conditioned per `data-model.md` §1 `HabitRuns.version`, retries left to the shared module, and no field of §12's "never carry" list in any log or span attribute. Record any rule clarification in `analytics-rules/README.md` and research.md R18.
+- [X] T046 [US3] Extend `smoke/checks/insights.ts` (quickstart section 5, research R15): republish one seeded `ActivityLogged` through `smoke/bus-seed.ts` with the same `eventId`; member 1's own figures and the team's buckets are unchanged after 5 s. Under the log request's correlation ID, Loki holds `event_processed` from `analytics-aggregator` (`{service_name="analytics-aggregator"} | correlationId="…"`); `/_local/dead-letters?function=analytics-aggregator` holds nothing from this run.
 
 **Checkpoint**: the pipeline is proven order-independent and idempotent, with failures dead-lettered
 and logs free of member data.
@@ -496,12 +496,12 @@ see that there aren't enough contributors yet (spec US4, quickstart section 3).
 
 ### Tests for User Story 4
 
-- [ ] T047 [P] [US4] Extend `frontend/web/src/tests/analytics-page.test.ts`: the "Your team" section reads `getTeam` with the session's `teamId` (`data-model.md` §14 `AppAnalyticsState` `team`, `teamState`); its states, including all-withheld ("Not enough contributors in this period yet. …") and `forbidden`; a failing team read leaves the own section unaffected, and the reverse; the withheld note appears only when `anyWithheld` is true.
+- [X] T047 [P] [US4] Extend `frontend/web/src/tests/analytics-page.test.ts`: the "Your team" section reads `getTeam` with the session's `teamId` (`data-model.md` §14 `AppAnalyticsState` `team`, `teamState`); its states, including all-withheld ("Not enough contributors in this period yet. …") and `forbidden`; a failing team read leaves the own section unaffected, and the reverse; the withheld note appears only when `anyWithheld` is true.
 
 ### Implementation for User Story 4
 
-- [ ] T048 [US4] Add the "Your team" section to `frontend/web/src/routes/(app)/analytics/+page.svelte` (depends on T040): the team's completion-rate chart and summary, the same filters as the own section, the withheld note and the states of [contracts/web-routes.md](contracts/web-routes.md). Make T047 pass.
-- [ ] T049 [US4] Extend `smoke/checks/insights.ts`: member 4 (an employee) reads their own team's analytics with the same figures as the manager, is refused another team (`403`), and a member of a one-person team created by the check sees every bucket withheld.
+- [X] T048 [US4] Add the "Your team" section to `frontend/web/src/routes/(app)/analytics/+page.svelte` (depends on T040): the team's completion-rate chart and summary, the same filters as the own section, the withheld note and the states of [contracts/web-routes.md](contracts/web-routes.md). Make T047 pass.
+- [X] T049 [US4] Extend `smoke/checks/insights.ts`: member 4 (an employee) reads their own team's analytics with the same figures as the manager, is refused another team (`403`), and a member of a one-person team created by the check sees every bucket withheld.
 
 **Checkpoint**: all four user stories work.
 
@@ -511,8 +511,8 @@ see that there aren't enough contributors yet (spec US4, quickstart section 3).
 
 **Purpose**: the privacy scan, load, documentation and the final checks that span every story.
 
-- [ ] T050 Finish `smoke/checks/insights.ts` with the privacy scan (FR-032, SC-009), using `smoke/loki.ts`: under the run's correlation IDs, no entry from insight, the dispatcher or analytics-aggregator, no event in `/_local/events` and nothing in `/_local/dead-letters?function=analytics-aggregator` contains a habit name or a session token; no insight or analytics-aggregator entry contains an activity type or a status next to a user ID.
-- [ ] T051 [P] Write the named-only `insights-load` check in `smoke/checks/insights-load.ts`, and add it to `NAMED_ONLY_CHECK_NAMES` in `smoke/registry.ts` (SC-001, SC-002, SC-008, research R12):
+- [X] T050 Finish `smoke/checks/insights.ts` with the privacy scan (FR-032, SC-009), using `smoke/loki.ts`: under the run's correlation IDs, no entry from insight, the dispatcher or analytics-aggregator, no event in `/_local/events` and nothing in `/_local/dead-letters?function=analytics-aggregator` contains a habit name or a session token; no insight or analytics-aggregator entry contains an activity type or a status next to a user ID.
+- [X] T051 [P] Write the named-only `insights-load` check in `smoke/checks/insights-load.ts`, and add it to `NAMED_ONLY_CHECK_NAMES` in `smoke/registry.ts` (SC-001, SC-002, SC-008, research R12):
   - `INSIGHTS_LOAD_MEMBERS` members (default 10, `data-model.md` §13
     `ConfigurationSetting.name`) in one fresh team each create an exercise habit, then log today as
     done at once through the API (the burst).
@@ -529,17 +529,17 @@ see that there aren't enough contributors yet (spec US4, quickstart section 3).
     against SC-008's 1 s.
   - If the 5 s target is missed on DynamoDB Local, print the measurement and record it in research
     R18 (research R12).
-- [ ] T052 [P] Update `README.md`: an analytics section (own analytics, the team view, who may read which team, the minimum group size of 3 and why combined figures can look smaller than expected), the walkthrough's "view analytics" step (SC-010), the new smoke checks, and the `/_local/dead-letters` command for `analytics-aggregator`.
-- [ ] T053 [P] Update `CLAUDE.md`: repository status (slice 7 is built), Insight's query-model layout (no `Domain/`), the `@teampulse/analytics-aggregator` workspace and its tests (`ANALYTICS_PROPERTY_SEED`), `analytics-rules/`, and the `insights` and `insights-load` smoke checks.
-- [ ] T054 Measure the dispatcher's memory with three functions under `insights-load`, and raise its Compose limit above `192M` only if needed. Check that `.github/workflows/ci.yml` reaches `@teampulse/analytics-aggregator` and Insight's container tests. Record both in research.md R18.
-- [ ] T055 [P] Check the dispatcher boundary (FR-020, research R11): `git diff main -- infra/local/event-dispatcher` touches only `src/functions.ts` (one registry entry), `package.json`, `Dockerfile` and `test/`; `src/delivery.ts`, `src/put-events.ts`, `src/routing.ts`, `src/dead-letters.ts`, `src/server.ts` and any scheduling code are unchanged. Note in research.md R18 the merge points with slice 8 (the `FUNCTIONS` map, `routing.json`, `compose.yaml`, `elasticmq.conf`, the root `package.json`), all additive.
-- [ ] T056 [P] Re-read `docs/architecture/system-design.md` D16, D24, D25 and sections 3, 3.1, 4.3, 5, 8, 9 and 10 against what was built. Fix any drift there, in this feature's [contracts/](contracts/) or in the repository's root `contracts/`, before finishing.
-- [ ] T057 Run every check and record the results in research.md R18 (SC-003 to SC-007):
+- [X] T052 [P] Update `README.md`: an analytics section (own analytics, the team view, who may read which team, the minimum group size of 3 and why combined figures can look smaller than expected), the walkthrough's "view analytics" step (SC-010), the new smoke checks, and the `/_local/dead-letters` command for `analytics-aggregator`.
+- [X] T053 [P] Update `CLAUDE.md`: repository status (slice 7 is built), Insight's query-model layout (no `Domain/`), the `@teampulse/analytics-aggregator` workspace and its tests (`ANALYTICS_PROPERTY_SEED`), `analytics-rules/`, and the `insights` and `insights-load` smoke checks.
+- [X] T054 Measure the dispatcher's memory with three functions under `insights-load`, and raise its Compose limit above `192M` only if needed. Check that `.github/workflows/ci.yml` reaches `@teampulse/analytics-aggregator` and Insight's container tests. Record both in research.md R18.
+- [X] T055 [P] Check the dispatcher boundary (FR-020, research R11): `git diff main -- infra/local/event-dispatcher` touches only `src/functions.ts` (one registry entry), `package.json`, `Dockerfile` and `test/`; `src/delivery.ts`, `src/put-events.ts`, `src/routing.ts`, `src/dead-letters.ts`, `src/server.ts` and any scheduling code are unchanged. Note in research.md R18 the merge points with slice 8 (the `FUNCTIONS` map, `routing.json`, `compose.yaml`, `elasticmq.conf`, the root `package.json`), all additive.
+- [X] T056 [P] Re-read `docs/architecture/system-design.md` D16, D24, D25 and sections 3, 3.1, 4.3, 5, 8, 9 and 10 against what was built. Fix any drift there, in this feature's [contracts/](contracts/) or in the repository's root `contracts/`, before finishing.
+- [X] T057 Run every check and record the results in research.md R18 (SC-003 to SC-007):
   - `dotnet build` and `dotnet test` from `backend/`.
   - `npm run build`, `npm run lint` and `npm test` from the root.
   - `docker compose up -d --build --wait`, then `docker compose run --rm smoke`, `smoke insights`
     and, on a freshly reset stack, `smoke insights-load`.
-- [ ] T058 Run [quickstart.md](quickstart.md) end to end on a fresh installation (`docker compose down -v` first), including the timed walkthrough (SC-010, under 10 minutes). Fix anything that doesn't match, in the code or in quickstart.md.
+- [X] T058 Run [quickstart.md](quickstart.md) end to end on a fresh installation (`docker compose down -v` first), including the timed walkthrough (SC-010, under 10 minutes). Fix anything that doesn't match, in the code or in quickstart.md.
 
 ---
 

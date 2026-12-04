@@ -11,12 +11,14 @@ import { ProgressCardState } from "./components/tp-progress-card/tp-progress-car
 import { ProgressRingSize } from "./components/tp-progress-ring/tp-progress-ring";
 import { BadgeStatus } from "./components/tp-status-badge/tp-status-badge";
 import { StreakState } from "./components/tp-streak/tp-streak";
+import { TrendChartKind, TrendChartState, TrendSeries, TrendUnit } from "./components/tp-trend-chart/tp-trend-chart";
 export { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/tp-habit-card";
 export { LeaderboardResults, LeaderboardRow, LeaderboardState } from "./components/tp-leaderboard/tp-leaderboard";
 export { ProgressCardState } from "./components/tp-progress-card/tp-progress-card";
 export { ProgressRingSize } from "./components/tp-progress-ring/tp-progress-ring";
 export { BadgeStatus } from "./components/tp-status-badge/tp-status-badge";
 export { StreakState } from "./components/tp-streak/tp-streak";
+export { TrendChartKind, TrendChartState, TrendSeries, TrendUnit } from "./components/tp-trend-chart/tp-trend-chart";
 export namespace Components {
     /**
      * One badge in a member's collection (specs/005-challenges-leaderboards-badges
@@ -194,6 +196,54 @@ export namespace Components {
          */
         "state": StreakState;
     }
+    /**
+     * One to five series over the same dates as a line chart or grouped columns (specs/006-insights-
+     * manager-view contracts/ui-components.md, research R14). It draws what it is given and never
+     * computes, suppresses or fills anything: a null value is a gap and a withheld point is a hatched
+     * band, because the service decides both (FR-026, FR-028). Series differ by colour and by marker
+     * shape, and a "Show values" table gives every figure as text (FR-027).
+     */
+    interface TpTrendChart {
+        /**
+          * The chart's visible title and accessible name, for example "Completion rate, last 30 days".
+          * @default ''
+         */
+        "caption": string;
+        /**
+          * The `empty` state's text.
+          * @default 'Nothing to show yet.'
+         */
+        "emptyText": string;
+        /**
+          * Lines with point markers, or grouped columns.
+          * @default 'line'
+         */
+        "kind": TrendChartKind;
+        /**
+          * The top of the value axis. Absent: the highest value rounded up to a step. Percentages pass 100.
+         */
+        "max"?: number;
+        /**
+          * The series to draw, in legend order. Set as a property.
+          * @default []
+         */
+        "series": TrendSeries[];
+        /**
+          * What to show: the chart, a loading text, the empty text, or that the chart can't be read.
+          * @default 'ready'
+         */
+        "state": TrendChartState;
+        /**
+          * Appended to axis labels, marker titles and table values ("67%", "4 days").
+          * @default ''
+         */
+        "unit": TrendUnit;
+        /**
+          * The legend entry and table text for withheld points.
+          * @default 'Not enough contributors'
+         */
+        "withheldText": string;
+    }
 }
 declare global {
     /**
@@ -273,6 +323,19 @@ declare global {
         prototype: HTMLTpStreakElement;
         new (): HTMLTpStreakElement;
     };
+    /**
+     * One to five series over the same dates as a line chart or grouped columns (specs/006-insights-
+     * manager-view contracts/ui-components.md, research R14). It draws what it is given and never
+     * computes, suppresses or fills anything: a null value is a gap and a withheld point is a hatched
+     * band, because the service decides both (FR-026, FR-028). Series differ by colour and by marker
+     * shape, and a "Show values" table gives every figure as text (FR-027).
+     */
+    interface HTMLTpTrendChartElement extends Components.TpTrendChart, HTMLStencilElement {
+    }
+    var HTMLTpTrendChartElement: {
+        prototype: HTMLTpTrendChartElement;
+        new (): HTMLTpTrendChartElement;
+    };
     interface HTMLElementTagNameMap {
         "tp-badge": HTMLTpBadgeElement;
         "tp-habit-card": HTMLTpHabitCardElement;
@@ -281,6 +344,7 @@ declare global {
         "tp-progress-ring": HTMLTpProgressRingElement;
         "tp-status-badge": HTMLTpStatusBadgeElement;
         "tp-streak": HTMLTpStreakElement;
+        "tp-trend-chart": HTMLTpTrendChartElement;
     }
 }
 declare namespace LocalJSX {
@@ -462,6 +526,54 @@ declare namespace LocalJSX {
          */
         "state"?: StreakState;
     }
+    /**
+     * One to five series over the same dates as a line chart or grouped columns (specs/006-insights-
+     * manager-view contracts/ui-components.md, research R14). It draws what it is given and never
+     * computes, suppresses or fills anything: a null value is a gap and a withheld point is a hatched
+     * band, because the service decides both (FR-026, FR-028). Series differ by colour and by marker
+     * shape, and a "Show values" table gives every figure as text (FR-027).
+     */
+    interface TpTrendChart {
+        /**
+          * The chart's visible title and accessible name, for example "Completion rate, last 30 days".
+          * @default ''
+         */
+        "caption"?: string;
+        /**
+          * The `empty` state's text.
+          * @default 'Nothing to show yet.'
+         */
+        "emptyText"?: string;
+        /**
+          * Lines with point markers, or grouped columns.
+          * @default 'line'
+         */
+        "kind"?: TrendChartKind;
+        /**
+          * The top of the value axis. Absent: the highest value rounded up to a step. Percentages pass 100.
+         */
+        "max"?: number;
+        /**
+          * The series to draw, in legend order. Set as a property.
+          * @default []
+         */
+        "series"?: TrendSeries[];
+        /**
+          * What to show: the chart, a loading text, the empty text, or that the chart can't be read.
+          * @default 'ready'
+         */
+        "state"?: TrendChartState;
+        /**
+          * Appended to axis labels, marker titles and table values ("67%", "4 days").
+          * @default ''
+         */
+        "unit"?: TrendUnit;
+        /**
+          * The legend entry and table text for withheld points.
+          * @default 'Not enough contributors'
+         */
+        "withheldText"?: string;
+    }
 
     interface TpBadgeAttributes {
         "name": string;
@@ -504,6 +616,15 @@ declare namespace LocalJSX {
         "longest": number;
         "state": StreakState;
     }
+    interface TpTrendChartAttributes {
+        "caption": string;
+        "kind": TrendChartKind;
+        "max": number;
+        "unit": TrendUnit;
+        "state": TrendChartState;
+        "emptyText": string;
+        "withheldText": string;
+    }
 
     interface IntrinsicElements {
         "tp-badge": Omit<TpBadge, keyof TpBadgeAttributes> & { [K in keyof TpBadge & keyof TpBadgeAttributes]?: TpBadge[K] } & { [K in keyof TpBadge & keyof TpBadgeAttributes as `attr:${K}`]?: TpBadgeAttributes[K] } & { [K in keyof TpBadge & keyof TpBadgeAttributes as `prop:${K}`]?: TpBadge[K] } & OneOf<"name", TpBadge["name"], TpBadgeAttributes["name"]> & OneOf<"description", TpBadge["description"], TpBadgeAttributes["description"]>;
@@ -513,6 +634,7 @@ declare namespace LocalJSX {
         "tp-progress-ring": Omit<TpProgressRing, keyof TpProgressRingAttributes> & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes]?: TpProgressRing[K] } & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes as `attr:${K}`]?: TpProgressRingAttributes[K] } & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes as `prop:${K}`]?: TpProgressRing[K] } & OneOf<"label", TpProgressRing["label"], TpProgressRingAttributes["label"]>;
         "tp-status-badge": Omit<TpStatusBadge, keyof TpStatusBadgeAttributes> & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes]?: TpStatusBadge[K] } & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes as `attr:${K}`]?: TpStatusBadgeAttributes[K] } & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes as `prop:${K}`]?: TpStatusBadge[K] } & OneOf<"status", TpStatusBadge["status"], TpStatusBadgeAttributes["status"]>;
         "tp-streak": Omit<TpStreak, keyof TpStreakAttributes> & { [K in keyof TpStreak & keyof TpStreakAttributes]?: TpStreak[K] } & { [K in keyof TpStreak & keyof TpStreakAttributes as `attr:${K}`]?: TpStreakAttributes[K] } & { [K in keyof TpStreak & keyof TpStreakAttributes as `prop:${K}`]?: TpStreak[K] };
+        "tp-trend-chart": Omit<TpTrendChart, keyof TpTrendChartAttributes> & { [K in keyof TpTrendChart & keyof TpTrendChartAttributes]?: TpTrendChart[K] } & { [K in keyof TpTrendChart & keyof TpTrendChartAttributes as `attr:${K}`]?: TpTrendChartAttributes[K] } & { [K in keyof TpTrendChart & keyof TpTrendChartAttributes as `prop:${K}`]?: TpTrendChart[K] };
     }
 }
 export { LocalJSX as JSX };
@@ -561,6 +683,14 @@ declare module "@stencil/core" {
              * and the text sits in a polite live region so an update after logging is announced once.
              */
             "tp-streak": LocalJSX.IntrinsicElements["tp-streak"] & JSXBase.HTMLAttributes<HTMLTpStreakElement>;
+            /**
+             * One to five series over the same dates as a line chart or grouped columns (specs/006-insights-
+             * manager-view contracts/ui-components.md, research R14). It draws what it is given and never
+             * computes, suppresses or fills anything: a null value is a gap and a withheld point is a hatched
+             * band, because the service decides both (FR-026, FR-028). Series differ by colour and by marker
+             * shape, and a "Show values" table gives every figure as text (FR-027).
+             */
+            "tp-trend-chart": LocalJSX.IntrinsicElements["tp-trend-chart"] & JSXBase.HTMLAttributes<HTMLTpTrendChartElement>;
         }
     }
 }

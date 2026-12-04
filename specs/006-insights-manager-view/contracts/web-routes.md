@@ -22,7 +22,7 @@ Without one, the page asks them to choose a team, and the picker lists `allTeams
 (default), "Last 90 days" or "Custom" with two date inputs (`max` = today, `min` = today − 365,
 at most 90 days apart; the app never sends a range the service would refuse). They are mirrored
 into the URL as `activityType`, `range`, `from` and `to` (and `team` on `/manager`), with `goto(…,
-{ replace: true, keepFocus: true, noScroll: true })`. Each change re-reads after a 250 ms debounce,
+{ replace: true, reset: false })` (SvelteKit 3's way of keeping focus and scroll). Each change re-reads after a 250 ms debounce,
 and an older response arriving late is dropped.
 
 **Withheld data (FR-026):** whenever a displayed team figure is withheld, the section shows: "Figures

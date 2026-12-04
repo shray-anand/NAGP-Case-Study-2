@@ -160,7 +160,17 @@ services:
       context: ./backend
       dockerfile: services/insight/Dockerfile
     image: teampulse-insight:local
-    environment: *public-service-env
+    environment:
+      <<: *public-service-env
+      AWS_REGION: us-east-1
+      # Own analytics and team aggregates from insight-user-daily and insight-team-daily, read-only,
+      # with placeholder credentials (specs/006-insights-manager-view research R16, D24). No
+      # depends_on: an unreachable store gives a clean 503.
+      UserDaily__ServiceUrl: http://dynamodb-local:8000
+      TeamDaily__ServiceUrl: http://dynamodb-local:8000
+      # DynamoDB Local (a JVM) can pause for a moment under load; the AWS default stays 2000.
+      UserDaily__TimeoutMs: 5000
+      TeamDaily__TimeoutMs: 5000
     volumes:
       - secrets-insight:/run/secrets/teampulse:ro
 
@@ -259,8 +269,8 @@ services:
       dockerfile: infra/local/event-dispatcher/Dockerfile
     image: teampulse-event-dispatcher:local
     restart: unless-stopped
-    # Stands in for EventBridge rules and the Lambda platform: it hosts streak-processor and
-    # challenge-processor in-process,
+    # Stands in for EventBridge rules and the Lambda platform: it hosts streak-processor,
+    # challenge-processor and analytics-aggregator in-process,
     # retries failed deliveries and dead-letters them (specs/004-event-pipeline-streaks research
     # R2, R3). Settings: data-model.md section 10 there.
     environment:
@@ -280,6 +290,12 @@ services:
       # challenge-processor (specs/005-challenges-leaderboards-badges data-model.md section 17).
       CHALLENGE_PROCESSOR_TABLE_NAME: challenge-progress
       CHALLENGE_PROCESSOR_DEAD_LETTER_QUEUE_URL: http://elasticmq:9324/000000000000/challenge-processor-dlq
+      # analytics-aggregator (specs/006-insights-manager-view data-model.md section 13): its own
+      # table, where the processed-event records live, and the team table it writes in the same
+      # transaction.
+      ANALYTICS_AGGREGATOR_TABLE_NAME: insight-user-daily
+      ANALYTICS_AGGREGATOR_TEAM_TABLE_NAME: insight-team-daily
+      ANALYTICS_AGGREGATOR_DEAD_LETTER_QUEUE_URL: http://elasticmq:9324/000000000000/analytics-aggregator-dlq
       DELIVERY_RETRY_ATTEMPTS: ${DELIVERY_RETRY_ATTEMPTS:-2}
       DELIVERY_RETRY_BASE_DELAY_MS: ${DELIVERY_RETRY_BASE_DELAY_MS:-2000}
       INVOKE_TIMEOUT_MS: ${INVOKE_TIMEOUT_MS:-10000}
@@ -390,6 +406,8 @@ services:
       STREAKS_LOAD_MEMBERS: ${STREAKS_LOAD_MEMBERS:-10}
       # How many members `smoke challenges-load` runs (specs/005-challenges-leaderboards-badges research R14).
       CHALLENGES_LOAD_MEMBERS: ${CHALLENGES_LOAD_MEMBERS:-10}
+      # How many members `smoke insights-load` runs (specs/006-insights-manager-view research R12).
+      INSIGHTS_LOAD_MEMBERS: ${INSIGHTS_LOAD_MEMBERS:-10}
     volumes:
       # Its own consumer volume (specs/002-identity data-model.md section 8): the database
       # passwords for db-isolation and the initial administrator password, never a signing key.

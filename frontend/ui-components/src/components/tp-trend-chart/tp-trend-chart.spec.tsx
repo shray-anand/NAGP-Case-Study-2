@@ -1,0 +1,391 @@
+// tp-trend-chart behaviour (specs/006-insights-manager-view contracts/ui-components.md, research R14).
+import { describe, expect, h, it, render } from '@stencil/vitest';
+import type { TrendChartKind, TrendChartState, TrendPoint, TrendSeries, TrendUnit } from './tp-trend-chart';
+
+const DATES = ['2026-03-10', '2026-03-11', '2026-03-12', '2026-03-13'];
+
+/** A series over DATES with the given values; 'w' marks a withheld point. */
+const series = (id: string, colorIndex: number, values: Array<number | null | 'w'>, label = `Series ${id}`): TrendSeries => ({
+  id,
+  label,
+  colorIndex,
+  points: values.map((value, i): TrendPoint => (value === 'w' ? { date: DATES[i]!, value: null, withheld: true } : { date: DATES[i]!, value })),
+});
+
+interface Props {
+  caption?: string;
+  series?: TrendSeries[];
+  kind?: string;
+  max?: number;
+  unit?: string;
+  state?: string;
+  emptyText?: string;
+  withheldText?: string;
+}
+
+async function chart(props: Props) {
+  // Unknown kinds, units and states are passed on purpose, to check the fallbacks.
+  const result = await render(
+    <tp-trend-chart
+      caption={props.caption ?? 'Completion rate, last 30 days'}
+      series={props.series}
+      kind={props.kind as TrendChartKind}
+      max={props.max}
+      unit={props.unit as TrendUnit}
+      state={props.state as TrendChartState}
+      emptyText={props.emptyText}
+      withheldText={props.withheldText}
+    />,
+  );
+  return { shadow: (result.root as HTMLElement).shadowRoot!, waitForChanges: result.waitForChanges };
+}
+
+const short = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const long = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+const text = (element: Element | null | undefined) => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const texts = (elements: Iterable<Element>) => [...elements].map((element) => text(element));
+
+/** The number of separate runs ("M" commands) in a line's path. */
+const runs = (path: Element | null) => (path?.getAttribute('d')?.match(/M/g) ?? []).length;
+
+/** The body rows of the values table, as cell texts. */
+const tableRows = (shadow: ShadowRoot) => [...shadow.querySelectorAll('table tbody tr')].map((row) => texts(row.querySelectorAll('th, td')));
+
+describe('tp-trend-chart lines', () => {
+  it('draws a line chart by default: one line and one marker per value for each series', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [10, 20, 30, 40]), series('b', 2, [5, 6, 7, 8])] });
+    expect(shadow.querySelector('svg.plot')?.classList.contains('kind-line')).toBe(true);
+    // The kind class must not reuse a mark class (.line), or the line's stroke styles bleed into the axis text.
+    expect(shadow.querySelector('svg.plot')?.classList.contains('line')).toBe(false);
+    const groups = [...shadow.querySelectorAll('svg.plot g.series')];
+    expect(groups.map((group) => group.getAttribute('data-series'))).toEqual(['a', 'b']);
+    for (const group of groups) {
+      expect(group.querySelectorAll('path.line').length).toBe(1);
+      expect(group.querySelectorAll('path.marker').length).toBe(4);
+      expect(runs(group.querySelector('path.line'))).toBe(1);
+    }
+    expect(shadow.querySelector('rect.column')).toBeNull();
+  });
+
+  it('breaks the line at a null value and draws no marker there', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [10, null, 30, 40])] });
+    const group = shadow.querySelector('g.series')!;
+    expect(runs(group.querySelector('path.line'))).toBe(2);
+    expect(group.querySelectorAll('path.marker').length).toBe(3);
+    expect(shadow.querySelector('rect.withheld')).toBeNull();
+  });
+
+  it('draws no line at all for a series without values, but keeps it in the legend', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 2, 3, 4]), series('b', 2, [null, null, null, null])] });
+    const groups = shadow.querySelectorAll('g.series');
+    expect(groups[1]!.querySelector('path.line')).toBeNull();
+    expect(groups[1]!.querySelector('path.marker')).toBeNull();
+    expect(texts(shadow.querySelectorAll('.legend .label'))).toEqual(['Series a', 'Series b']);
+  });
+
+  it('titles every marker with the series, the short date and the value with its unit', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [67, null, 70, 4], 'Exercise')], unit: '%', max: 100 });
+    const titles = texts(shadow.querySelectorAll('path.marker title'));
+    expect(titles).toEqual([
+      `Exercise, ${short(DATES[0]!)}: 67%`,
+      `Exercise, ${short(DATES[2]!)}: 70%`,
+      `Exercise, ${short(DATES[3]!)}: 4%`,
+    ]);
+  });
+
+  it('gives each series the shape of its colour index, whatever the order', async () => {
+    const { shadow } = await chart({
+      series: [series('e', 5, [1, 1, 1, 1]), series('a', 1, [1, 1, 1, 1]), series('c', 3, [1, 1, 1, 1]), series('b', 2, [1, 1, 1, 1]), series('d', 4, [1, 1, 1, 1])],
+    });
+    const groups = [...shadow.querySelectorAll('svg.plot g.series')];
+    expect(groups.map((group) => (group.getAttribute('class') ?? '').split(' ').find((name) => name.startsWith('series-')))).toEqual([
+      'series-5',
+      'series-1',
+      'series-3',
+      'series-2',
+      'series-4',
+    ]);
+    const shapes = groups.map((group) => (group.querySelector('path.marker')!.getAttribute('class') ?? '').split(' ').find((name) => name !== 'marker'));
+    expect(shapes).toEqual(['cross', 'circle', 'triangle', 'square', 'diamond']);
+  });
+
+  it('draws at most five series', async () => {
+    const many = [1, 2, 3, 4, 5, 1].map((index, i) => series(`s${i}`, index, [1, 2, 3, 4]));
+    const { shadow } = await chart({ series: many });
+    expect(shadow.querySelectorAll('svg.plot g.series').length).toBe(5);
+    expect(shadow.querySelectorAll('.legend .legend-item').length).toBe(5);
+  });
+
+  it('falls back to the series position for an out-of-range colour index', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 2, 3, 4]), series('b', 9, [1, 2, 3, 4])] });
+    expect(shadow.querySelectorAll('svg.plot g.series')[1]!.classList.contains('series-2')).toBe(true);
+  });
+});
+
+describe('tp-trend-chart columns', () => {
+  it('draws one column per value for kind "bar", none for a null value, and no lines', async () => {
+    const { shadow } = await chart({ kind: 'bar', series: [series('a', 1, [10, null, 30, 0]), series('b', 2, [1, 2, 3, 4])], unit: '%', max: 100 });
+    expect(shadow.querySelector('svg.plot')?.classList.contains('kind-bar')).toBe(true);
+    const groups = shadow.querySelectorAll('svg.plot g.series');
+    expect(groups[0]!.querySelectorAll('rect.column').length).toBe(3);
+    expect(groups[1]!.querySelectorAll('rect.column').length).toBe(4);
+    expect(shadow.querySelector('svg.plot path.line')).toBeNull();
+    expect(texts(groups[0]!.querySelectorAll('rect.column title'))).toEqual([
+      `Series a, ${short(DATES[0]!)}: 10%`,
+      `Series a, ${short(DATES[2]!)}: 30%`,
+      `Series a, ${short(DATES[3]!)}: 0%`,
+    ]);
+  });
+
+  it('makes a column as tall as its share of max', async () => {
+    const { shadow } = await chart({ kind: 'bar', series: [series('a', 1, [100, 50, 25, 0])], max: 100 });
+    const heights = [...shadow.querySelectorAll('rect.column')].map((rect) => Number(rect.getAttribute('height')));
+    expect(heights[1]).toBeCloseTo(heights[0]! / 2, 5);
+    expect(heights[2]).toBeCloseTo(heights[0]! / 4, 5);
+    expect(heights[3]).toBe(0);
+  });
+
+  it('hatches only the withheld series slot of a date', async () => {
+    const { shadow } = await chart({ kind: 'bar', series: [series('a', 1, [10, 'w', 30, 40]), series('b', 2, [1, 2, 3, 4])] });
+    expect(shadow.querySelectorAll('svg.plot rect.withheld').length).toBe(1);
+    expect(shadow.querySelectorAll('g.series')[0]!.querySelectorAll('rect.column').length).toBe(3);
+  });
+
+  it('treats an unknown kind as "line"', async () => {
+    const { shadow } = await chart({ kind: 'pie', series: [series('a', 1, [1, 2, 3, 4])] });
+    expect(shadow.querySelector('path.line')).not.toBeNull();
+  });
+});
+
+describe('tp-trend-chart value axis', () => {
+  it('uses max as the top with 4–5 gridlines, labelled with the unit', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [10, 20, 30, 40])], max: 100, unit: '%' });
+    expect(texts(shadow.querySelectorAll('.value-labels text'))).toEqual(['0%', '25%', '50%', '75%', '100%']);
+    expect(shadow.querySelectorAll('line.gridline').length).toBe(5);
+  });
+
+  it('rounds the highest value up to a step without max', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [3, 9, 7, 1])] });
+    expect(texts(shadow.querySelectorAll('.value-labels text'))).toEqual(['0', '2.5', '5', '7.5', '10']);
+  });
+
+  it('labels days in whole steps with the unit', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 3, 5, 6])], unit: 'days' });
+    const labels = texts(shadow.querySelectorAll('.value-labels text'));
+    expect(labels).toEqual(['0 days', '2 days', '4 days', '6 days']);
+  });
+
+  it('says "1 day" in the singular', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, null, null, null])], unit: 'days', max: 4 });
+    expect(texts(shadow.querySelectorAll('.value-labels text'))).toEqual(['0 days', '1 day', '2 days', '3 days', '4 days']);
+    expect(text(shadow.querySelector('path.marker title'))).toBe(`Series a, ${short(DATES[0]!)}: 1 day`);
+  });
+
+  it('places a value at its height on the axis', async () => {
+    const { shadow } = await chart({ kind: 'bar', series: [series('a', 1, [50, 50, 50, 50])], max: 100 });
+    const gridY = [...shadow.querySelectorAll('line.gridline')].map((line) => Number(line.getAttribute('y1')));
+    const column = shadow.querySelector('rect.column')!;
+    expect(Number(column.getAttribute('y'))).toBeCloseTo(gridY[2]!, 5);
+  });
+
+  it('labels every date when there are few, using the short locale date', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 2, 3, 4])] });
+    expect(texts(shadow.querySelectorAll('.date-labels text'))).toEqual(DATES.map(short));
+  });
+
+  it('labels about one date a week over 30 days, ending on the last', async () => {
+    const points = Array.from({ length: 30 }, (_, i): TrendPoint => {
+      const day = new Date(Date.UTC(2026, 2, 1 + i)).toISOString().slice(0, 10);
+      return { date: day, value: i };
+    });
+    const { shadow } = await chart({ series: [{ id: 'a', label: 'A', colorIndex: 1, points }] });
+    const labels = texts(shadow.querySelectorAll('.date-labels text'));
+    expect(labels.length).toBe(5);
+    expect(labels[labels.length - 1]).toBe(short(points[29]!.date));
+    expect(labels[labels.length - 2]).toBe(short(points[22]!.date));
+  });
+});
+
+describe('tp-trend-chart withheld points', () => {
+  it('draws a withheld point as a hatched band with no marker, and names it in the legend', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [10, 'w', 30, 40]), series('b', 2, [1, 2, 3, 4])] });
+    const bands = shadow.querySelectorAll('svg.plot rect.withheld');
+    expect(bands.length).toBe(1);
+    const fill = bands[0]!.getAttribute('fill');
+    expect(fill).toMatch(/^url\(#.+\)$/);
+    const patternId = fill!.slice(5, -1);
+    expect(shadow.querySelector(`pattern#${patternId}`)).not.toBeNull();
+    expect(shadow.querySelectorAll('g.series')[0]!.querySelectorAll('path.marker').length).toBe(3);
+    expect(runs(shadow.querySelector('g.series path.line'))).toBe(2);
+    expect(text(shadow.querySelector('.legend .withheld-entry'))).toBe('Not enough contributors');
+  });
+
+  it('spans the plot height with the band', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, ['w', 2, 3, 4])], max: 100 });
+    const band = shadow.querySelector('svg.plot rect.withheld')!;
+    const gridY = [...shadow.querySelectorAll('line.gridline')].map((line) => Number(line.getAttribute('y1')));
+    expect(Number(band.getAttribute('y'))).toBeCloseTo(Math.min(...gridY), 5);
+    expect(Number(band.getAttribute('y')) + Number(band.getAttribute('height'))).toBeCloseTo(Math.max(...gridY), 5);
+  });
+
+  it('draws one band per date even when several series are withheld there', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, ['w', 2, 3, 4]), series('b', 2, ['w', 2, 3, 4])] });
+    expect(shadow.querySelectorAll('svg.plot rect.withheld').length).toBe(1);
+  });
+
+  it('takes its own withheld text', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 'w', 3, 4])], withheldText: 'Hidden for privacy' });
+    expect(text(shadow.querySelector('.legend .withheld-entry'))).toBe('Hidden for privacy');
+  });
+
+  it('has no withheld legend entry when nothing is withheld', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, null, 3, 4])] });
+    expect(shadow.querySelector('.legend .withheld-entry')).toBeNull();
+    expect(shadow.querySelector('rect.withheld')).toBeNull();
+  });
+});
+
+describe('tp-trend-chart legend', () => {
+  it('lists every series label under the chart, with its colour and shape', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 2, 3, 4], 'Exercise'), series('b', 2, [1, 2, 3, 4], 'Hydration')] });
+    const figure = shadow.querySelector('figure')!;
+    const children = [...figure.children];
+    expect(children.indexOf(shadow.querySelector('.legend')!)).toBeGreaterThan(children.indexOf(shadow.querySelector('svg.plot')!));
+    const items = [...shadow.querySelectorAll('.legend .legend-item')];
+    expect(texts(items)).toEqual(['Exercise', 'Hydration']);
+    expect(items[0]!.querySelector('svg.swatch')?.classList.contains('series-1')).toBe(true);
+    expect(items[0]!.querySelector('svg.swatch path.marker')?.classList.contains('circle')).toBe(true);
+    expect(items[1]!.querySelector('svg.swatch path.marker')?.classList.contains('square')).toBe(true);
+    for (const swatch of shadow.querySelectorAll('.legend svg.swatch')) {
+      expect(swatch.getAttribute('aria-hidden')).toBe('true');
+    }
+  });
+
+  it('renders labels as text, never as HTML', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 2, 3, 4], '<img src=x onerror=alert(1)>')] });
+    expect(shadow.querySelector('img')).toBeNull();
+    expect(text(shadow.querySelector('.legend .label'))).toBe('<img src=x onerror=alert(1)>');
+  });
+});
+
+describe('tp-trend-chart values table', () => {
+  it('hides the table until "Show values" is pressed, and reports it with aria-expanded', async () => {
+    const { shadow, waitForChanges } = await chart({ series: [series('a', 1, [1, 2, 3, 4])] });
+    const button = shadow.querySelector('button')!;
+    const table = () => shadow.querySelector('table')!;
+    expect(text(button)).toBe('Show values');
+    expect(button.getAttribute('type')).toBe('button');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.getAttribute('aria-controls')).toBe(table().id);
+    expect(table().hasAttribute('hidden')).toBe(true);
+
+    button.click();
+    await waitForChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(table().hasAttribute('hidden')).toBe(false);
+
+    button.click();
+    await waitForChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(table().hasAttribute('hidden')).toBe(true);
+  });
+
+  it('lists every point: a row per date, a column per series, withheld and missing ones in words', async () => {
+    const { shadow } = await chart({
+      series: [series('a', 1, [67, 'w', null, 0], 'Exercise'), series('b', 2, [1, 2, 3, 4], 'Hydration')],
+      unit: '%',
+    });
+    const headers = [...shadow.querySelectorAll('table thead th')];
+    expect(texts(headers)).toEqual(['Date', 'Exercise', 'Hydration']);
+    expect(headers.map((th) => th.getAttribute('scope'))).toEqual(['col', 'col', 'col']);
+    expect(tableRows(shadow)).toEqual([
+      [long(DATES[0]!), '67%', '1%'],
+      [long(DATES[1]!), 'Not enough contributors', '2%'],
+      [long(DATES[2]!), 'No entries', '3%'],
+      [long(DATES[3]!), '0%', '4%'],
+    ]);
+    for (const th of shadow.querySelectorAll('table tbody th')) {
+      expect(th.getAttribute('scope')).toBe('row');
+    }
+  });
+
+  it('uses the withheld text and the days unit in the table', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 'w', 4, null])], unit: 'days', withheldText: 'Hidden' });
+    expect(tableRows(shadow).map((row) => row[1])).toEqual(['1 day', 'Hidden', '4 days', 'No entries']);
+  });
+
+  it('captions the table with the chart caption', async () => {
+    const { shadow } = await chart({ caption: 'Done per day', series: [series('a', 1, [1, 2, 3, 4])] });
+    expect(text(shadow.querySelector('table caption'))).toBe('Done per day');
+  });
+});
+
+describe('tp-trend-chart states', () => {
+  it('shows "Loading chart…" and no plot while loading', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 2, 3, 4])], state: 'loading' });
+    expect(text(shadow.querySelector('.message'))).toBe('Loading chart…');
+    expect(shadow.querySelector('svg.plot')).toBeNull();
+    expect(shadow.querySelector('button')).toBeNull();
+  });
+
+  it('shows the empty text and no axes when empty', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 2, 3, 4])], state: 'empty', emptyText: 'Log a habit to see your trend.' });
+    expect(text(shadow.querySelector('.message'))).toBe('Log a habit to see your trend.');
+    expect(shadow.querySelector('svg.plot')).toBeNull();
+    expect(shadow.querySelector('.value-labels')).toBeNull();
+  });
+
+  it('defaults the empty text to "Nothing to show yet."', async () => {
+    const { shadow } = await chart({ state: 'empty' });
+    expect(text(shadow.querySelector('.message'))).toBe('Nothing to show yet.');
+  });
+
+  it('shows the empty text when ready without any series', async () => {
+    const { shadow } = await chart({});
+    expect(text(shadow.querySelector('.message'))).toBe('Nothing to show yet.');
+    expect(shadow.querySelector('svg.plot')).toBeNull();
+  });
+
+  it('shows "Chart temporarily unavailable" in the muted style', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 2, 3, 4])], state: 'unavailable' });
+    const message = shadow.querySelector('.message')!;
+    expect(text(message)).toBe('Chart temporarily unavailable');
+    expect(message.classList.contains('unavailable')).toBe(true);
+    expect(shadow.querySelector('svg.plot')).toBeNull();
+  });
+
+  it('keeps the caption visible in every state', async () => {
+    for (const state of ['loading', 'empty', 'unavailable']) {
+      const { shadow } = await chart({ caption: 'Streaks', state });
+      expect(text(shadow.querySelector('figcaption'))).toBe('Streaks');
+    }
+  });
+
+  it('renders an unknown state as ready', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 2, 3, 4])], state: 'exploded' });
+    expect(shadow.querySelector('svg.plot')).not.toBeNull();
+  });
+});
+
+describe('tp-trend-chart accessibility', () => {
+  it('names the SVG image by the visible caption', async () => {
+    const { shadow } = await chart({ caption: 'Completion rate, last 30 days', series: [series('a', 1, [1, 2, 3, 4])] });
+    const svg = shadow.querySelector('svg.plot')!;
+    expect(svg.getAttribute('role')).toBe('img');
+    const labelledBy = svg.getAttribute('aria-labelledby')!;
+    expect(text(shadow.getElementById(labelledBy))).toBe('Completion rate, last 30 days');
+  });
+});
+
+describe('tp-trend-chart styling hooks', () => {
+  it('exposes the chart, plot, legend, values-toggle and values-table parts', async () => {
+    const { shadow } = await chart({ series: [series('a', 1, [1, 2, 3, 4])] });
+    expect(shadow.querySelector('figure')?.getAttribute('part')).toBe('chart');
+    expect(shadow.querySelector('svg.plot')?.getAttribute('part')).toBe('plot');
+    expect(shadow.querySelector('ul.legend')?.getAttribute('part')).toBe('legend');
+    expect(shadow.querySelector('button')?.getAttribute('part')).toBe('values-toggle');
+    expect(shadow.querySelector('table')?.getAttribute('part')).toBe('values-table');
+  });
+});

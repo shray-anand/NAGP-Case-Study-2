@@ -1,6 +1,7 @@
 // Filter state <-> URL query for the habit pages (specs/003-habits-activity-logging data-model.md
 // section 9, FR-030) and the challenge list (specs/005-challenges-leaderboards-badges data-model.md
-// section 18, FR-025). The URL is the source of truth: each page reads its filters from it on load,
+// section 18, FR-025), and the analytics pages (specs/006-insights-manager-view data-model.md
+// section 14). The URL is the source of truth: each page reads its filters from it on load,
 // so a reload or a shared link restores the view. Unknown values fall back to the defaults, and
 // default values are left out of the URL.
 import type { ActivityType, ChallengeStatus, EntryStatus, HabitStatus } from './api/client.ts';
@@ -180,6 +181,73 @@ export function writeChallengeFilters(filters: ChallengeFilters): URLSearchParam
   if (filters.from) params.set('from', filters.from);
   if (filters.to) params.set('to', filters.to);
   if (filters.page > 1) params.set('page', String(filters.page));
+  return params;
+}
+
+export type AnalyticsRange = '7' | '30' | '90' | 'custom';
+
+/** The range choices, in the order the page offers them. */
+export const ANALYTICS_RANGES: readonly AnalyticsRange[] = ['7', '30', '90', 'custom'];
+export const DEFAULT_ANALYTICS_RANGE: AnalyticsRange = '30';
+
+/** How far back analytics go, and the longest range the service accepts (both ends counted). */
+export const ANALYTICS_MAX_DAYS_BACK = 365;
+export const ANALYTICS_MAX_RANGE_DAYS = 90;
+
+/** `/analytics` and `/manager`: the type and the range, with `from` and `to` always resolved. */
+export interface AnalyticsFilters {
+  activityType?: ActivityType;
+  range: AnalyticsRange;
+  from: string;
+  to: string;
+}
+
+/** The days a preset covers, today included: "Last 7 days" is today and the 6 before. */
+export function presetRange(range: Exclude<AnalyticsRange, 'custom'>, today: string): { from: string; to: string } {
+  return { from: addDays(today, -(Number(range) - 1)), to: today };
+}
+
+/** Whether a custom range is one the service accepts: real dates, in order, within a year back and at most 90 days. */
+export function isAllowedAnalyticsRange(from: string, to: string, today: string): boolean {
+  return (
+    isIsoDate(from) &&
+    isIsoDate(to) &&
+    from <= to &&
+    to <= today &&
+    from >= addDays(today, -ANALYTICS_MAX_DAYS_BACK) &&
+    addDays(from, ANALYTICS_MAX_RANGE_DAYS - 1) >= to
+  );
+}
+
+/**
+ * The analytics filters from the URL. A preset derives `from` and `to` from `today`; a custom range
+ * the service would refuse, or an unknown value, falls back to the default (the last 30 days, all types).
+ */
+export function readAnalyticsFilters(params: QueryParams, today: string): AnalyticsFilters {
+  const type = params.get('activityType');
+  const activityType = isActivityType(type) ? type : undefined;
+  const range = params.get('range');
+  if (range === 'custom') {
+    const from = params.get('from') ?? '';
+    const to = params.get('to') ?? '';
+    if (isAllowedAnalyticsRange(from, to, today)) {
+      return { activityType, range, from, to };
+    }
+  } else if (range === '7' || range === '30' || range === '90') {
+    return { activityType, range, ...presetRange(range, today) };
+  }
+  return { activityType, range: DEFAULT_ANALYTICS_RANGE, ...presetRange('30', today) };
+}
+
+/** The analytics filters as a query, leaving out defaults; `from` and `to` only for a custom range. */
+export function writeAnalyticsFilters(filters: AnalyticsFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.activityType) params.set('activityType', filters.activityType);
+  if (filters.range !== DEFAULT_ANALYTICS_RANGE) params.set('range', filters.range);
+  if (filters.range === 'custom') {
+    params.set('from', filters.from);
+    params.set('to', filters.to);
+  }
   return params;
 }
 

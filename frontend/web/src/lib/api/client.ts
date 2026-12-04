@@ -1,6 +1,6 @@
 // The API client (research R12): typed with the types generated from contracts/openapi/*.yaml,
 // a bearer header from the session, the 401 rule from contracts/web-routes.md, and problem
-// details parsed into ApiProblem. Identity, Habit, Event Tracking and Challenge share one request().
+// details parsed into ApiProblem. Identity, Habit, Event Tracking, Challenge and Insight share one request().
 import { goto } from '$app/navigation';
 import { session } from '#lib/session.svelte.ts';
 import { signInUrl } from '#lib/return-to.ts';
@@ -8,6 +8,7 @@ import type { components } from './generated/identity';
 import type { components as habitComponents } from './generated/habit';
 import type { components as trackingComponents } from './generated/tracking';
 import type { components as challengeComponents } from './generated/challenge';
+import type { components as insightComponents } from './generated/insight';
 
 export type Schemas = components['schemas'];
 export type SessionResponse = Schemas['Session'];
@@ -48,6 +49,16 @@ export type LeaderboardResults = ChallengeSchemas['LeaderboardResults'];
 export type TeamStanding = ChallengeSchemas['TeamStanding'];
 export type Badge = ChallengeSchemas['Badge'];
 export type BadgeCollection = ChallengeSchemas['BadgeCollection'];
+
+export type InsightSchemas = insightComponents['schemas'];
+export type MemberAnalytics = InsightSchemas['MemberAnalytics'];
+export type MemberFigure = InsightSchemas['MemberFigure'];
+export type MemberDayFigure = InsightSchemas['MemberDayFigure'];
+export type MemberActivityType = InsightSchemas['MemberActivityType'];
+export type TeamAnalytics = InsightSchemas['TeamAnalytics'];
+export type TeamFigure = InsightSchemas['TeamFigure'];
+export type TeamDayFigure = InsightSchemas['TeamDayFigure'];
+export type TeamActivityType = InsightSchemas['TeamActivityType'];
 
 /** Shown for network failures and server errors, with the correlation ID for support. */
 export const GENERIC_ERROR = 'Something went wrong. Try again.';
@@ -300,4 +311,24 @@ export const challengeApi = {
     request<Leaderboard>(`${challengePath(challengeId)}/leaderboard`, { query: { today } }),
   /** Every badge in display order, with the caller's earned dates. */
   getBadges: () => request<BadgeCollection>(`${CHALLENGES}/badges`),
+};
+
+/** The range and filter of an analytics read. `today` is the member's local date, YYYY-MM-DD. */
+export interface AnalyticsQuery {
+  today: string;
+  from: string;
+  to: string;
+  activityType?: ActivityType;
+}
+
+/**
+ * The two Insight operations (contracts/openapi/insight.yaml, specs/006-insights-manager-view
+ * contracts/web-routes.md). Neither takes a user identifier: own analytics are the caller's, and a
+ * team's are aggregates the service suppresses below 3 contributors.
+ */
+export const insightApi = {
+  getMine: (query: AnalyticsQuery) => request<MemberAnalytics>('/api/insights/me', { query: { ...query } }),
+  /** 403 for a team the caller may not read, the same for an unknown team. */
+  getTeam: (teamId: string, query: AnalyticsQuery) =>
+    request<TeamAnalytics>(`/api/insights/teams/${encodeURIComponent(teamId)}`, { query: { ...query } }),
 };

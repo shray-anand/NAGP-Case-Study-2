@@ -43,17 +43,17 @@ describe('root layout', () => {
     expect(header.textContent).toContain('admin');
     expect(header.textContent).toContain('Administration');
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Home', 'Habits', 'Challenges', 'Administration']);
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Home', 'Habits', 'Challenges', 'Analytics', 'Team view', 'Administration']);
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
 
-  it('shows an employee Home, Habits and Challenges, not Administration', () => {
+  it('shows an employee Home, Habits, Challenges and Analytics, not Team view or Administration', () => {
     session.signIn(sessionResponse({ role: 'employee' }));
 
     render(Layout, { props: { children } });
 
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Home', 'Habits', 'Challenges']);
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Home', 'Habits', 'Challenges', 'Analytics']);
   });
 
   it('signs out and replaces the history entry with sign-in', async () => {

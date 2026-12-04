@@ -75,8 +75,13 @@ register('streaks', async (ctx) => {
     expectEqual(event.detail.data.userId, member!.userId, 'userId');
     expectEqual(`${event.detail.data.currentStreak},${event.detail.data.longestStreak}`, '3,3', 'values');
     // Since slice 6, challenge-processor consumes StreakUpdated for the streak badges
-    // (specs/005-challenges-leaderboards-badges research R11).
-    expectEqual(event.rules.join(','), 'streak-updated-to-challenge-processor', 'StreakUpdated rules');
+    // (specs/005-challenges-leaderboards-badges research R11), and since slice 7 analytics-aggregator
+    // for the streak trend (specs/006-insights-manager-view research R11).
+    expectEqual(
+      [...event.rules].sort().join(','),
+      'streak-updated-to-analytics-aggregator,streak-updated-to-challenge-processor',
+      'StreakUpdated rules',
+    );
   });
 
   await ctx.step('today changed to missed: the streak reads 0, 2', async () => {

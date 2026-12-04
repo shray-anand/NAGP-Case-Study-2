@@ -52,10 +52,13 @@ class FakeTables implements TableClient {
   }
 }
 
+// The shipped tables: slice 5's, slice 6's and slice 7's two (specs/006-insights-manager-view data-model.md section 11).
+const SHIPPED = ['tracking-streaks', 'challenge-progress', 'insight-user-daily', 'insight-team-daily'];
+
 describe('ensureTables', () => {
-  it('reads tracking-streaks and challenge-progress from the shipped file', () => {
+  it('reads every shipped table from the shipped file', () => {
     const tables = readTablesFile(shippedTables);
-    assert.deepEqual(tables.map((t) => t.TableName), ['tracking-streaks', 'challenge-progress']);
+    assert.deepEqual(tables.map((t) => t.TableName), SHIPPED);
     for (const table of tables) {
       assert.equal(table.timeToLiveAttribute, 'expiresAt');
     }
@@ -64,7 +67,7 @@ describe('ensureTables', () => {
   it('creates a missing table without the TTL key in its input, then turns TTL on', async () => {
     const client = new FakeTables();
     const created = await ensureTables(client, readTablesFile(shippedTables));
-    assert.deepEqual(created, ['tracking-streaks', 'challenge-progress']);
+    assert.deepEqual(created, SHIPPED);
     const create = client.sent.find((s) => s.name === 'CreateTableCommand')!;
     assert.equal('timeToLiveAttribute' in create.input, false);
     const ttl = client.sent.find((s) => s.name === 'UpdateTimeToLiveCommand')!;
@@ -73,27 +76,24 @@ describe('ensureTables', () => {
 
   it('leaves an existing table with TTL on alone', async () => {
     const client = new FakeTables();
-    for (const name of ['tracking-streaks', 'challenge-progress']) {
+    for (const name of SHIPPED) {
       client.existing.add(name);
       client.ttlEnabled.add(name);
     }
     const created = await ensureTables(client, readTablesFile(shippedTables));
     assert.deepEqual(created, []);
-    assert.deepEqual(client.sent.map((s) => s.name), [
-      'DescribeTableCommand',
-      'DescribeTimeToLiveCommand',
-      'DescribeTableCommand',
-      'DescribeTimeToLiveCommand',
-    ]);
+    assert.deepEqual(client.sent.map((s) => s.name), SHIPPED.flatMap(() => ['DescribeTableCommand', 'DescribeTimeToLiveCommand']));
   });
 
   it('turns TTL on for an existing table that has it off', async () => {
     const client = new FakeTables();
-    client.existing.add('tracking-streaks');
-    client.existing.add('challenge-progress');
+    for (const name of SHIPPED) {
+      client.existing.add(name);
+    }
     assert.deepEqual(await ensureTables(client, readTablesFile(shippedTables)), []);
-    assert.ok(client.ttlEnabled.has('tracking-streaks'));
-    assert.ok(client.ttlEnabled.has('challenge-progress'));
+    for (const name of SHIPPED) {
+      assert.ok(client.ttlEnabled.has(name), name);
+    }
   });
 
   it('retries the TTL step when it fails right after CreateTable', async () => {
@@ -103,9 +103,11 @@ describe('ensureTables', () => {
     await ensureTables(client, readTablesFile(shippedTables), options);
     assert.ok(client.existing.has('tracking-streaks'));
     assert.ok(client.ttlEnabled.has('tracking-streaks'));
-    assert.ok(client.ttlEnabled.has('challenge-progress'));
-    // One failed and one retried call for the first table, one call for the second.
-    assert.equal(client.sent.filter((s) => s.name === 'UpdateTimeToLiveCommand').length, 3);
+    for (const name of SHIPPED) {
+      assert.ok(client.ttlEnabled.has(name), name);
+    }
+    // One failed and one retried call for the first table, one call for each other table.
+    assert.equal(client.sent.filter((s) => s.name === 'UpdateTimeToLiveCommand').length, SHIPPED.length + 1);
   });
 
   it('retries while DynamoDB is unreachable, and gives up at the deadline', async () => {
@@ -113,7 +115,7 @@ describe('ensureTables', () => {
     client.unreachableFor = 3;
     let clock = 0;
     const options = { retryDelayMs: 1000, deadlineMs: 60000, now: () => clock, sleep: async (ms: number) => void (clock += ms) };
-    assert.deepEqual(await ensureTables(client, readTablesFile(shippedTables), options), ['tracking-streaks', 'challenge-progress']);
+    assert.deepEqual(await ensureTables(client, readTablesFile(shippedTables), options), SHIPPED);
 
     const down = new FakeTables();
     down.unreachableFor = 1000;

@@ -387,7 +387,7 @@ library this slice needs is already pinned (R1).
   - **`/analytics`** (every role): the member's own figures, then "Your team" (their `team_id`,
     US4). Filters: activity type (all or one) and range (last 7, 30 or 90 days, or custom `from`
     and `to`), default last 30 days and all types, mirrored into the URL with `#lib/url-filters.ts`
-    and `goto(…, { replace: true, keepFocus: true, noScroll: true })`. Each change re-reads with a
+    and `goto(…, { replace: true, reset: false })` (SvelteKit 3; see R18). Each change re-reads with a
     250 ms debounce, and stale responses are dropped, as in slice 6.
   - **`/manager`** (managers and administrators; the system design's route name, shown as "Team
     view"): the same filters. Managers see their `managedTeamId`. Administrators choose a team
@@ -519,3 +519,123 @@ library this slice needs is already pinned (R1).
   figures only from shown buckets (R7), with the alternatives the clarification weighed.
 - **No change** to sections 3 (the two tables are already listed), 4.3 (the consumers are already
   listed) or 9.2 (`Read insight-*`; the Lambda's role covers its own tables and queue).
+
+## R18. Implementation findings
+
+Recorded during `/speckit-implement`. None of these changes a design decision or the system design;
+each narrows or clarifies a choice above.
+
+- **The aggregator reads the team table's name when an event arrives (T045, R11).**
+  `ANALYTICS_AGGREGATOR_TEAM_TABLE_NAME` is read inside `process`, not at module load, so a
+  missing value dead-letters the `ActivityLogged` it concerns instead of stopping the dispatcher,
+  which hosts every function. The dispatcher's startup check still refuses a missing dead-letter
+  queue URL, as for the other two functions; its test covers that and the registration only.
+- **Date messages:** a missing or malformed `from` or `to` gets "Choose a valid date." (R9), and a
+  range with an invalid `today` reports only `today`: the other range rules need a valid day to
+  compare against.
+- **SvelteKit 3:** `goto()` keeps focus and scroll with `reset: false`; `keepFocus` and `noScroll`
+  are deprecated. R13 and [contracts/web-routes.md](contracts/web-routes.md) now say so.
+- **`/manager` writes `team` first** in the address, then the filters, so a picker change and a
+  reload give the same address and no second `goto`.
+- **A summary with every bucket withheld** shows "Not enough contributors in this period" in place
+  of the figures, and the page shows the all-withheld message in place of the charts.
+- **`tp-trend-chart`:** each marker's title names its series ("Exercise, 12 Mar: 67%"), because a
+  chart with several series otherwise repeats the same title; in a bar chart a withheld point
+  hatches only that series' column; the values table is always in the DOM and toggled with
+  `hidden`, so a screen reader finds it the same way every time.
+- **Smoke shape checks are hand-written** (`infra/local/smoke/src/insight-client.ts`): the smoke
+  image has no YAML parser, and adding one for a check would be the only such dependency. The
+  checks mirror `insight.yaml`'s required fields and types, and `ActivityTypeListTests` in Insight
+  keeps the activity type list in step with the contract.
+- **`insights-load` reads the team as the administrator,** who reads any team (FR-009), instead of
+  making one of the members a manager mid-run: a role change needs a fresh sign-in and adds nothing
+  to what SC-002 measures.
+- **The dispatcher's `local-tables` test** pinned the two shipped tables of slice 6; it now lists
+  all four, and expects one TTL attribute per shipped table plus the test's own.
+- **Navigation:** the app's `layout.test.ts` pinned the slice 6 menus; it now expects Analytics for
+  every role and Team view for managers and administrators.
+- **T054, CI:** `.github/workflows/ci.yml` runs `dotnet test` over `TeamPulse.slnx`, which lists
+  both Insight projects, and `npm test` over every workspace, which includes
+  `@teampulse/analytics-aggregator`. Both jobs already start Testcontainers for slices 5 and 6, so
+  nothing changed there.
+- **T055, the dispatcher boundary (FR-020):** `git diff main -- infra/local/event-dispatcher`
+  touches `Dockerfile`, `package.json`, `src/functions.ts` (one `FUNCTIONS` entry, two lines) and
+  three files in `test/`. `delivery.ts`, `put-events.ts`, `routing.ts`, `dead-letters.ts`,
+  `server.ts` and the scheduling code are unchanged. Merge points with slice 8, all additions:
+  the `FUNCTIONS` map, `contracts/events/routing.json`, the dispatcher's environment in
+  `compose.yaml`, `infra/local/elasticmq/elasticmq.conf` and the root `package.json`'s workspaces.
+- **Two stacks on one Docker daemon share the build cache.** Slice 8's worktree runs its own
+  Compose project (`teampulse-s8`) on the same WSL daemon. After a `docker compose up --build`
+  here, `teampulse-notification:local` held slice 8's notification worker (it asked for
+  `Queue__Url` and restarted in a loop), although this tree's notification service is the slice 2
+  skeleton. `docker compose build --no-cache` gave the right image. While both branches are built
+  side by side, rebuild with `--no-cache` before a smoke run, and check that the notification
+  service is healthy. The merge removes the problem.
+- **The `streaks` smoke check pinned `StreakUpdated`'s matched rules** to `challenge-processor`
+  alone. It now expects both rules, sorted, since this slice adds
+  `streak-updated-to-analytics-aggregator`.
+- **`insights-load` changes while measuring (T051, T057):**
+  - **Habits are created one at a time.** Ten members creating habits at once on a fresh database
+    made Habit answer `500`: habit creation runs in a serializable transaction (slice 4), and its
+    retries on `40001` ran out. That is slice 4's Habit service, unchanged here, and is left for the
+    slice that next changes Habit. Only the logging burst is measured.
+  - **The first habit gets a 30 s client timeout,** as the logs already had: Habit's first request
+    after a fresh start took more than 10 s.
+  - **A failed or timed-out read while polling counts as "not shown yet"** instead of rejecting: a
+    rejection from the team poll, which runs beside the members' polls, escaped its step and stopped
+    the run. The number of such reads is printed.
+  - **A warm-up log comes first, unmeasured,** from a member of another team. On a fresh stack the
+    first logs meet every component cold, and the first burst took about 14 s at p95 even with 5
+    members, while later bursts of three logs took 1.2-1.8 s. SC-001 and SC-002 are about a running
+    system.
+  - **The seeding step waits up to 3 minutes:** 178 seeded events take every consumer's writes, and
+    they were all counted after 77 s. It is setup for SC-008, not a measurement.
+- **SC-001 and SC-002 on DynamoDB Local (R12's risk):** with the warm-up, ten members of one team
+  logging the same type at once saw their own day after 11.5 s at p50 and 14.5 s at p95, and the
+  team bucket 6.6 s after its third log; the later buckets of three logs took 1.2-1.5 s. Every member
+  was counted, nothing was dead-lettered, and no read failed. The cause is the hot item R12 named:
+  each `ActivityLogged` updates the team's bucket in the same transaction as the member's own items
+  (the module's processed-event record must commit with both, D21), so ten transactions on one item
+  run one after another on DynamoDB Local, with conflict retries, and the member's own figures wait
+  behind the bucket. As R12 decided, the check isn't tuned; slice 9 measures the AWS figure, where a
+  transaction takes milliseconds. If AWS misses it too, the fix is to update the bucket in a second
+  transaction with its own processed record, which keeps exactly-once counting and frees the
+  member's own items from the hot item.
+- **The `api` smoke check after a fresh start:** each service builds its OpenAPI document on the
+  first request, which took 7.8 s on the busy machine, over the check's 5 s. `api` and
+  `correlation` passed when rerun.
+- **Load from a whole-solution `dotnet test`:** two timing checks failed once, while every test
+  assembly started containers at the same time, and passed on their own:
+  - Insight's `An_unreachable_user_store_is_503_within_the_timeout` measured the test host's
+    start with the request. The test now starts the host before the stopwatch.
+  - Habit's `A_restart_publishes_the_waiting_rows_with_their_original_event_ids` (slice 4,
+    unchanged here) saw 1 of 3 rows within its 10 s. It passed on rerun, 143 of 143.
+  - Likewise one `npm test` run cancelled the streak processor's redelivery suite when DynamoDB
+    Local's port wasn't bound within 60 s; it passed 40 of 40 on rerun.
+
+### Results (T057, T058)
+
+- **.NET:** `dotnet build`, no warnings. `dotnet test`: 851 tests, 849 passed in the full run, and
+  the two timing failures above passed on rerun (Insight 91 of 91, Habit 143 of 143).
+- **Node:** `npm run build` and `npm run lint` clean. `npm test`: ui-components 165,
+  web 286, lambda-shared 26, streak-processor 40, challenge-processor 87, analytics-aggregator 59,
+  event-dispatcher 90, all passing (web after the navigation test update, streak-processor on
+  rerun).
+- **Stack:** `docker compose build --no-cache` (see the build cache finding), then
+  `docker compose up -d --wait` on a reset stack: every service healthy; the dispatcher loads 8
+  routing rules and creates `insight-user-daily` and `insight-team-daily`.
+- **`smoke` (all):** `insights` 16 of 16, `streaks` 11, `challenges` 25, and every other check
+  passing; `api` and `correlation` on rerun (see above). Slice 8's stack was running beside this
+  one throughout, which is why the machine was busy.
+- **`smoke insights-load`** on a reset stack, default 10 members: SC-008 passes (90-day reads at p95
+  320 ms for all types and 60 ms for one, team reads 21 ms and 18 ms); SC-001 and SC-002 miss as
+  described above. The dispatcher's memory peaked at 64 MiB of its 192 MiB limit, which stays
+  (T054).
+- **Quickstart (T058),** on a reset stack: steps 1 to 5 as written. The accounts and the logs of
+  steps 2.1 and 3.1 were made through the API; the pages were checked in a browser for each role:
+  the member's own figures and filters (including the address and a reload), the change to missed,
+  the custom range limits, the manager's team view with the withheld types hatched, the employee
+  sent from `/manager` to `/analytics`, the one-person team withheld, and the administrator's team
+  picker. The API refusals and the empty dead-letter queue matched too. The 10-minute human timing
+  of SC-010 wasn't taken, since the setup was scripted. Nothing in quickstart.md needed fixing,
+  except that section 6 now mentions the warm-up and points here.

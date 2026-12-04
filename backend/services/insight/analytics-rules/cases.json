@@ -1,0 +1,412 @@
+{
+  "$comment": "The analytics rules' cases (README.md, specs/006-insights-manager-view data-model.md section 6). The aggregator checks runs and member days against `members`; the Insight service checks the trend, completion rates and the team aggregate policy. Expectations are worked out by hand.",
+  "members": [
+    {
+      "name": "one done day",
+      "habits": [{ "habitId": "h1", "activityType": "exercise" }],
+      "changes": [{ "habitId": "h1", "date": "2026-03-10", "status": "done" }],
+      "range": { "from": "2026-03-08", "to": "2026-03-12" },
+      "expected": {
+        "runs": { "h1": ["2026-03-10/2026-03-10"] },
+        "days": [{ "date": "2026-03-10", "activityType": "exercise", "done": 1, "missed": 0 }],
+        "trend": [{ "activityType": "exercise", "date": "2026-03-10", "streak": 1 }],
+        "longestRunInRange": { "exercise": 1 },
+        "bestStreak": { "exercise": 1 }
+      }
+    },
+    {
+      "name": "done, then corrected to missed",
+      "habits": [{ "habitId": "h1", "activityType": "exercise" }],
+      "changes": [
+        { "habitId": "h1", "date": "2026-03-10", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-10", "status": "missed" }
+      ],
+      "range": { "from": "2026-03-08", "to": "2026-03-12" },
+      "expected": {
+        "runs": { "h1": [] },
+        "days": [{ "date": "2026-03-10", "activityType": "exercise", "done": 0, "missed": 1 }],
+        "trend": [],
+        "longestRunInRange": { "exercise": 0 },
+        "bestStreak": { "exercise": 0 }
+      }
+    },
+    {
+      "name": "missed, then corrected to done",
+      "habits": [{ "habitId": "h1", "activityType": "exercise" }],
+      "changes": [
+        { "habitId": "h1", "date": "2026-03-10", "status": "missed" },
+        { "habitId": "h1", "date": "2026-03-10", "status": "done" }
+      ],
+      "range": { "from": "2026-03-08", "to": "2026-03-12" },
+      "expected": {
+        "runs": { "h1": ["2026-03-10/2026-03-10"] },
+        "days": [{ "date": "2026-03-10", "activityType": "exercise", "done": 1, "missed": 0 }],
+        "trend": [{ "activityType": "exercise", "date": "2026-03-10", "streak": 1 }],
+        "longestRunInRange": { "exercise": 1 },
+        "bestStreak": { "exercise": 1 }
+      }
+    },
+    {
+      "name": "a newer change with the same status counts once",
+      "habits": [{ "habitId": "h1", "activityType": "exercise" }],
+      "changes": [
+        { "habitId": "h1", "date": "2026-03-10", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-10", "status": "done" }
+      ],
+      "range": { "from": "2026-03-10", "to": "2026-03-10" },
+      "expected": {
+        "runs": { "h1": ["2026-03-10/2026-03-10"] },
+        "days": [{ "date": "2026-03-10", "activityType": "exercise", "done": 1, "missed": 0 }],
+        "trend": [{ "activityType": "exercise", "date": "2026-03-10", "streak": 1 }],
+        "longestRunInRange": { "exercise": 1 },
+        "bestStreak": { "exercise": 1 }
+      }
+    },
+    {
+      "name": "two habits of one type on one day",
+      "habits": [
+        { "habitId": "h1", "activityType": "exercise" },
+        { "habitId": "h2", "activityType": "exercise" }
+      ],
+      "changes": [
+        { "habitId": "h1", "date": "2026-03-09", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-10", "status": "done" },
+        { "habitId": "h2", "date": "2026-03-10", "status": "done" },
+        { "habitId": "h2", "date": "2026-03-11", "status": "missed" }
+      ],
+      "range": { "from": "2026-03-08", "to": "2026-03-12" },
+      "expected": {
+        "runs": { "h1": ["2026-03-09/2026-03-10"], "h2": ["2026-03-10/2026-03-10"] },
+        "days": [
+          { "date": "2026-03-09", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-10", "activityType": "exercise", "done": 2, "missed": 0 },
+          { "date": "2026-03-11", "activityType": "exercise", "done": 0, "missed": 1 }
+        ],
+        "trend": [
+          { "activityType": "exercise", "date": "2026-03-09", "streak": 1 },
+          { "activityType": "exercise", "date": "2026-03-10", "streak": 2 }
+        ],
+        "longestRunInRange": { "exercise": 2 },
+        "bestStreak": { "exercise": 2 }
+      }
+    },
+    {
+      "name": "a backfilled day joins two runs",
+      "habits": [{ "habitId": "h1", "activityType": "exercise" }],
+      "changes": [
+        { "habitId": "h1", "date": "2026-03-08", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-09", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-11", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-12", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-10", "status": "done" }
+      ],
+      "range": { "from": "2026-03-08", "to": "2026-03-12" },
+      "expected": {
+        "runs": { "h1": ["2026-03-08/2026-03-12"] },
+        "days": [
+          { "date": "2026-03-08", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-09", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-10", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-11", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-12", "activityType": "exercise", "done": 1, "missed": 0 }
+        ],
+        "trend": [
+          { "activityType": "exercise", "date": "2026-03-08", "streak": 1 },
+          { "activityType": "exercise", "date": "2026-03-09", "streak": 2 },
+          { "activityType": "exercise", "date": "2026-03-10", "streak": 3 },
+          { "activityType": "exercise", "date": "2026-03-11", "streak": 4 },
+          { "activityType": "exercise", "date": "2026-03-12", "streak": 5 }
+        ],
+        "longestRunInRange": { "exercise": 5 },
+        "bestStreak": { "exercise": 5 }
+      }
+    },
+    {
+      "name": "a missed day splits a run",
+      "habits": [{ "habitId": "h1", "activityType": "exercise" }],
+      "changes": [
+        { "habitId": "h1", "date": "2026-03-08", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-09", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-10", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-11", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-12", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-10", "status": "missed" }
+      ],
+      "longestStreaks": { "h1": 5 },
+      "range": { "from": "2026-03-08", "to": "2026-03-12" },
+      "expected": {
+        "runs": { "h1": ["2026-03-08/2026-03-09", "2026-03-11/2026-03-12"] },
+        "days": [
+          { "date": "2026-03-08", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-09", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-10", "activityType": "exercise", "done": 0, "missed": 1 },
+          { "date": "2026-03-11", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-12", "activityType": "exercise", "done": 1, "missed": 0 }
+        ],
+        "trend": [
+          { "activityType": "exercise", "date": "2026-03-08", "streak": 1 },
+          { "activityType": "exercise", "date": "2026-03-09", "streak": 2 },
+          { "activityType": "exercise", "date": "2026-03-11", "streak": 1 },
+          { "activityType": "exercise", "date": "2026-03-12", "streak": 2 }
+        ],
+        "longestRunInRange": { "exercise": 2 },
+        "bestStreak": { "exercise": 5 }
+      }
+    },
+    {
+      "name": "a missed end day shrinks a run",
+      "habits": [{ "habitId": "h1", "activityType": "exercise" }],
+      "changes": [
+        { "habitId": "h1", "date": "2026-03-08", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-09", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-10", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-10", "status": "missed" }
+      ],
+      "range": { "from": "2026-03-08", "to": "2026-03-10" },
+      "expected": {
+        "runs": { "h1": ["2026-03-08/2026-03-09"] },
+        "days": [
+          { "date": "2026-03-08", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-09", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-10", "activityType": "exercise", "done": 0, "missed": 1 }
+        ],
+        "trend": [
+          { "activityType": "exercise", "date": "2026-03-08", "streak": 1 },
+          { "activityType": "exercise", "date": "2026-03-09", "streak": 2 }
+        ],
+        "longestRunInRange": { "exercise": 2 },
+        "bestStreak": { "exercise": 2 }
+      }
+    },
+    {
+      "name": "a run that starts before the range",
+      "habits": [{ "habitId": "h1", "activityType": "exercise" }],
+      "changes": [
+        { "habitId": "h1", "date": "2026-03-01", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-02", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-03", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-04", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-05", "status": "done" },
+        { "habitId": "h1", "date": "2026-03-06", "status": "done" }
+      ],
+      "longestStreaks": { "h1": 9 },
+      "range": { "from": "2026-03-04", "to": "2026-03-08" },
+      "expected": {
+        "runs": { "h1": ["2026-03-01/2026-03-06"] },
+        "days": [
+          { "date": "2026-03-01", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-02", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-03", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-04", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-05", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-06", "activityType": "exercise", "done": 1, "missed": 0 }
+        ],
+        "trend": [
+          { "activityType": "exercise", "date": "2026-03-04", "streak": 4 },
+          { "activityType": "exercise", "date": "2026-03-05", "streak": 5 },
+          { "activityType": "exercise", "date": "2026-03-06", "streak": 6 }
+        ],
+        "longestRunInRange": { "exercise": 6 },
+        "bestStreak": { "exercise": 9 }
+      }
+    },
+    {
+      "name": "a day of another type",
+      "habits": [
+        { "habitId": "h1", "activityType": "exercise" },
+        { "habitId": "h2", "activityType": "sleep" }
+      ],
+      "changes": [
+        { "habitId": "h1", "date": "2026-03-10", "status": "done" },
+        { "habitId": "h2", "date": "2026-03-10", "status": "done" },
+        { "habitId": "h2", "date": "2026-03-11", "status": "done" }
+      ],
+      "range": { "from": "2026-03-10", "to": "2026-03-11" },
+      "expected": {
+        "runs": { "h1": ["2026-03-10/2026-03-10"], "h2": ["2026-03-10/2026-03-11"] },
+        "days": [
+          { "date": "2026-03-10", "activityType": "exercise", "done": 1, "missed": 0 },
+          { "date": "2026-03-10", "activityType": "sleep", "done": 1, "missed": 0 },
+          { "date": "2026-03-11", "activityType": "sleep", "done": 1, "missed": 0 }
+        ],
+        "trend": [
+          { "activityType": "exercise", "date": "2026-03-10", "streak": 1 },
+          { "activityType": "sleep", "date": "2026-03-10", "streak": 1 },
+          { "activityType": "sleep", "date": "2026-03-11", "streak": 2 }
+        ],
+        "longestRunInRange": { "exercise": 1, "sleep": 2 },
+        "bestStreak": { "exercise": 1, "sleep": 2 }
+      }
+    },
+    {
+      "name": "a completion with no entries",
+      "habits": [{ "habitId": "h1", "activityType": "exercise" }],
+      "changes": [],
+      "completions": [{ "habitId": "h1", "date": "2026-03-10" }],
+      "range": { "from": "2026-03-10", "to": "2026-03-10" },
+      "expected": {
+        "runs": { "h1": [] },
+        "days": [{ "date": "2026-03-10", "activityType": "exercise", "done": 0, "missed": 0, "completed": 1 }],
+        "trend": [],
+        "longestRunInRange": { "exercise": 0 },
+        "bestStreak": { "exercise": 0 }
+      }
+    }
+  ],
+  "rates": [
+    { "done": 0, "missed": 0, "expected": null },
+    { "done": 1, "missed": 0, "expected": 100 },
+    { "done": 0, "missed": 1, "expected": 0 },
+    { "done": 1, "missed": 1, "expected": 50 },
+    { "done": 1, "missed": 2, "expected": 33 },
+    { "done": 2, "missed": 1, "expected": 67 },
+    { "done": 1, "missed": 7, "expected": 13 },
+    { "done": 3, "missed": 5, "expected": 38 },
+    { "done": 5, "missed": 2, "expected": 71 },
+    { "done": 1, "missed": 199, "expected": 1 },
+    { "done": 199, "missed": 1, "expected": 100 }
+  ],
+  "policy": [
+    {
+      "name": "2 against 3 contributors",
+      "buckets": [
+        { "date": "2026-03-10", "activityType": "exercise", "contributors": ["a", "b", "c"], "done": 3, "missed": 1 },
+        { "date": "2026-03-10", "activityType": "hydration", "contributors": ["a", "b"], "done": 2, "missed": 0 }
+      ],
+      "range": { "from": "2026-03-10", "to": "2026-03-10" },
+      "expected": {
+        "total": { "contributors": 3, "done": 3, "missed": 1, "completionRate": 75 },
+        "days": [{ "date": "2026-03-10", "contributors": 3, "done": 3, "missed": 1, "completionRate": 75 }],
+        "activityTypes": {
+          "exercise": {
+            "total": { "contributors": 3, "done": 3, "missed": 1, "completionRate": 75 },
+            "days": [{ "date": "2026-03-10", "contributors": 3, "done": 3, "missed": 1, "completionRate": 75 }]
+          }
+        }
+      }
+    },
+    {
+      "name": "all types combine a shown and a withheld type (quickstart section 3)",
+      "buckets": [
+        { "date": "2026-03-10", "activityType": "exercise", "contributors": ["m1", "m2", "m3"], "done": 3, "missed": 0 },
+        { "date": "2026-03-10", "activityType": "sleep", "contributors": ["m1"], "done": 0, "missed": 1 }
+      ],
+      "range": { "from": "2026-03-10", "to": "2026-03-10" },
+      "expected": {
+        "total": { "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 },
+        "days": [{ "date": "2026-03-10", "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 }],
+        "activityTypes": {
+          "exercise": {
+            "total": { "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 },
+            "days": [{ "date": "2026-03-10", "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 }]
+          }
+        }
+      }
+    },
+    {
+      "name": "a range total over shown and withheld days",
+      "buckets": [
+        { "date": "2026-03-10", "activityType": "exercise", "contributors": ["a", "b", "c"], "done": 2, "missed": 1 },
+        { "date": "2026-03-11", "activityType": "exercise", "contributors": ["a", "b"], "done": 2, "missed": 0 },
+        { "date": "2026-03-12", "activityType": "exercise", "contributors": ["a", "b", "d"], "done": 3, "missed": 0 }
+      ],
+      "range": { "from": "2026-03-10", "to": "2026-03-12" },
+      "expected": {
+        "total": { "contributors": 4, "done": 5, "missed": 1, "completionRate": 83 },
+        "days": [
+          { "date": "2026-03-10", "contributors": 3, "done": 2, "missed": 1, "completionRate": 67 },
+          { "date": "2026-03-11", "withheld": true },
+          { "date": "2026-03-12", "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 }
+        ],
+        "activityTypes": {
+          "exercise": {
+            "total": { "contributors": 4, "done": 5, "missed": 1, "completionRate": 83 },
+            "days": [
+              { "date": "2026-03-10", "contributors": 3, "done": 2, "missed": 1, "completionRate": 67 },
+              { "date": "2026-03-11", "withheld": true },
+              { "date": "2026-03-12", "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "a member is counted once across two days",
+      "buckets": [
+        { "date": "2026-03-10", "activityType": "exercise", "contributors": ["a", "b", "c"], "done": 3, "missed": 0 },
+        { "date": "2026-03-11", "activityType": "exercise", "contributors": ["a", "b", "c"], "done": 2, "missed": 1 }
+      ],
+      "range": { "from": "2026-03-10", "to": "2026-03-11" },
+      "expected": {
+        "total": { "contributors": 3, "done": 5, "missed": 1, "completionRate": 83 },
+        "days": [
+          { "date": "2026-03-10", "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 },
+          { "date": "2026-03-11", "contributors": 3, "done": 2, "missed": 1, "completionRate": 67 }
+        ],
+        "activityTypes": {
+          "exercise": {
+            "total": { "contributors": 3, "done": 5, "missed": 1, "completionRate": 83 },
+            "days": [
+              { "date": "2026-03-10", "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 },
+              { "date": "2026-03-11", "contributors": 3, "done": 2, "missed": 1, "completionRate": 67 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "an empty range",
+      "buckets": [],
+      "range": { "from": "2026-03-10", "to": "2026-03-11" },
+      "expected": {
+        "total": { "withheld": true },
+        "days": [
+          { "date": "2026-03-10", "withheld": true },
+          { "date": "2026-03-11", "withheld": true }
+        ],
+        "activityTypes": {}
+      }
+    },
+    {
+      "name": "a day across two shown types",
+      "buckets": [
+        { "date": "2026-03-10", "activityType": "exercise", "contributors": ["a", "b", "c"], "done": 3, "missed": 0 },
+        { "date": "2026-03-10", "activityType": "sleep", "contributors": ["c", "d", "e"], "done": 1, "missed": 2 }
+      ],
+      "range": { "from": "2026-03-10", "to": "2026-03-10" },
+      "expected": {
+        "total": { "contributors": 5, "done": 4, "missed": 2, "completionRate": 67 },
+        "days": [{ "date": "2026-03-10", "contributors": 5, "done": 4, "missed": 2, "completionRate": 67 }],
+        "activityTypes": {
+          "exercise": {
+            "total": { "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 },
+            "days": [{ "date": "2026-03-10", "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 }]
+          },
+          "sleep": {
+            "total": { "contributors": 3, "done": 1, "missed": 2, "completionRate": 33 },
+            "days": [{ "date": "2026-03-10", "contributors": 3, "done": 1, "missed": 2, "completionRate": 33 }]
+          }
+        }
+      }
+    },
+    {
+      "name": "a filter selects one type",
+      "buckets": [
+        { "date": "2026-03-10", "activityType": "exercise", "contributors": ["a", "b", "c"], "done": 3, "missed": 0 },
+        { "date": "2026-03-10", "activityType": "sleep", "contributors": ["a", "b", "c"], "done": 0, "missed": 3 }
+      ],
+      "range": { "from": "2026-03-10", "to": "2026-03-10" },
+      "activityType": "exercise",
+      "expected": {
+        "total": { "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 },
+        "days": [{ "date": "2026-03-10", "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 }],
+        "activityTypes": {
+          "exercise": {
+            "total": { "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 },
+            "days": [{ "date": "2026-03-10", "contributors": 3, "done": 3, "missed": 0, "completionRate": 100 }]
+          }
+        }
+      }
+    }
+  ]
+}

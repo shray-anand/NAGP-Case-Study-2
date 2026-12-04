@@ -81,16 +81,18 @@ describe('routing targets', () => {
   });
 });
 
-describe('the shipped routing file (specs/005-challenges-leaderboards-badges research R11)', () => {
+describe('the shipped routing file (specs/005-challenges-leaderboards-badges and specs/006-insights-manager-view research R11)', () => {
   const shipped = loadRouting(shippedRouting);
   const env = {
     STREAK_PROCESSOR_DEAD_LETTER_QUEUE_URL: 'http://elasticmq:9324/000000000000/streak-processor-dlq',
     CHALLENGE_PROCESSOR_DEAD_LETTER_QUEUE_URL: 'http://elasticmq:9324/000000000000/challenge-processor-dlq',
+    ANALYTICS_AGGREGATOR_DEAD_LETTER_QUEUE_URL: 'http://elasticmq:9324/000000000000/analytics-aggregator-dlq',
   };
 
-  it('targets both functions, and starts with challenge-processor registered', () => {
-    assert.deepEqual(lambdaTargets(shipped), ['streak-processor', 'challenge-processor']);
+  it('targets the three functions, each registered', () => {
+    assert.deepEqual(lambdaTargets(shipped), ['streak-processor', 'challenge-processor', 'analytics-aggregator']);
     assert.ok(FUNCTIONS.has('challenge-processor'));
+    assert.ok(FUNCTIONS.has('analytics-aggregator'));
     assert.deepEqual(checkTargets(shipped, FUNCTIONS, env), []);
   });
 
@@ -101,9 +103,18 @@ describe('the shipped routing file (specs/005-challenges-leaderboards-badges res
     ]);
   });
 
+  it('refuses a missing ANALYTICS_AGGREGATOR_DEAD_LETTER_QUEUE_URL', () => {
+    const { ANALYTICS_AGGREGATOR_DEAD_LETTER_QUEUE_URL: _missing, ...withoutAggregator } = env;
+    assert.deepEqual(checkTargets(shipped, FUNCTIONS, withoutAggregator), [
+      'ANALYTICS_AGGREGATOR_DEAD_LETTER_QUEUE_URL is required for routing target "analytics-aggregator"',
+    ]);
+  });
+
+  // ANALYTICS_AGGREGATOR_TEAM_TABLE_NAME is read when an event arrives, not at import (research R18):
+  // a missing value dead-letters ActivityLogged (backend/lambdas/analytics-aggregator test/telemetry.test.ts).
   it('imports the real handler of every target', async () => {
     const handlers = await loadHandlers(shipped, FUNCTIONS);
-    assert.deepEqual([...handlers.keys()], ['streak-processor', 'challenge-processor']);
+    assert.deepEqual([...handlers.keys()], ['streak-processor', 'challenge-processor', 'analytics-aggregator']);
     for (const handler of handlers.values()) {
       assert.equal(typeof handler, 'function');
     }
