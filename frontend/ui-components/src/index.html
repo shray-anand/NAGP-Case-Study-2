@@ -51,6 +51,11 @@
         grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
         align-items: start;
       }
+      .charts {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr));
+        align-items: start;
+      }
       figcaption {
         color: var(--tp-color-text-muted);
         font-size: var(--tp-font-size-sm);
@@ -81,6 +86,9 @@
 
     <h2>tp-badge</h2>
     <div class="row cards" id="badge-collection"></div>
+
+    <h2>tp-trend-chart</h2>
+    <div class="row charts" id="trend-charts"></div>
 
     <script type="module">
       // Values 0, 35, 100 and an out-of-range 150 (shown clamped to 100), in all three sizes.
@@ -210,6 +218,54 @@
         const badge = document.createElement('tp-badge');
         Object.assign(badge, props);
         badgeCollection.append(badge);
+      }
+
+      // tp-trend-chart: five series over 30 days, one with gaps (no entries) and withheld points,
+      // a bar chart in percent, a streak chart in days, and each state.
+      const trendCharts = document.getElementById('trend-charts');
+      const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 2, 1 + i)).toISOString().slice(0, 10));
+      const wave = (base, swing, phase) => days.map((date, i) => ({ date, value: Math.round(base + swing * Math.sin(i / 4 + phase)) }));
+      const fiveTypes = [
+        { id: 'exercise', label: 'Exercise', colorIndex: 1, points: wave(70, 20, 0) },
+        { id: 'hydration', label: 'Hydration', colorIndex: 2, points: wave(55, 25, 1.2) },
+        {
+          id: 'sleep',
+          label: 'Sleep',
+          colorIndex: 3,
+          points: wave(40, 15, 2.4).map((point, i) =>
+            i === 6 || i === 7 || i === 18 ? { ...point, value: null } : i >= 11 && i <= 13 ? { ...point, value: null, withheld: true } : point,
+          ),
+        },
+        { id: 'mindfulness', label: 'Mindfulness', colorIndex: 4, points: wave(25, 12, 3.6) },
+        { id: 'nutrition', label: 'Nutrition', colorIndex: 5, points: wave(85, 10, 4.8) },
+      ];
+      const week = days.slice(-7);
+      const weekly = (values, withheldAt) =>
+        week.map((date, i) => (i === withheldAt ? { date, value: null, withheld: true } : { date, value: values[i] }));
+      for (const props of [
+        { caption: 'Completion rate by activity type, last 30 days', series: fiveTypes, max: 100, unit: '%' },
+        {
+          caption: 'Team completion rate, last 7 days',
+          kind: 'bar',
+          max: 100,
+          unit: '%',
+          series: [
+            { id: 'exercise', label: 'Exercise', colorIndex: 1, points: weekly([60, 72, 0, 80, 55, 90, 67], -1) },
+            { id: 'sleep', label: 'Sleep', colorIndex: 3, points: weekly([40, null, 45, 50, 38, 61, 44], 4) },
+          ],
+        },
+        {
+          caption: 'Longest streak, last 7 days',
+          unit: 'days',
+          series: [{ id: 'streak', label: 'Streak', colorIndex: 2, points: weekly([1, 2, 3, null, 1, 2, 3], -1) }],
+        },
+        { caption: 'Completion rate, loading', state: 'loading' },
+        { caption: 'Completion rate, empty', state: 'empty', emptyText: 'Log a habit to see your trend here.' },
+        { caption: 'Completion rate, unavailable', state: 'unavailable' },
+      ]) {
+        const trend = document.createElement('tp-trend-chart');
+        Object.assign(trend, props);
+        trendCharts.append(trend);
       }
     </script>
   </body>

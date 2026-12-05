@@ -2,8 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVITY_TYPE_LABELS, ACTIVITY_TYPES, activityTypeLabel } from '#lib/activity-types.ts';
 import {
+  ANALYTICS_RANGES,
   CHALLENGE_STATUSES,
+  DEFAULT_ANALYTICS_RANGE,
   DEFAULT_CHALLENGE_STATUSES,
+  readAnalyticsFilters,
+  writeAnalyticsFilters,
+  type AnalyticsFilters,
   readChallengeFilters,
   readHabitFilters,
   readHistoryFilters,
@@ -136,5 +141,56 @@ describe('challenge list filters (specs/005 FR-025)', () => {
         }
       }
     }
+  });
+});
+
+// specs/006-insights-manager-view data-model.md section 14 AppAnalyticsState, contracts/web-routes.md "Filters".
+describe('analytics filters', () => {
+  it('defaults to the last 30 days, all types', () => {
+    expect(DEFAULT_ANALYTICS_RANGE).toBe('30');
+    expect(readAnalyticsFilters(params(''), TODAY)).toEqual({ activityType: undefined, range: '30', from: '2026-10-30', to: TODAY });
+    expect(writeAnalyticsFilters(readAnalyticsFilters(params(''), TODAY)).toString()).toBe('');
+  });
+
+  it('derives from and to from today for each preset, today included', () => {
+    expect(readAnalyticsFilters(params('range=7'), TODAY)).toMatchObject({ range: '7', from: '2026-11-22', to: TODAY });
+    expect(readAnalyticsFilters(params('range=90'), TODAY)).toMatchObject({ range: '90', from: '2026-08-31', to: TODAY });
+    expect(readAnalyticsFilters(params('range=90'), '2026-12-04')).toMatchObject({ from: '2026-09-06', to: '2026-12-04' });
+  });
+
+  it('round-trips every range, with and without a type', () => {
+    for (const range of ANALYTICS_RANGES) {
+      for (const activityType of [undefined, ...ACTIVITY_TYPES]) {
+        const dates = range === 'custom' ? { from: '2026-10-01', to: '2026-11-15' } : readAnalyticsFilters(params(`range=${range}`), TODAY);
+        const filters: AnalyticsFilters = { activityType, range, from: dates.from, to: dates.to };
+        expect(readAnalyticsFilters(writeAnalyticsFilters(filters), TODAY)).toEqual(filters);
+      }
+    }
+  });
+
+  it('writes from and to only for a custom range', () => {
+    expect(writeAnalyticsFilters({ range: '7', from: '2026-11-22', to: TODAY, activityType: 'sleep' }).toString()).toBe('activityType=sleep&range=7');
+    expect(writeAnalyticsFilters({ range: 'custom', from: '2026-11-01', to: '2026-11-10' }).toString()).toBe('range=custom&from=2026-11-01&to=2026-11-10');
+  });
+
+  it('falls back to the default for unknown or out-of-bounds values', () => {
+    const fallback = { range: '30', from: '2026-10-30', to: TODAY };
+    for (const search of [
+      'range=14',
+      'range=custom',
+      'range=custom&from=2026-11-10&to=2026-11-01',
+      'range=custom&from=2026-11-01&to=2026-11-29',
+      'range=custom&from=2025-11-27&to=2025-12-01',
+      'range=custom&from=2026-08-29&to=2026-11-27',
+      'range=custom&from=2026-02-30&to=2026-03-01',
+    ]) {
+      expect(readAnalyticsFilters(params(search), TODAY), search).toMatchObject(fallback);
+    }
+    expect(readAnalyticsFilters(params('activityType=yoga'), TODAY).activityType).toBeUndefined();
+  });
+
+  it('accepts a custom range of exactly 90 days and one starting 365 days back', () => {
+    expect(readAnalyticsFilters(params('range=custom&from=2026-08-31&to=2026-11-28'), TODAY)).toMatchObject({ range: 'custom', from: '2026-08-31' });
+    expect(readAnalyticsFilters(params('range=custom&from=2025-11-28&to=2025-12-31'), TODAY)).toMatchObject({ range: 'custom', from: '2025-11-28' });
   });
 });

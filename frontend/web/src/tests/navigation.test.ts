@@ -5,18 +5,30 @@ import { linksFor } from '#lib/navigation.ts';
 const labels = (role: Parameters<typeof linksFor>[0]) => linksFor(role).map((link) => link.label);
 
 describe('navigation', () => {
-  it('gives employees and managers Home, Habits and Challenges', () => {
-    expect(labels('employee')).toEqual(['Home', 'Habits', 'Challenges']);
-    expect(labels('manager')).toEqual(['Home', 'Habits', 'Challenges']);
+  it('gives employees Home, Habits, Challenges and Analytics', () => {
+    expect(labels('employee')).toEqual(['Home', 'Habits', 'Challenges', 'Analytics']);
   });
 
-  it('gives administrators Home, Habits, Challenges and Administration', () => {
+  it('gives managers the team view after Analytics (specs/006 contracts/web-routes.md)', () => {
+    expect(labels('manager')).toEqual(['Home', 'Habits', 'Challenges', 'Analytics', 'Team view']);
+  });
+
+  it('gives administrators every link, Administration last', () => {
     expect(linksFor('admin')).toEqual([
       { href: '/', label: 'Home' },
       { href: '/habits', label: 'Habits' },
       { href: '/challenges', label: 'Challenges' },
+      { href: '/analytics', label: 'Analytics' },
+      { href: '/manager', label: 'Team view' },
       { href: '/admin', label: 'Administration' },
     ]);
+  });
+
+  it('puts Analytics right after Challenges for every role (specs/006 contracts/web-routes.md)', () => {
+    for (const role of ['employee', 'manager', 'admin'] as const) {
+      const list = labels(role);
+      expect(list.indexOf('Analytics')).toBe(list.indexOf('Challenges') + 1);
+    }
   });
 
   it('puts Challenges right after Habits for every role (specs/005 contracts/web-routes.md)', () => {

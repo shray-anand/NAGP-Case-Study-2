@@ -31,17 +31,23 @@ describe('routing file', () => {
     const router = loadRouting(shippedRouting);
     const lambda = (fn: string) => [{ type: 'lambda', function: fn }];
     // Slice 5's rule unchanged (specs/004-event-pipeline-streaks data-model.md section 6), then the
-    // four challenge-processor rules (specs/005-challenges-leaderboards-badges data-model.md section 15).
+    // four challenge-processor rules (specs/005-challenges-leaderboards-badges data-model.md section 15),
+    // then the three analytics-aggregator rules (specs/006-insights-manager-view data-model.md section 11).
     assert.deepEqual(router.rules, [
       { name: 'activity-logged-to-streak-processor', source: 'teampulse.tracking', detailType: 'ActivityLogged', targets: lambda('streak-processor') },
       { name: 'challenge-joined-to-challenge-processor', source: 'teampulse.challenge', detailType: 'ChallengeJoined', targets: lambda('challenge-processor') },
       { name: 'activity-logged-to-challenge-processor', source: 'teampulse.tracking', detailType: 'ActivityLogged', targets: lambda('challenge-processor') },
       { name: 'streak-updated-to-challenge-processor', source: 'teampulse.tracking', detailType: 'StreakUpdated', targets: lambda('challenge-processor') },
       { name: 'habit-completed-to-challenge-processor', source: 'teampulse.habit', detailType: 'HabitCompleted', targets: lambda('challenge-processor') },
+      { name: 'activity-logged-to-analytics-aggregator', source: 'teampulse.tracking', detailType: 'ActivityLogged', targets: lambda('analytics-aggregator') },
+      { name: 'streak-updated-to-analytics-aggregator', source: 'teampulse.tracking', detailType: 'StreakUpdated', targets: lambda('analytics-aggregator') },
+      { name: 'habit-completed-to-analytics-aggregator', source: 'teampulse.habit', detailType: 'HabitCompleted', targets: lambda('analytics-aggregator') },
     ]);
-    // ActivityLogged reaches both consumers, one rule each.
-    assert.equal(router.match('teampulse.tracking', 'ActivityLogged').length, 2);
-    // Still unrouted after this slice (research R11).
+    // ActivityLogged reaches all three consumers, one rule each; StreakUpdated and HabitCompleted two.
+    assert.equal(router.match('teampulse.tracking', 'ActivityLogged').length, 3);
+    assert.equal(router.match('teampulse.tracking', 'StreakUpdated').length, 2);
+    assert.equal(router.match('teampulse.habit', 'HabitCompleted').length, 2);
+    // Still unrouted after this slice (specs/006-insights-manager-view research R11).
     for (const [source, detailType] of [
       ['teampulse.habit', 'HabitCreated'],
       ['teampulse.habit', 'HabitArchived'],

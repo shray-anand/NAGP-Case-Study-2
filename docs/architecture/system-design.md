@@ -125,7 +125,7 @@ credentials. No service reads another's database (Principle II).
 | Event Tracking | Domain model | `ActivityEntry` aggregate (`done` ⇄ `missed`, `previousStatus`, one entry per habit per day). Streak rules are a pure domain service, reused by `streak-processor` through the same specification and tests |
 | Challenge | Domain model | `Challenge` and `Enrollment` aggregates (time window, one enrollment per user). Badge rules are a domain policy over the static rule JSON |
 | Identity | Domain model | `User` aggregate (role and managed team, `active` ⇄ `deactivated`, the last active administrator) and `Team` aggregate, plus value objects `EmailAddress`, `UserRole` and `AccountStatus`. It publishes no integration events, so its aggregates raise none |
-| Insight | Query model | Read-side projections. k=3 suppression is one explicit policy class |
+| Insight | Query model | Read-side projections kept by `analytics-aggregator`. k=3 suppression is one explicit policy class, `TeamAggregatePolicy` (D25) |
 | Notification | Event handlers | Each handler turns an event into a log entry |
 
 **Rules for the four domain-model services:**
@@ -142,6 +142,11 @@ credentials. No service reads another's database (Principle II).
   `Infrastructure/`. Read-only queries may skip the repository.
 - **Tests:** domain rules get plain unit tests with no host and no database. This is the
   quality gate for streak, badge and aggregation rules.
+
+**Query models (Insight)** use the same `Application/`, `Infrastructure/` and `Api/` folders and
+rules, without `Domain/`: there are no aggregates to protect. Insight's own rules (the minimum group
+policy and who may read which team) live in `Application/Privacy/` as plain classes with unit tests
+(`specs/006-insights-manager-view` research R2).
 
 ## 4. Communication
 
@@ -283,7 +288,7 @@ sequenceDiagram
 |---|---|---|
 | Private habits, activity entries, streaks, badges, individual analytics | The owner only | Owning service filters by `sub` |
 | Team-shared habits | Members of that team | Habit filters by `team_id` |
-| Team aggregates (Insight) | Team members, the team's manager, admins | Insight. Suppressed when there are fewer than **k = 3** distinct contributors |
+| Team aggregates (Insight) | Team members, the team's manager, admins | Insight. Buckets of one day and one activity type, each withheld when it has fewer than **k = 3** distinct contributors (an empty bucket too). Combined figures (a day across types, totals over a range) are built only from shown buckets, so nothing withheld can be recovered by subtraction (D25) |
 | Challenge leaderboards | Every signed-in user | Challenge. **Team-level scores only** ("team competitions"), no individual ranking. A team with fewer than **k = 3** participants is listed without figures and unranked, for every reader |
 | Notification log entries | Operators only | A dedicated log group (AWS) or Loki label (local). Entries are keyed by opaque user ID and contain only categorical content |
 
@@ -420,9 +425,11 @@ defined here once.
     (slice 4, `specs/003-habits-activity-logging/contracts/web-routes.md`)
   - `/challenges`, with `/challenges/[challengeId]` and `/challenges/badges` (slice 6,
     `specs/005-challenges-leaderboards-badges/contracts/web-routes.md`)
-  - `/analytics`
+  - `/analytics`: the member's own analytics and their team's aggregates, for every role (slice 7,
+    `specs/006-insights-manager-view/contracts/web-routes.md`)
   - `/admin`, with `/admin/teams`, `/admin/users` and `/admin/challenges` (administrators only)
-  - `/manager` (team aggregates)
+  - `/manager` ("Team view"): team aggregates for managers (their managed team) and
+    administrators (any team) (slice 7)
 - **Sessions:** every route except `/signin` and `/register` needs a valid session, kept in
   `sessionStorage`. Without one, the app sends the visitor to `/signin?returnTo=<path>` and back
   afterwards (slice 3, `specs/002-identity/contracts/web-routes.md`).
@@ -711,6 +718,7 @@ tsconfig.base.json            shared TypeScript settings
 
 | D23 | **Challenge's high-throughput data lives in one DynamoDB table, `challenge-progress`**, with one item kind per purpose: the member lock, recent day statuses (10-day TTL), member progress with the enrollment projection (D14), team standings, badge awards and the consumer's processed-event records. It replaces the three tables section 3 first listed (`challenge-enrollments`, `challenge-progress`, `challenge-badges`). Added 2026-12-02 by slice 6 (`specs/005-challenges-leaderboards-badges/research.md`, R5) | Accepted | Three tables: the shared consumer module gives a consumer one table, and its processed-event record must commit in the same transaction as the change (D21), so three tables need a multi-table module and cross-table transactions. Three tables also need three bootstraps, three IAM grants and three slices of the free tier's shared provisioned capacity, for data that is always read and written together |
 | D24 | **DynamoDB plumbing for .NET services lives in a third library, `TeamPulse.BuildingBlocks.DynamoDb`** (section 7). Event Tracking's streak-store client, options, warm-up and failure classification move there when Challenge, the second service reading DynamoDB, needs them. Added 2026-12-02 by slice 6 (research R13) | Accepted | Copy the code into each service: four copies of credential handling by slice 8. Put it in `TeamPulse.BuildingBlocks`: the DynamoDB SDK in Identity's and Habit's images. Put it in `TeamPulse.BuildingBlocks.Persistence`: EF Core and Npgsql in Insight and Notification, which D18 rejected |
+| D25 | **Team aggregates are fixed daily buckets per activity type, and combined figures are built only from buckets that are shown.** A bucket (team, day, activity type) is withheld below 3 distinct contributors, including when it has none. A day across activity types and any total over a range sum only shown buckets, and count contributors as the union of theirs, so every number a reader sees is a sum of buckets they can also see. `TeamAggregatePolicy` in Insight is the only code that builds team figures. Added 2026-12-04 by slice 7 (`specs/006-insights-manager-view` clarification and research R7) | Accepted | Checking each figure on its own contributor count: the all-types figure minus the shown types, or one range minus an overlapping one, recovers a withheld bucket. Weekly buckets: fewer withheld figures in small teams, but a coarser trend that doesn't line up with a date range. Secondary suppression (withholding extra buckets so no difference isolates a small one): a search per response, hard to prove complete |
 
 The constitution was amended to v1.2.0 to match this design: event payload and notification
 log rules in Principle I, Lambda ownership in Principle II, and CDK in the platform

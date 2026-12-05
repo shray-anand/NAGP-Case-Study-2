@@ -14,5 +14,7 @@ describe('component registration', () => {
     expect(customElements.get('tp-leaderboard')).toBeDefined();
     expect(customElements.get('tp-progress-card')).toBeDefined();
     expect(customElements.get('tp-badge')).toBeDefined();
+    // specs/006-insights-manager-view contracts/ui-components.md.
+    expect(customElements.get('tp-trend-chart')).toBeDefined();
   });
 });

@@ -1,0 +1,188 @@
+/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+:host {
+  display: block;
+  color: var(--tp-color-text);
+  font-family: var(--tp-font-family-base);
+  font-size: var(--tp-font-size-md);
+  line-height: var(--tp-font-line-height-base);
+}
+
+.chart {
+  margin: 0;
+}
+
+.caption {
+  margin-block-end: var(--tp-space-2);
+  font-size: var(--tp-font-size-lg);
+  font-weight: var(--tp-font-weight-bold);
+}
+
+/* The plot: drawn in its own coordinates and scaled to the host's width. */
+.plot {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  overflow: visible;
+}
+
+.plot text {
+  fill: var(--tp-color-trend-axis-text);
+  font-family: var(--tp-font-family-base);
+  font-size: var(--tp-font-size-sm);
+}
+
+.value-labels text {
+  text-anchor: end;
+  dominant-baseline: middle;
+}
+
+.date-labels text {
+  text-anchor: middle;
+}
+
+/* Recessive gridlines; the zero line a little stronger. */
+.gridline {
+  stroke: var(--tp-color-trend-grid);
+  stroke-width: 1;
+}
+
+.gridline.baseline {
+  stroke: var(--tp-color-trend-axis-text);
+}
+
+/* Withheld points: a hatched band, so the pattern and not only its colour marks them. */
+.hatch {
+  fill: var(--tp-color-trend-withheld);
+}
+
+.series-1 {
+  color: var(--tp-color-trend-1);
+}
+
+.series-2 {
+  color: var(--tp-color-trend-2);
+}
+
+.series-3 {
+  color: var(--tp-color-trend-3);
+}
+
+.series-4 {
+  color: var(--tp-color-trend-4);
+}
+
+.series-5 {
+  color: var(--tp-color-trend-5);
+}
+
+.line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* Markers carry the series' shape, ringed with the surface so overlapping ones stay apart. */
+.marker {
+  fill: currentColor;
+  stroke: var(--tp-color-surface);
+  stroke-width: 1.5;
+}
+
+.column {
+  fill: currentColor;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tp-space-2) var(--tp-space-4);
+  margin: var(--tp-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--tp-font-size-sm);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tp-space-2);
+}
+
+.swatch {
+  flex: none;
+  inline-size: var(--tp-space-6);
+  block-size: var(--tp-space-4);
+  overflow: visible;
+}
+
+.values-toggle {
+  margin-block-start: var(--tp-space-3);
+  padding: var(--tp-space-1) var(--tp-space-3);
+  color: var(--tp-color-text);
+  background: var(--tp-color-surface);
+  border: 1px solid var(--tp-color-border);
+  border-radius: var(--tp-radius-sm);
+  font: inherit;
+  font-size: var(--tp-font-size-sm);
+  cursor: pointer;
+}
+
+.values-toggle:hover {
+  background: var(--tp-color-surface-raised);
+}
+
+.values-toggle:focus-visible {
+  outline: 2px solid var(--tp-color-primary);
+  outline-offset: 2px;
+}
+
+.values {
+  inline-size: 100%;
+  margin-block-start: var(--tp-space-3);
+  border-collapse: collapse;
+  background: var(--tp-color-surface);
+  border: 1px solid var(--tp-color-border);
+  border-radius: var(--tp-radius-md);
+  font-size: var(--tp-font-size-sm);
+}
+
+.values[hidden] {
+  display: none;
+}
+
+.values caption {
+  padding-block-end: var(--tp-space-2);
+  text-align: start;
+  font-weight: var(--tp-font-weight-bold);
+}
+
+.values th,
+.values td {
+  padding: var(--tp-space-1) var(--tp-space-3);
+  border-block-end: 1px solid var(--tp-color-border);
+  text-align: start;
+}
+
+.values thead th {
+  color: var(--tp-color-text-muted);
+  font-weight: var(--tp-font-weight-bold);
+}
+
+.values tbody th {
+  font-weight: var(--tp-font-weight-regular);
+  white-space: nowrap;
+}
+
+.values .withheld,
+.values .no-entries {
+  color: var(--tp-color-text-muted);
+  font-style: italic;
+}
+
+/* Loading, empty and unavailable: muted text, never an error colour. */
+.message {
+  margin: 0;
+  color: var(--tp-color-text-muted);
+}

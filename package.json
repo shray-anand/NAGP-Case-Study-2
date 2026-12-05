@@ -8,6 +8,7 @@
     "backend/lambdas/shared",
     "backend/lambdas/streak-processor",
     "backend/lambdas/challenge-processor",
+    "backend/lambdas/analytics-aggregator",
     "infra/local/event-dispatcher",
     "infra/local/smoke"
   ],

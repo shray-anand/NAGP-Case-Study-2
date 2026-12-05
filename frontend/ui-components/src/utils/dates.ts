@@ -18,3 +18,20 @@ export function formatDate(value: string): string {
   }
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
+
+/**
+ * A `YYYY-MM-DD` calendar date as a short day and month in the browser's locale, for example
+ * "12 Mar", for chart axes and marker titles (specs/006-insights-manager-view
+ * contracts/ui-components.md). Read in UTC like `formatDate`; anything else is returned as it is.
+ */
+export function formatShortDate(value: string): string {
+  const match = ISO_DATE.exec(value);
+  if (!match) {
+    return value;
+  }
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}

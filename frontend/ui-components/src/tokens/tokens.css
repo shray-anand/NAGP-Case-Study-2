@@ -16,6 +16,12 @@
  *               --tp-color-text and --tp-color-text-muted (tp-leaderboard)
  *   badge       --tp-color-badge-earned and --tp-color-badge-locked: text, on --tp-color-surface
  *               (tp-badge, specs/005-challenges-leaderboards-badges contracts/ui-components.md)
+ *   trend       --tp-color-trend-1 to -5 (graphic: series lines, markers and columns, one per activity
+ *               type in the canonical order), --tp-color-trend-grid (decorative: gridlines, lighter
+ *               than every series), --tp-color-trend-axis-text (text: axis labels) and
+ *               --tp-color-trend-withheld (graphic: the withheld band's hatching), all on
+ *               --tp-color-surface (tp-trend-chart, specs/006-insights-manager-view
+ *               contracts/ui-components.md)
  * Contrast pairs are checked by contrast.test.ts.
  */
 :root {
@@ -54,6 +60,21 @@
   /* Badge: earned and locked text on the card. Each state also has its own words (tp-badge) */
   --tp-color-badge-earned: #8a5a00;
   --tp-color-badge-locked: #5f6b7a;
+
+  /*
+   * Trend: one series colour per activity type (exercise, hydration, sleep, mindfulness,
+   * nutrition). Each is at least 3:1 on the surface, and every pair stays apart under protanopia
+   * and deuteranopia (OKLab delta E x100 at least 12.9) and with full colour vision (at least 23).
+   * Marker shapes and legend labels tell series apart as well (tp-trend-chart).
+   */
+  --tp-color-trend-1: #d56f2c;
+  --tp-color-trend-2: #2856dc;
+  --tp-color-trend-3: #289f9d;
+  --tp-color-trend-4: #ae047c;
+  --tp-color-trend-5: #495b0d;
+  --tp-color-trend-grid: #e3e7ed;
+  --tp-color-trend-axis-text: #4f5b6b;
+  --tp-color-trend-withheld: #6b7480;
 
   /* Font */
   --tp-font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

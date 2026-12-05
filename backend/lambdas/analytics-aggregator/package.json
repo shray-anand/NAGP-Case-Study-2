@@ -1,0 +1,23 @@
+{
+  "name": "@teampulse/analytics-aggregator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Insight service's aggregator: each member's own analytics and their team's day buckets from ActivityLogged, StreakUpdated and HabitCompleted (specs/006-insights-manager-view).",
+  "type": "module",
+  "exports": {
+    ".": "./src/handler.ts"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "lint": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1169.0",
+    "@aws-sdk/lib-dynamodb": "3.1169.0",
+    "@teampulse/lambda-shared": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "testcontainers": "12.2.1"
+  }
+}

@@ -88,6 +88,35 @@ declare module 'svelte/elements' {
       'earned-on'?: string | null;
       earnedOn?: string | null;
     };
+    'tp-trend-chart': HTMLAttributes<HTMLElement> & {
+      /** The chart's visible title and accessible name, for example "Completion rate, last 30 days". */
+      caption: string;
+      /**
+       * One to five series over the same dates, in date order. `colorIndex` 1–5 picks
+       * --tp-color-trend-<n> and the marker shape. `value` null is a gap; `withheld` true (with
+       * `value` null) is a hatched band. Set as a property.
+       */
+      series?: Array<{
+        id: string;
+        label: string;
+        colorIndex: number;
+        points: Array<{ date: string; value: number | null; withheld?: boolean }>;
+      }>;
+      /** Lines with point markers, or grouped columns. Default "line". */
+      kind?: 'line' | 'bar';
+      /** The top of the value axis; percentages pass 100. Absent: the highest value rounded up. */
+      max?: number | null;
+      /** Appended to axis labels and table values ("67%", "4 days"). */
+      unit?: '%' | 'days' | '';
+      /** What to show. */
+      state?: 'ready' | 'loading' | 'empty' | 'unavailable';
+      /** The empty state's text. Default "Nothing to show yet.". */
+      'empty-text'?: string;
+      emptyText?: string;
+      /** The legend entry and table text for withheld points. Default "Not enough contributors". */
+      'withheld-text'?: string;
+      withheldText?: string;
+    };
   }
 }
 

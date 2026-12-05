@@ -31,6 +31,24 @@
       "source": "teampulse.habit",
       "detailType": "HabitCompleted",
       "targets": [{ "type": "lambda", "function": "challenge-processor" }]
+    },
+    {
+      "name": "activity-logged-to-analytics-aggregator",
+      "source": "teampulse.tracking",
+      "detailType": "ActivityLogged",
+      "targets": [{ "type": "lambda", "function": "analytics-aggregator" }]
+    },
+    {
+      "name": "streak-updated-to-analytics-aggregator",
+      "source": "teampulse.tracking",
+      "detailType": "StreakUpdated",
+      "targets": [{ "type": "lambda", "function": "analytics-aggregator" }]
+    },
+    {
+      "name": "habit-completed-to-analytics-aggregator",
+      "source": "teampulse.habit",
+      "detailType": "HabitCompleted",
+      "targets": [{ "type": "lambda", "function": "analytics-aggregator" }]
     }
   ]
 }
