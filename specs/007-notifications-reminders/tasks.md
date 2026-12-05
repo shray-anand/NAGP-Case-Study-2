@@ -560,7 +560,7 @@ and a poison message is set aside at once without stopping the rest.
   milestone reached is announced; no team message for fewer than 3; reminders equal
   `ReminderPlan` over the final projection. `NOTIFICATION_PROPERTY_SEED` reruns one seed and every
   failure prints its seed.
-- [ ] T057 `smoke/checks/notifications-load.ts` (FR-032, research R14):
+- [X] T057 `smoke/checks/notifications-load.ts` (FR-032, research R14):
   - SC-001, for `NOTIFICATIONS_LOAD_ACTIVE` fresh members (default 10) acting at once, each kind
     measured from the member's request to its entry in Loki, p95 ≤ 10 s, printed per kind:
     - join: each member joins one challenge created for the run; its `challenge-joined` entry;
@@ -586,12 +586,12 @@ and a poison message is set aside at once without stopping the rest.
 - [X] T061 Measure the worker's and the dispatcher's memory under `notifications-load`, and raise a
   Compose limit above `192M` only if needed. Check that `.github/workflows/ci.yml` runs the
   Notification container tests (ElasticMQ included). Record both in research.md R19.
-- [ ] T062 Run every check and record the results in research.md R19 (SC-003 to SC-006):
+- [X] T062 Run every check and record the results in research.md R19 (SC-003 to SC-006):
   - `dotnet build` and `dotnet test` from `backend/`.
   - `npm run build`, `npm run lint` and `npm test` from the root.
   - `docker compose up -d --build --wait`, then `docker compose run --rm smoke`, `smoke
     notifications` and, on a freshly reset stack, `smoke notifications-load`.
-- [ ] T063 Run [quickstart.md](quickstart.md) end to end on a fresh installation
+- [X] T063 Run [quickstart.md](quickstart.md) end to end on a fresh installation
   (`docker compose down -v` first), including the timed walkthrough (SC-007, under 10 minutes). Fix
   anything that doesn't match, in the code or in quickstart.md.
 

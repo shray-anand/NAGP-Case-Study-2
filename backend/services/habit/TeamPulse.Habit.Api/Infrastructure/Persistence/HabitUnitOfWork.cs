@@ -18,11 +18,18 @@ public sealed class HabitUnitOfWork : IHabitUnitOfWork
 {
     #region Constants and fields
 
-    /// <summary>How often a serializable unit runs before a lost race is reported.</summary>
-    public const int MaxSerializableAttempts = 5;
+    /// <summary>
+    /// How often a serializable unit runs before a lost race is reported. Postgres's predicate locks
+    /// cover whole index pages, so on a small table members creating habits at the same moment abort
+    /// one another although their checks don't overlap; twenty at once need more than five rounds.
+    /// </summary>
+    public const int MaxSerializableAttempts = 10;
 
     /// <summary>The base wait between attempts; each retry waits a random multiple of it.</summary>
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(20);
+
+    /// <summary>The largest multiple of <see cref="RetryDelay"/> a retry waits (about 1.3 s).</summary>
+    private const int MaxRetryDelayFactor = 64;
 
     /// <summary>The request's context, shared with the repository and the outbox.</summary>
     private readonly HabitDbContext _db;
@@ -103,10 +110,12 @@ public sealed class HabitUnitOfWork : IHabitUnitOfWork
             catch (Exception e) when (e.IsSerializationFailure() && attempt < MaxSerializableAttempts)
             {
                 // A concurrent transaction won, or both lost. The failed transaction is rolled back
-                // when it is disposed; forget this attempt's changes, wait a random moment so the
-                // retries don't collide again, and run it again so its reads see the winner's commit.
+                // when it is disposed; forget this attempt's changes, wait a random moment that
+                // doubles with each attempt so the retries spread out instead of colliding again, and
+                // run it again so its reads see the winner's commit.
                 _db.ChangeTracker.Clear();
-                await Task.Delay(RetryDelay * Random.Shared.Next(1, 1 + (2 * attempt)), cancellationToken);
+                var ceiling = Math.Min(1 << attempt, MaxRetryDelayFactor);
+                await Task.Delay(RetryDelay * Random.Shared.Next(1, ceiling + 1), cancellationToken);
             }
         }
     }

@@ -630,6 +630,35 @@ Recorded while building the slice; each finding names the task that found it.
     p95 19.1 s. Both miss SC-001's 10 s, with both stacks running on this host (load average 11 to
     19). The run was stopped for low host memory before the streak and reminder phases. T057 stays
     open for a quiet host.
+- **Final runs on a quiet host (T057, T062, T063, 2026-12-05),** with the other TeamPulse stack
+  stopped:
+  - New containers, the smoke runner included, reached nothing (`fetch failed` after 10 s) while
+    every service stayed healthy. A WSL stop during a container removal had left a drop rule in the
+    `raw` table for an address on a bridge that no longer existed. Deleting that rule fixed it;
+    CLAUDE.md ("Local stack") says how to find it.
+  - The Habit service answered 500 when members of one team created habits at once: Postgres's
+    predicate locks cover whole index pages, so on a small table the serializable creates abort one
+    another although their checks don't overlap, and five attempts weren't enough.
+    `HabitUnitOfWork` now makes 10 attempts with a growing, jittered delay (20 ms times a random
+    factor up to 2^attempt, at most 64). `HabitEndpointTests` gains
+    `Twenty_members_creating_at_once_all_succeed`.
+  - `notifications-load` now runs its reminder phase only when setup finished, so a failed setup
+    can't pass with nothing measured. It also starts with one unmeasured member of another team
+    logging a first day: on a just-started stack the first badge took long enough to push the badge
+    p95 to 10.3 s.
+  - `smoke notifications-load` on a freshly reset stack passes every step: joins p95 5.2 s, badges
+    p95 5.7 s, 3-day streaks p95 7.6 s (SC-001, 10 s), and the reminder run delivered 37 of 37
+    expected reminders in 2.1 s (SC-002, 60 s). Peak memory: worker 60.4 MiB, dispatcher 60.1 MiB,
+    DynamoDB Local 186 MiB.
+  - The quickstart on a fresh installation (T063): `down -v` and `up -d --build --wait` took 98 s.
+    Section 1 matched (16 rules, the table created, the schedule armed, an empty dead-letter queue),
+    and sections 2 to 6 and 8 passed all 14 checks in 37.6 s. SC-007 (from the first request to
+    the badge and the reminder found) took 6.2 s, and 144 s from the reset: well under 10 minutes.
+    Section 1 now quotes the dispatcher's `Armed reminder-due-daily for …` line, and section 7
+    says to run the load check with no second stack on the machine.
+  - `dotnet build`: no warnings. The Habit tests pass 144 of 144, the new one included. On the stack
+    with every change built in, the dispatcher loads 16 routing rules, `smoke all` passes 121 of
+    121 checks and `smoke notifications` 14 of 14.
 - **Memory (T061):** under `notifications-load` the worker peaked at 61.5 MiB and the dispatcher at
   59.2 MiB (DynamoDB Local 187 MiB), well under their 192 MiB limits: no change.
 - **Seen on the stack, outside this slice:** Tracking's first `PUT` of a day entry on a fresh
@@ -637,4 +666,4 @@ Recorded while building the slice; each finding names the task that found it.
   about 6.5 s for a connection), so the `notifications` smoke check's first badge step timed out
   once on a cold stack and passed on the warm one. Ten members of one team creating habits at once
   made the Habit service answer 500 twice: Postgres serialization failures (40001) outlasted its
-  retries.
+  retries. That one is fixed (see the final runs above).

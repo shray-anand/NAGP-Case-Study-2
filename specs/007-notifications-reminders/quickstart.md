@@ -29,8 +29,9 @@ docker compose up -d --build --wait
 
 **Expect:**
 - Every service healthy, `notification` included.
-- The dispatcher's log shows `Loaded 13 routing rule(s)`, the `reminder-due-daily` schedule armed
-  for the next 17:00 UTC, and `Created table notification-reminders` (or `already exists`).
+- The dispatcher's log shows `Loaded 16 routing rule(s)` (slice 5's, slice 6's and slice 7's eight
+  Lambda rules, then this slice's eight queue rules), `Armed reminder-due-daily for <the next
+  17:00 UTC>`, and `Created table notification-reminders` (or `already exists`).
 - `dispatcher /_local/dead-letters?queue=notification` answers `{"queue":"notification","count":0,…}`.
 
 ## 2. A first done day: the badge message (US2, SC-001, SC-007)
@@ -108,6 +109,8 @@ docker compose down -v && docker compose up -d --build --wait && docker compose 
 **Expect:** everything passes. The property test (SC-003) runs at least 100 scenarios; rerun one
 with `NOTIFICATION_PROPERTY_SEED=<seed>`. `notifications-load` prints the p95 of join, badge and
 streak entries (each under 10 s, SC-001) and the reminder run's duration for 100 habits (under 60 s, SC-002).
+Run it with no other TeamPulse stack on the machine: with two stacks at once every timing goes over
+its limit (research R19).
 
 ## 8. Privacy (SC-005)
 

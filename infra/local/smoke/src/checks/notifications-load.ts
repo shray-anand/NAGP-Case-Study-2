@@ -8,17 +8,21 @@
 // - NOTIFICATIONS_LOAD_MEMBERS fresh members (default 50) with 2 habits each, half the habits logged
 //   for tomorrow on the bus: one run of the schedule for tomorrow delivers every expected reminder
 //   within 60 s (SC-002).
+// A warm-up member of another team logs a first done day before the timed steps and isn't measured:
+// on a freshly started stack, Tracking's first request and its first call to Habit take several
+// seconds that have nothing to do with delivery (specs/007-notifications-reminders research R19, as
+// slice 7's insights-load does, its research R18).
 // Named-only, never in `all`. Run it on a freshly reset stack: DynamoDB Local serves only about 8-16
 // writes a second (specs/004-event-pipeline-streaks research R17).
 import { randomBytes } from 'node:crypto';
 import { register } from '../registry.ts';
 import { expect, expectEqual, sleep } from '../assert.ts';
 import { seedActivityLogged } from '../bus-seed.ts';
-import { challengeApi } from '../challenge-client.ts';
+import { challengeApi, ensureTeam } from '../challenge-client.ts';
 import { HABITS_URL, TRACKING_URL, api, utcToday } from '../habit-client.ts';
 import { ADMIN_EMAIL, adminPassword, ensureSmokeTeam, registerSmokeUser, signIn, type SmokeUser } from '../identity-client.ts';
 import { lokiQuery } from '../loki.ts';
-import { NOTIFICATIONS_STREAM, runSchedule, waitForProcessed, type NotificationEntry } from '../notifications.ts';
+import { NOTIFICATIONS_STREAM, runSchedule, waitForEntries, waitForProcessed, type NotificationEntry } from '../notifications.ts';
 import { addDays } from '../streak-client.ts';
 
 // Empty or unset means the default. Compose passes them from the host shell (`smoke` in compose.yaml).
@@ -122,6 +126,22 @@ register('notifications-load', async (ctx) => {
     return;
   }
 
+  await ctx.step('warm-up (not measured): a member of another team logs a first done day and gets the badge entry', async () => {
+    const adminToken = await signIn(ADMIN_EMAIL, await adminPassword());
+    const user = await registerSmokeUser(await ensureTeam(adminToken, `Smoke Notifications Load warm-up ${run}`), 'Smoke Notified Load');
+    const habitId = await createHabit(user.token, 'hydration', prefix('warm-up'));
+    const started = performance.now();
+    const logged = await api('PUT', `${TRACKING_URL}/habits/${habitId}/entries/${today}`, {
+      token: user.token,
+      body: { status: 'done' },
+      correlationId: prefix('warm-up'),
+      timeoutMs: 30_000,
+    });
+    expectEqual(logged.status, 201, 'warm-up log status');
+    await waitForEntries({ userId: user.userId, kind: 'badge-awarded' }, 1, { timeoutMs: 30_000, what: 'the warm-up badge entry' });
+    console.log(`      the warm-up badge entry arrived after ${Math.round(performance.now() - started)} ms`);
+  });
+
   const report = (kind: string, times: number[]) => {
     console.log(`notifications-load: ${kind} entry in Loki ${summary(times)}`);
     expect(p95(times) <= ENTRY_P95_LIMIT_MS, `${kind} p95 ${Math.round(p95(times))} ms is over ${ENTRY_P95_LIMIT_MS} ms`);
@@ -183,6 +203,8 @@ register('notifications-load', async (ctx) => {
   const expected = new Map<string, string[]>();
   /** Load members with every habit logged for the day: no reminder. */
   const settled = new Set<string>();
+  /** Set once every setup event has been processed: the run is only meaningful after that. */
+  let setupDone = false;
   await ctx.step(`${MEMBERS} more members create 2 habits each; half the habits are logged for ${day} on the bus; the worker takes them all in`, async () => {
     const users = await registerMembers(teamId, MEMBERS);
     const setup = `${prefix('remind')}setup`;
@@ -208,10 +230,11 @@ register('notifications-load', async (ctx) => {
       );
     }
     await waitForProcessed(setup, events, 180_000);
+    setupDone = true;
   });
 
   await ctx.step(`one run for ${day} delivers every expected reminder within 60 s (SC-002)`, async () => {
-    expect(expected.size > 0, 'setup did not finish');
+    expect(setupDone && expected.size > 0, 'setup did not finish, so the run would measure nothing');
     const correlationId = `${prefix('remind')}run`;
     const started = performance.now();
     const fired = await runSchedule(SCHEDULE, day, correlationId);
