@@ -1,9 +1,10 @@
 // The PutEvents subset (contracts/event-dispatcher-putevents.md, data-model.md section 7
-// PublishEntry). Each accepted entry is returned with the Lambda targets its rules matched; the
-// server delivers them after answering (specs/004-event-pipeline-streaks research R2).
+// PublishEntry). Each accepted entry is returned with the Lambda targets and the queues its rules
+// matched; the server delivers and forwards them after answering (specs/004-event-pipeline-streaks
+// research R2, specs/007-notifications-reminders research R12).
 import { randomUUID } from 'node:crypto';
 import { log } from './log.ts';
-import type { AcceptedEntry } from './delivery.ts';
+import type { RoutedEntry } from './queues.ts';
 import type { RecentEvents } from './recent-events.ts';
 import type { Router } from './routing.ts';
 
@@ -15,8 +16,8 @@ const BUS_NAME = 'teampulse';
 export interface PutEventsResponse {
   status: number;
   body: unknown;
-  /** The accepted entries that matched at least one Lambda target. Not part of the HTTP body. */
-  accepted?: AcceptedEntry[];
+  /** The accepted entries that matched at least one Lambda or queue target. Not part of the HTTP body. */
+  accepted?: RoutedEntry[];
 }
 
 type EntryResult = { EventId: string } | { ErrorCode: string; ErrorMessage: string };
@@ -118,7 +119,7 @@ export function handlePutEvents(
   }
 
   let failed = 0;
-  const accepted: AcceptedEntry[] = [];
+  const accepted: RoutedEntry[] = [];
   const results: EntryResult[] = entries.map((entry: unknown) => {
     try {
       const { source, detailType, detail } = validateEntry(entry);
@@ -146,8 +147,9 @@ export function handlePutEvents(
       const functions = [
         ...new Set(matched.flatMap((r) => r.targets.flatMap((t) => (t.type === 'lambda' ? [t.function] : [])))),
       ];
-      if (functions.length > 0) {
-        accepted.push({ busEventId: eventId, source, detailType, detail, time: new Date(), functions });
+      const queues = [...new Set(matched.flatMap((r) => r.targets.flatMap((t) => (t.type === 'sqs' ? [t.queue] : []))))];
+      if (functions.length > 0 || queues.length > 0) {
+        accepted.push({ busEventId: eventId, source, detailType, detail, time: new Date(), functions, queues });
       }
       return { EventId: eventId };
     } catch (error) {

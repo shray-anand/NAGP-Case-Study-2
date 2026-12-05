@@ -2,6 +2,7 @@
 // settings stop startup with exit code 1; messages name the setting, never its value.
 import { functionSettingName } from '@teampulse/lambda-shared';
 import { DEFAULT_ROUTING_FILE } from './routing.ts';
+import { DEFAULT_SCHEDULES_FILE } from './schedules.ts';
 
 export const DEFAULT_TABLES_FILE = '/app/infra/local/dynamodb/tables.json';
 
@@ -20,6 +21,10 @@ export interface DispatcherConfig {
   region: string;
   /** OTLP/HTTP endpoint of the collector. Unset → no export. */
   otlpEndpoint: string | undefined;
+  /** The scheduled messages (specs/007-notifications-reminders research R10). */
+  schedulesFile: string;
+  /** False arms no schedule timer; the local run route still works. */
+  schedulesEnabled: boolean;
 }
 
 /** One or more settings are invalid. */
@@ -45,6 +50,18 @@ function integer(env: NodeJS.ProcessEnv, name: string, fallback: number, min: nu
   return Number(raw);
 }
 
+function flag(env: NodeJS.ProcessEnv, name: string, fallback: boolean, problems: string[]): boolean {
+  const raw = env[name]?.trim().toLowerCase();
+  if (raw === undefined || raw === '') {
+    return fallback;
+  }
+  if (raw !== 'true' && raw !== 'false') {
+    problems.push(`${name} must be true or false`);
+    return fallback;
+  }
+  return raw === 'true';
+}
+
 /** Reads and validates the settings. Throws ConfigError listing every problem. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): DispatcherConfig {
   const problems: string[] = [];
@@ -58,6 +75,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DispatcherConf
     maxConcurrentInvocations: integer(env, 'MAX_CONCURRENT_INVOCATIONS', 10, 1, 100, problems),
     region: env.AWS_REGION?.trim() ?? '',
     otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim() || undefined,
+    schedulesFile: env.SCHEDULES_FILE?.trim() || DEFAULT_SCHEDULES_FILE,
+    schedulesEnabled: flag(env, 'SCHEDULES_ENABLED', true, problems),
   };
   if (config.region === '') {
     problems.push('AWS_REGION is required');

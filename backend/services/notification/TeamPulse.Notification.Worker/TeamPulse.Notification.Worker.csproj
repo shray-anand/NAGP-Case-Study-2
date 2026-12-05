@@ -1,8 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The Notification worker: event handlers over its queue, no domain layer (D16,
+       specs/007-notifications-reminders research R2). -->
   <PropertyGroup>
     <RootNamespace>TeamPulse.Notification</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="TeamPulse.Notification.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.SQS" />
+    <PackageReference Include="AWSSDK.CloudWatchLogs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks\TeamPulse.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks.DynamoDb\TeamPulse.BuildingBlocks.DynamoDb.csproj" />
   </ItemGroup>
 </Project>

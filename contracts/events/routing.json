@@ -49,6 +49,54 @@
       "source": "teampulse.habit",
       "detailType": "HabitCompleted",
       "targets": [{ "type": "lambda", "function": "analytics-aggregator" }]
+    },
+    {
+      "name": "habit-created-to-notification",
+      "source": "teampulse.habit",
+      "detailType": "HabitCreated",
+      "targets": [{ "type": "sqs", "queue": "notification" }]
+    },
+    {
+      "name": "habit-archived-to-notification",
+      "source": "teampulse.habit",
+      "detailType": "HabitArchived",
+      "targets": [{ "type": "sqs", "queue": "notification" }]
+    },
+    {
+      "name": "habit-completed-to-notification",
+      "source": "teampulse.habit",
+      "detailType": "HabitCompleted",
+      "targets": [{ "type": "sqs", "queue": "notification" }]
+    },
+    {
+      "name": "activity-logged-to-notification",
+      "source": "teampulse.tracking",
+      "detailType": "ActivityLogged",
+      "targets": [{ "type": "sqs", "queue": "notification" }]
+    },
+    {
+      "name": "streak-updated-to-notification",
+      "source": "teampulse.tracking",
+      "detailType": "StreakUpdated",
+      "targets": [{ "type": "sqs", "queue": "notification" }]
+    },
+    {
+      "name": "badge-awarded-to-notification",
+      "source": "teampulse.challenge",
+      "detailType": "BadgeAwarded",
+      "targets": [{ "type": "sqs", "queue": "notification" }]
+    },
+    {
+      "name": "challenge-joined-to-notification",
+      "source": "teampulse.challenge",
+      "detailType": "ChallengeJoined",
+      "targets": [{ "type": "sqs", "queue": "notification" }]
+    },
+    {
+      "name": "challenge-progress-updated-to-notification",
+      "source": "teampulse.challenge",
+      "detailType": "ChallengeProgressUpdated",
+      "targets": [{ "type": "sqs", "queue": "notification" }]
     }
   ]
 }

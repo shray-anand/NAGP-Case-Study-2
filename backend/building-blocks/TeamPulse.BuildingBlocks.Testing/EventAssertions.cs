@@ -78,7 +78,9 @@ public static class EventAssertions
         foreach (var file in Directory.EnumerateFiles(folder, "*.schema.json"))
         {
             var name = Path.GetFileName(file)[..^".schema.json".Length];
-            if (name is "envelope" or "routing")
+            // Not event schemas: the envelope, and the files that describe routing and schedules
+            // (specs/007-notifications-reminders research R10).
+            if (name is "envelope" or "routing" or "schedules")
             {
                 continue;
             }

@@ -3,9 +3,10 @@ using Amazon.DynamoDBv2;
 namespace TeamPulse.BuildingBlocks.DynamoDb;
 
 /// <summary>
-/// One registered store: its settings, its client, and a read that applies the store's timeout and
-/// classifies failures (D24, research R13). <typeparamref name="TMarker"/> tells stores apart, so a
-/// service can register several (one per configuration section).
+/// One registered store: its settings, its client, and reads and writes that apply the store's
+/// timeout and classify failures (D24, research R13; writes since specs/007-notifications-reminders
+/// research R13). <typeparamref name="TMarker"/> tells stores apart, so a service can register
+/// several (one per configuration section).
 /// </summary>
 /// <typeparam name="TMarker">The type that names this store, usually a marker class in the service's infrastructure.</typeparam>
 public sealed class DynamoStore<TMarker> : IDisposable
@@ -54,7 +55,7 @@ public sealed class DynamoStore<TMarker> : IDisposable
     /// <summary>The configuration section, for example <c>Progress</c>.</summary>
     public string SectionName { get; }
 
-    /// <summary>The table every read targets.</summary>
+    /// <summary>The table every read and write targets.</summary>
     public string TableName => Options.TableName;
 
     #endregion
@@ -78,19 +79,28 @@ public sealed class DynamoStore<TMarker> : IDisposable
     /// <param name="cancellationToken">The caller's token.</param>
     /// <returns>The read's result.</returns>
     /// <exception cref="DynamoStoreUnavailableException">The store couldn't be read in time.</exception>
-    public async Task<T> ReadAsync<T>(Func<IAmazonDynamoDB, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
+    public Task<T> ReadAsync<T>(Func<IAmazonDynamoDB, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(read);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(Options.Timeout);
-        try
-        {
-            return await read(Client, timeout.Token);
-        }
-        catch (Exception ex) when (DynamoStoreFailure.Classify(ex, cancellationToken) is { } kind)
-        {
-            throw new DynamoStoreUnavailableException(kind, ex);
-        }
+        return RunAsync(read, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs one single-item write (<c>PutItem</c>, <c>UpdateItem</c>, <c>DeleteItem</c>) within the
+    /// store's timeout, with the same classification as <see cref="ReadAsync{T}"/>. A failed
+    /// condition (<c>ConditionalCheckFailedException</c>) and a cancelled transaction
+    /// (<c>TransactionCanceledException</c>) are answers, not outages, so they reach the caller
+    /// unchanged (specs/007-notifications-reminders research R13).
+    /// </summary>
+    /// <typeparam name="T">The write's result.</typeparam>
+    /// <param name="write">The write, given the client and a token that fires at the timeout.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <returns>The write's result.</returns>
+    /// <exception cref="DynamoStoreUnavailableException">The store couldn't be written in time.</exception>
+    public Task<T> WriteAsync<T>(Func<IAmazonDynamoDB, CancellationToken, Task<T>> write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        return RunAsync(write, cancellationToken);
     }
 
     /// <summary>Disposes the client when this store created it.</summary>
@@ -99,6 +109,25 @@ public sealed class DynamoStore<TMarker> : IDisposable
         if (_ownsClient)
         {
             Client.Dispose();
+        }
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>Runs one call within the store's timeout and turns a store failure into <see cref="DynamoStoreUnavailableException"/>.</summary>
+    private async Task<T> RunAsync<T>(Func<IAmazonDynamoDB, CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(Options.Timeout);
+        try
+        {
+            return await call(Client, timeout.Token);
+        }
+        catch (Exception ex) when (DynamoStoreFailure.Classify(ex, cancellationToken) is { } kind)
+        {
+            throw new DynamoStoreUnavailableException(kind, ex);
         }
     }
 
