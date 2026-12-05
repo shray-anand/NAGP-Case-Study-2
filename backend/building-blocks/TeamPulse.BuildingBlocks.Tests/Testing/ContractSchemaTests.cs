@@ -265,6 +265,49 @@ public sealed class ContractSchemaTests
         Assert.Throws<InvalidOperationException>(() => Schema.Check("getThing", 204, Parse("{}")));
     }
 
+    /// <summary>
+    /// A boolean <c>const</c> picks a <c>oneOf</c> branch, as Insight's shown and withheld figures do
+    /// (<c>withheld: false</c> with figures, <c>withheld: true</c> without): each value matches its own
+    /// branch only.
+    /// </summary>
+    [Fact]
+    public void A_boolean_const_selects_its_oneOf_branch()
+    {
+        var figures = ContractSchema.Parse(
+            """
+            openapi: 3.1.1
+            info: { title: Figures, version: 1.0.0 }
+            paths:
+              /figure:
+                get:
+                  operationId: getFigure
+                  responses:
+                    '200':
+                      description: ok
+                      content:
+                        application/json:
+                          schema:
+                            oneOf:
+                              - type: object
+                                required: [withheld, done]
+                                additionalProperties: false
+                                properties:
+                                  withheld: { type: boolean, const: false }
+                                  done: { type: integer }
+                              - type: object
+                                required: [withheld]
+                                additionalProperties: false
+                                properties:
+                                  withheld: { type: boolean, const: true }
+            """,
+            "figures");
+
+        Assert.Empty(figures.Check("getFigure", 200, Parse("""{"withheld":false,"done":3}""")));
+        Assert.Empty(figures.Check("getFigure", 200, Parse("""{"withheld":true}""")));
+        Assert.NotEmpty(figures.Check("getFigure", 200, Parse("""{"withheld":true,"done":3}""")));
+        Assert.NotEmpty(figures.Check("getFigure", 200, Parse("""{"withheld":false}""")));
+    }
+
     /// <summary>The real <c>contracts/openapi/identity.yaml</c> loads, and a well-formed sign-in response matches it.</summary>
     [Fact]
     public void The_real_identity_contract_loads()

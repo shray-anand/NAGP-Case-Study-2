@@ -453,12 +453,18 @@ public sealed partial class ContractSchema
         }
     }
 
-    /// <summary>Whether a value equals the schema's <c>const</c>: numbers by value, everything else by its JSON text.</summary>
+    /// <summary>
+    /// Whether a value equals the schema's <c>const</c>: numbers and booleans by value (the OpenAPI
+    /// library keeps a YAML boolean as .NET's <c>False</c>, not JSON's <c>false</c>), everything else
+    /// by its JSON text.
+    /// </summary>
     private static bool MatchesConst(string constant, JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.String => value.GetString() == constant,
         JsonValueKind.Number => decimal.TryParse(constant, NumberStyles.Float, CultureInfo.InvariantCulture, out var expected)
             && value.TryGetDecimal(out var actual) && actual == expected,
+        JsonValueKind.True or JsonValueKind.False => bool.TryParse(constant, out var flag)
+            && flag == (value.ValueKind == JsonValueKind.True),
         _ => value.GetRawText() == constant,
     };
 

@@ -608,7 +608,28 @@ Recorded while building the slice; each finding names the task that found it.
     date on a stack holding every earlier smoke run's members, so it reminded 49 members and took
     16.2 s on a cold DynamoDB Local. The step now gets the reminder run's own limit, 60 s (SC-002).
   - Rerunning `smoke all` with that change, and `smoke notifications-load` on a reset stack, was
-    stopped for low host memory before it started. Both are still open.
+    stopped for low host memory before it started.
+- **After rebasing onto slice 7 (T062, 2026-12-05):**
+  - Fourteen files conflicted, and every one kept both slices' changes. `routing.json` now has 16
+    rules (8 Lambda, 8 queue), and `tables.json` has 5 tables. The dispatcher tests expect
+    `ActivityLogged` to reach 4 consumers, and `StreakUpdated` and `HabitCompleted` 3 each.
+  - The combined branch broke 6 of Insight's contract tests. This slice taught
+    `ContractSchema` to check `const`, which it used to ignore. Insight's contract is the only one
+    with a boolean `const` (`withheld: false` and `withheld: true` pick the `oneOf` branch). The
+    OpenAPI library keeps that value as .NET's `False`, so the text comparison rejected every
+    correct figure. Booleans are now compared by value, and a `ContractSchemaTests` case covers it.
+  - `dotnet build`: no warnings. `dotnet test`: 1029 tests, and the 6 above were the only failures.
+    After the fix, BuildingBlocks passes 232 of 232 and Insight 91 of 91.
+  - `npm run build` and `npm run lint` are clean. `npm test` passes all 794 tests (ui-components
+    165, web 286, lambda-shared 26, streak-processor 40, challenge-processor 87,
+    analytics-aggregator 59, event-dispatcher 131). The three DynamoDB-backed workspaces were
+    rerun, because WSL restarted during the first run and their containers couldn't start.
+  - The stack, with every image rebuilt: the dispatcher loads 16 routing rules. `smoke all` passes
+    121 of 121 checks, `insights` included, and `smoke notifications` passes 14 of 14.
+  - `smoke notifications-load` on a freshly reset stack measured joins at p95 13.1 s and badges at
+    p95 19.1 s. Both miss SC-001's 10 s, with both stacks running on this host (load average 11 to
+    19). The run was stopped for low host memory before the streak and reminder phases. T057 stays
+    open for a quiet host.
 - **Memory (T061):** under `notifications-load` the worker peaked at 61.5 MiB and the dispatcher at
   59.2 MiB (DynamoDB Local 187 MiB), well under their 192 MiB limits: no change.
 - **Seen on the stack, outside this slice:** Tracking's first `PUT` of a day entry on a fresh
