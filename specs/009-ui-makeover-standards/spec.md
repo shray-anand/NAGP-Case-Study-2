@@ -24,14 +24,30 @@ product does.
 **Actors:** Member (any signed-in user), Manager, Administrator, Evaluator (a grader following the
 walkthrough) and Contributor (a developer working on the frontend).
 
+## Clarifications
+
+### Session 2026-12-05
+
+- Q: On the dashboard, should the week ribbon replace today's separate Done / Missed buttons, or
+  sit beside them? → A: It replaces them everywhere; selecting any day, today included, offers Done
+  and Missed.
+- Q: Do the file-length limits apply to test files and generated files? → A: No. Test files are
+  exempt from the length limits but follow every other rule; generated files (API types, the
+  library's component declarations) are exempt from all of them.
+- Q: Where does a library component's user-facing text come from? → A: Through properties, with
+  English defaults kept in the library's own messages file, never written inline in the component.
+- Q: Do code-standard violations warn or fail? → A: They are errors: the lint step fails, with no
+  warning-only rules and no blanket disables.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Member checks in from the week ribbon (Priority: P1)
 
 A member opens the dashboard and sees each active habit with a week ribbon: the last 7 days, today
 last. Each day shows its status (done, missed or not logged) and an unbroken run of done days reads
-as one continuous band. Selecting a day offers Done and Missed for it. The ribbon also appears on
-the habit list and the habit page.
+as one continuous band. Selecting a day, today included, offers Done and Missed for it; the
+ribbon is the only logging control, replacing the separate today buttons. It appears on the
+dashboard, the habit list and the habit page.
 
 **Why this priority**: The daily check-in is the product's main job, and the ribbon is the one
 element the new design is built around.
@@ -187,8 +203,9 @@ they run the app.
   dashboard, the habit list and the habit page, matching the existing 7-day logging window.
 - **FR-010**: Consecutive done days MUST render as one continuous band; missed and unlogged days
   MUST be distinguishable without colour.
-- **FR-011**: Selecting an allowed day MUST offer Done and Missed. Days outside the logging window,
-  and every day of an archived habit, MUST be shown but not selectable.
+- **FR-011**: Selecting an allowed day, today included, MUST offer Done and Missed; the ribbon
+  replaces the separate today controls on every page. Days outside the logging window, and every
+  day of an archived habit, MUST be shown but not selectable.
 - **FR-012**: Logging from the ribbon MUST behave exactly as logging does today: the status changes
   only after the service confirms it, an unreachable service keeps the previous status and offers
   a retry, and a conflict shows the reason and reloads the habit.
@@ -199,7 +216,8 @@ they run the app.
   properties, events and slots unchanged.
 - **FR-014**: The library MUST provide reusable components for the week ribbon, page header, section
   (loading, unavailable, empty and ready states), empty state, confirmation dialog, button, form
-  field and form layout, each with tests and a preview entry.
+  field and form layout, each with tests and a preview entry. A component's user-facing text MUST
+  be settable through properties, with English defaults in the library's own messages file.
 - **FR-015**: The app MUST use the library components wherever they apply and MUST NOT keep its own
   copies of them.
 
@@ -215,9 +233,12 @@ they run the app.
 #### Code standards
 
 - **FR-019**: CLAUDE.md MUST gain a "Svelte and Stencil conventions" section covering FR-020 to
-  FR-026, and every rule that can be checked automatically MUST be enforced by the lint step.
+  FR-026, and every rule that can be checked automatically MUST be enforced by the lint step as an
+  error, with no warning-only rules and no blanket disables.
 - **FR-020**: Route pages MUST only compose components and hold page-specific layout, within 150
   lines; every other frontend source file MUST stay within 200 lines and have one responsibility.
+  Test files are exempt from the length limits only; generated files are exempt from FR-020 to
+  FR-026.
 - **FR-021**: Constants, types and interfaces MUST live in their own files per feature (in the app
   and the library), never declared inline in pages or components.
 - **FR-022**: No hard-coded values: colours, sizes, spacing and durations come from tokens; API
