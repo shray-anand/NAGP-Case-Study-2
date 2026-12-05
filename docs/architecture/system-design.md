@@ -549,6 +549,23 @@ flowchart TB
 The security groups are identical in both variants, so the tasks accept no inbound traffic
 from the internet even when they have public addresses (constitution Principle VI).
 
+**Subnet plan:** each tier has one `/24` subnet per AZ. The ranges follow the order in which
+CDK allocates them (public, then app, then data), so the CDK app needs no explicit ranges.
+The drawn version, with both variants, is
+[aws-architecture.drawio](aws-architecture.drawio).
+
+| Tier | AZ a | AZ b | Route table | Default route: assignment / production | NACL | Hosts |
+|---|---|---|---|---|---|---|
+| Public | `10.0.0.0/24` | `10.0.1.0/24` | `rt-public` (shared) | Internet Gateway / Internet Gateway | Default | ALB nodes. Production adds one NAT Gateway in AZ a |
+| App | `10.0.2.0/24` | `10.0.3.0/24` | `rt-app-a`, `rt-app-b` | Internet Gateway / NAT Gateway | `nacl-app` / default | ECS Fargate tasks |
+| Data | `10.0.4.0/24` | `10.0.5.0/24` | `rt-data-a`, `rt-data-b` | None / none | `nacl-data` | RDS. The DB subnet group spans both AZs; the instance is single-AZ |
+
+- Every route table has the `10.0.0.0/16 → local` route.
+- The S3 and DynamoDB gateway endpoints are associated with `rt-app-a` and `rt-app-b` only, as
+  prefix-list routes. No subnet uses an interface endpoint (D13).
+- The NACL rules below refer to these ranges: the public and app subnets together are
+  `10.0.0.0/22`, and the app subnets are `10.0.2.0/23`.
+
 **Security groups:**
 
 | Security group | Inbound | Attached to |
