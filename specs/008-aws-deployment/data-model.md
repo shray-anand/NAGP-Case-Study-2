@@ -14,7 +14,8 @@ section 9.2 and the decisions in [research.md](research.md).
 | `egress` | `public`, `nat-gateway` | `public` | Network, Services | Any other value stops synthesis: `egress must be "public" or "nat-gateway"` (FR-006) |
 | `imageTag` | an image tag present in every repository | none | Services | Required for `Services`. The deployment script checks each repository holds it before deploying |
 | `schedule:<name>` | a daily `cron(<minute> <hour> * * ? *)` expression | the entry's expression in `schedules.json` | Eventing | Must name an entry and match the same pattern as `schedules.schema.json` |
-| `frontendBuildPath` | a folder | `frontend/web/build` | Frontend | Must contain `200.html`. Tests point it at a fixture |
+| `frontendBuildPath` | a folder | `frontend/web/build` | Frontend | Relative to the repository root. Must contain `200.html`. Tests point it at a fixture |
+| `lambdaRuntime` | `nodejs26.x`, `nodejs24.x` | `nodejs26.x` | Eventing | Any other value stops synthesis: `lambdaRuntime must be "nodejs26.x" or "nodejs24.x"`. `nodejs24.x` is the recorded fallback for a region without `nodejs26.x` (spec edge case "The Lambda runtime", research R1) |
 
 The account and region come from the deployer's credentials (`AWS_PROFILE`, `AWS_REGION`). Stacks are
 environment-agnostic (research R2).
@@ -107,14 +108,17 @@ All six: image `<account>.dkr.ecr.<region>.amazonaws.com/teampulse/<service>:<im
 0.25 vCPU and 0.5 GB, port 8080, `/health`, log group `/teampulse/services/<service>`, desired 1,
 scaling 1–2.
 
-| Service | Path prefixes (ALB rule) | Service Connect | Scaling signals |
-|---|---|---|---|
-| Identity | `/api/identity/*` | – | CPU, requests |
-| Habit | `/api/habits`, `/api/habits/*` | server `habit:8080` | CPU, requests |
-| Event Tracking | `/api/tracking/*` | client | CPU, requests |
-| Challenge | `/api/challenges`, `/api/challenges/*` | – | CPU, requests |
-| Insight | `/api/insights/*` | – | CPU, requests |
-| Notification | none (no target group) | – | CPU |
+| Service | Path prefixes (ALB rule) | Rule priority | Service Connect | Scaling signals |
+|---|---|---|---|---|
+| Identity | `/api/identity/*` | 10 | – | CPU, requests |
+| Habit | `/api/habits`, `/api/habits/*` | 20 | server `habit:8080` | CPU, requests |
+| Event Tracking | `/api/tracking/*` | 30 | client | CPU, requests |
+| Challenge | `/api/challenges`, `/api/challenges/*` | 40 | – | CPU, requests |
+| Insight | `/api/insights/*` | 50 | – | CPU, requests |
+| Notification | none (no target group) | – | – | CPU |
+
+The prefixes don't overlap, so the priorities only need to be distinct. Each service's
+`routing.ts` takes its priority from this table.
 
 ### 6.1 Environment (non-secret configuration)
 
@@ -251,7 +255,7 @@ else reaches the service. All types are CDK interfaces (`ITable`, `ISecret` and 
 |---|---|
 | `streak-processor` (tracking) | bus; table `tracking-streaks` (it creates its own dead-letter queue and log group) |
 | `challenge-processor` (challenge) | bus; table `challenge-progress` |
-| `analytics-aggregator` (insight) | tables `insight-user-daily`, `insight-team-daily` (no bus: it publishes nothing) |
+| `analytics-aggregator` (insight) | tables `insight-user-daily`, `insight-team-daily`; the bus's name only, for `EVENT_BUS_NAME`, which the shared consumer module requires of every function (`backend/lambdas/shared/src/config.ts`). It gets no `events:PutEvents` grant, because it publishes nothing |
 
 Every service class exposes the same `TeamPulseService` shape to the monitoring stack: its ECS
 service, its log group, and its target group when it has one.

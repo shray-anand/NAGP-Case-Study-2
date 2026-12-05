@@ -22,7 +22,8 @@ add an entry to the system design's decision log (section 12) in this phase.
   - **Lambda runtime `nodejs26.x`**, generally available since 2026-11-20 in every region with Lambda
     (it went through a public preview first; the identifier didn't change). If `aws-cdk-lib` 2.278.0
     has no `Runtime.NODEJS_26_X` constant, the stack uses
-    `new Runtime('nodejs26.x', RuntimeFamily.NODEJS)`. `nodejs24.x` stays the recorded fallback.
+    `new Runtime('nodejs26.x', RuntimeFamily.NODEJS)`. `nodejs24.x` stays the recorded fallback, chosen with
+    `-c lambdaRuntime=nodejs24.x` (data-model section 1) for a region that lacks 26.
   - **RDS PostgreSQL 18.6**, the same minor version as the local `postgres:18.6` image. RDS also
     offers 18.7; 18.6 keeps parity (Principle V). `autoMinorVersionUpgrade` is off, so a deployment
     doesn't change version under the demo.
@@ -68,7 +69,11 @@ add an entry to the system design's decision log (section 12) in this phase.
        already hold, tagged with the 12-character commit hash (with `--allow-dirty`, the hash plus a
        UTC timestamp).
     4. Build the component library and the app (`npm run build -w @teampulse/ui-components -w
-       @teampulse/web`).
+       @teampulse/web`), with `TEAMPULSE_VERSION=<tag>`. The app's `vite.config.ts` passes it to
+       SvelteKit as `version.name`, whose default is the build time. With the default, every build
+       differs, so every deployment would upload the frontend again and invalidate the CDN. With
+       the tag, an unchanged commit builds identical files and the Frontend stack doesn't change
+       (FR-005).
     5. `cdk deploy --all -c imageTag=<tag> --require-approval never`, then print the outputs.
   - **Teardown** is `npm run destroy -w @teampulse/aws`: `cdk destroy --all --force`, then removal
     of the Lambda log groups that the CDK's own provider functions leave behind, then the leftovers

@@ -29,7 +29,8 @@ again. The services, Lambdas and worker don't change; only their configuration d
 
 **Language/Version**: TypeScript 6 on Node.js 26.13.1 with type stripping, for the CDK app, its
 scripts, custom-resource handlers and tests. Bash (`sh`) for the database bootstrap script. No change
-to C#. One-line change to the six service Dockerfiles (`--platform=$BUILDPLATFORM`, R3).
+to C#. One-line change to the six service Dockerfiles (`--platform=$BUILDPLATFORM`, R3), and the app's
+`vite.config.ts` takes its version name from `TEAMPULSE_VERSION` when set (R2 step 4, FR-005).
 
 **Primary Dependencies** (research R1): `aws-cdk-lib` 2.278.0, `constructs` 10.8.1, `aws-cdk`
 (CLI) 2.1149.0, `esbuild` 0.28.2, and AWS SDK v3 clients at the repository's 3.1169.0
@@ -60,7 +61,8 @@ the static build. No schema or item format changes.
 (ARM64), RDS, DynamoDB, EventBridge, SQS, S3, CloudFront, Secrets Manager, CloudWatch.
 
 **Project Type**: an infrastructure-as-code workspace with deployment scripts, inside the existing
-monorepo, plus small changes to the smoke harness, the Dockerfiles, CI and documentation.
+monorepo, plus small changes to the smoke harness, the Dockerfiles, the app's Vite configuration, CI and
+documentation.
 
 **Performance Goals**:
 - A deployment from an empty account in under 60 minutes; RDS creation dominates (SC-001).
@@ -98,7 +100,7 @@ constitution v1.3.0.
 | **III. Contract-First** | PASS | No contract changes. The CDK reads `routing.json` and `schedules.json` instead of copying them, and tests prove rule-for-rule equality. The ALB's path prefixes are tested against the services' prefixes |
 | **IV. Event-Driven Processing** | PASS | The deployed flow is RDS → outbox → EventBridge → Lambda → DynamoDB → SQS → worker, with D22's retries and dead-letter queues configured as the consumers expect. Idempotency is unchanged; on-demand capacity removes throttling as a source of redelivery storms |
 | **V. Local–Cloud Parity** | PASS | The same images (Dockerfiles change only to build natively for another architecture), the same Lambda code bundled from the same workspaces, the same routing, schedule and table files, and the configuration names of `compose.yaml`. Local and cloud differ only in configuration: no `*__ServiceUrl`, no OTLP endpoint, `Database__SslMode` defaulting to `Require`, the `cloudwatch` notification sink |
-| **VI. Secure by Default** | PASS | Secrets generated in the account and delivered as ECS secrets; nothing secret in templates (dynamic references for the origin header). Per-service execution and task roles exactly per section 9.2, plus listed wildcard exceptions for APIs without resource-level permissions. Only CloudFront and the ALB are public; the ALB admits only CloudFront's ranges with the origin header; tasks admit 8080 only from the ALB and each other, backed by the app NACL; RDS sits in data subnets with no internet route and forced TLS. The deployed variant is the IGW one, as Principle VI permits and D13 records |
+| **VI. Secure by Default** | PASS, with one justified exception | The exception is the CloudFront-to-ALB hop, which is plain HTTP (D3: with no custom domain the ALB can't hold a certificate). Viewers still use HTTPS only, and the hop is justified in Complexity Tracking. Secrets generated in the account and delivered as ECS secrets; nothing secret in templates (dynamic references for the origin header). Per-service execution and task roles exactly per section 9.2, plus listed wildcard exceptions for APIs without resource-level permissions. Only CloudFront and the ALB are public; the ALB admits only CloudFront's ranges with the origin header; tasks admit 8080 only from the ALB and each other, backed by the app NACL; RDS sits in data subnets with no internet route and forced TLS. The deployed variant is the IGW one, as Principle VI permits and D13 records |
 | **VII. Observable Services** | PASS | stdout JSON to per-service log groups (7 days); correlation and trace IDs in every entry, with a saved query to follow one; `/health` used by the ALB and the ECS container checks; alarms for latency, API failures, authentication failures, queue depth, dead-letter queues, Lambda errors and restarts, on one dashboard |
 | **Platform constraints** | PASS | AWS CDK in TypeScript (the constitution's IaC rule); the constitution's AWS target list, nothing outside it but CloudFront (already in D3) and SQS (already in D28). No new backend language: TypeScript here is infrastructure, like the dispatcher, and the custom-resource handlers are provisioning code, not event consumers |
 | **Quality gates** | PASS (planned) | **Unit:** no new domain logic; the bootstrap script and the reminder message have tests. **Contract:** routing and schedule equality tests. **Authorization:** the manager refusal in the `cloud` check; IAM expectations test. **End to end:** Compose `smoke all` still passes; the `cloud` check runs the whole flow in AWS. **Docs:** the guide, the README section, the screenshot checklist, CLAUDE.md |
@@ -230,6 +232,7 @@ infra/aws/                                # NEW workspace @teampulse/aws
     └── fixtures/frontend-build/200.html
 
 backend/services/*/Dockerfile             # SDK stage: FROM --platform=$BUILDPLATFORM (R3)
+frontend/web/vite.config.ts               # version name from TEAMPULSE_VERSION when set (R2, FR-005)
 
 infra/local/smoke/
 ├── package.json                          # + @aws-sdk/client-cloudwatch-logs 3.1169.0
@@ -280,4 +283,5 @@ constitution's quality gates require.
 | Deploy-time prefix-list lookup (R4) | `alb-sg` must admit only CloudFront in any region, with credential-free synthesis (FR-044) | A synthesis-time lookup needs credentials in CI; a hard-coded ID is wrong in other regions |
 | The `cloud` smoke check and `verify` script (R15) | FR-045 and the spec's stories need proof against a real deployment | Manual clicking can't repeat the 10 s and 30 s timings or the probes reliably across two deploy cycles (SC-010) |
 | A leftovers report (R13) | SC-008: prove the account is empty after teardown | `cdk destroy` alone misses the provider functions' log groups and anything created outside the stacks |
+| Plain HTTP from CloudFront to the ALB, against Principle VI's "all public traffic uses HTTPS/TLS" (R5, D3) | The deployment has no custom domain, and ACM issues a certificate for the ALB only for a domain the account controls. Every viewer connection is HTTPS, terminated by CloudFront's default certificate. The ALB admits only CloudFront's origin-facing prefix list and only requests carrying the secret `X-Origin-Verify` header, so nothing else can reach it, encrypted or not | A custom domain adds a registration cost and a DNS dependency that every grader would need. CloudFront VPC origins with an internal ALB contradict the case study's "ALB in public subnets". An HTTPS listener with a self-signed certificate is refused by CloudFront, which verifies origin certificates. The production answer is a domain with an ACM certificate on the ALB and an HTTPS-only origin; the guide says so |
 | Per-service folders, building blocks and dependency interfaces (R18) | FR-050 to FR-053: the owner asked for explanatory CDK following SOLID, with each service's AWS setup separate | One generic construct driven by a catalogue table is less code, but it splits each service's setup between the table and the generic code, which the owner rejected in clarification |

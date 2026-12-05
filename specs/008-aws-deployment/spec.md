@@ -336,7 +336,7 @@ how to destroy.
 **Deployment lifecycle**
 
 - **FR-001**: The deployment MUST be defined entirely as code in `infra/aws/`, using the stack split
-  of D6 (network, data, eventing, services, frontend), and MUST deploy into an AWS account with no
+  of D6 and D30 (registry, network, data, eventing, services, frontend, monitoring), and MUST deploy into an AWS account with no
   manual console steps beyond the one-time account preparation the guide lists.
 - **FR-002**: The deployer MUST be able to build and publish every service image, the frontend and the
   Lambda packages, deploy, and tear down with documented commands. The guide MUST give the commands in
@@ -444,8 +444,8 @@ how to destroy.
 
 - **FR-036**: Each service MUST have its own execution role (pull its images, write its logs, read its
   own secrets) and its own task role with exactly the permissions of the section 9.2 table.
-- **FR-037**: Each Lambda MUST have its own role covering only its own table, putting events on the
-  bus, sending to its own dead-letter queue and writing its logs.
+- **FR-037**: Each Lambda MUST have its own role covering only its own tables, putting events on the
+  bus when it publishes (`streak-processor` and `challenge-processor`), sending to its own dead-letter queue and writing its logs.
 - **FR-038**: The permissions MUST be scoped to named resources wherever the AWS service supports it;
   any exception MUST be listed in the plan with its reason.
 
@@ -476,7 +476,8 @@ how to destroy.
   streak, challenge progress and analytics after a log, the manager refusal from Story 3, and the
   rejection of a direct call to the load balancer.
 
-**Code organization** (clarified 2026-12-05)
+**Code organization** (clarified 2026-12-05; numbered after the documentation group, which keeps
+its earlier numbers)
 
 - **FR-050**: The cloud definition MUST give each of the six microservices its own folder, holding
   one file per AWS piece the service uses: its container and configuration, its permissions, its
@@ -485,8 +486,9 @@ how to destroy.
   service's resources.
 - **FR-051**: The shared infrastructure MUST be split the same way, one AWS service per file, grouped
   by area: network (VPC, security groups, network ACLs, endpoints), data (database, tables, secrets),
-  events (bus, rules, schedules, queues), edge (load balancer, CDN, bucket) and monitoring (log
-  groups, alarms, dashboard).
+  events (bus, rules, schedules, queues), edge (load balancer, CDN, bucket) and monitoring (metric
+  filters, alarms, dashboard). Each log group is created with the service, Lambda or task that
+  writes to it.
 - **FR-052**: Every file, exported class, function and setting in the cloud definition MUST carry a
   concise doc comment (one or two lines) saying what it sets up and why, citing the requirement or
   decision it implements (for example FR-011, D13). Non-obvious AWS settings MUST carry a short
