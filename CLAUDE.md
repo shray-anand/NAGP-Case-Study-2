@@ -58,6 +58,14 @@ Slice 8 (notifications and reminders, `specs/007-notifications-reminders/`) is b
 - writes in `TeamPulse.BuildingBlocks.DynamoDb` (`DynamoStore<TMarker>.WriteAsync`, conditional-check failures surfaced as such) and `ElasticMqContainerFixture` in `TeamPulse.BuildingBlocks.Testing`
 - the `notifications` and `notifications-load` smoke checks
 
+Slice 9 (AWS deployment, `specs/008-aws-deployment/`) is built as code; the cloud validation (quickstart Part B) is the deployer's to run:
+- the CDK app `infra/aws` (`@teampulse/aws`): seven stacks (D30: Registry, Network, Data, Eventing, Services, Frontend, Monitoring) composed in `bin/teampulse.ts`, every resource tagged `project=teampulse` and deleted with its stack (`src/building-blocks/project-hygiene.ts`). One folder per service in `src/services/<service>/` (its Lambda included), the shared infrastructure in `src/platform/<area>/`, the service-agnostic constructs in `src/building-blocks/`, the settings and the shared files (`routing.json`, `schedules.json`, `tables.json`) read once in `src/config/`
+- the two network variants of D13 (`-c egress=public`, the default and the one deployed, and `-c egress=nat-gateway`), RDS PostgreSQL 18.6 with the `db-bootstrap` task (`infra/aws/db-bootstrap/bootstrap.sh`, D31) creating each service's database and login, the generated secrets and the signing key pair (D32), on-demand tables (D33), ARM64 everywhere (D34)
+- the deployer's scripts in `infra/aws/scripts/`: `deploy`, `verify`, `reminders`, `leftovers`, `destroy` (contracts/deployer-interface.md)
+- the named-only `cloud` smoke check (`infra/local/smoke/src/checks/cloud.ts`, contracts/cloud-verification.md), with `cloud-logs.ts` and `reminder-message.ts`; `identity-client.ts` reads `INITIAL_ADMIN_PASSWORD` when set
+- the Dockerfiles' SDK stage on `$BUILDPLATFORM`, and the app's `TEAMPULSE_VERSION` build setting (SvelteKit `version.name`)
+- `docs/deployment/aws.md` (the guide), `docs/deployment/screenshots/README.md` (the checklist) and the README's "Cloud deployment" section
+
 Keep the commands below accurate when they change.
 
 ## Commands
@@ -78,11 +86,18 @@ Keep the commands below accurate when they change.
 - The app's `build`, `lint` and `test` scripts run `generate` first: `openapi-typescript` writes `src/lib/api/generated/identity.d.ts` (git-ignored) from `contracts/openapi/identity.yaml`.
 - SvelteKit 3 has no `$lib` alias. The app imports its own modules through the package.json subpath import `#lib/*`, with explicit extensions: `#lib/session.svelte.ts`, `#lib/components/FormField.svelte`.
 - `npm test`. The streak and challenge processors' integration tests start DynamoDB Local with `testcontainers`, so `npm test` also needs Docker (`DOCKER_HOST=tcp://localhost:2375` on this machine, as for `dotnet test`).
-- One workspace: `npm test -w @teampulse/web`. The other workspaces are `@teampulse/ui-components`, `@teampulse/lambda-shared`, `@teampulse/streak-processor`, `@teampulse/challenge-processor`, `@teampulse/analytics-aggregator`, `@teampulse/event-dispatcher` and `@teampulse/smoke`.
+- One workspace: `npm test -w @teampulse/web`. The other workspaces are `@teampulse/ui-components`, `@teampulse/lambda-shared`, `@teampulse/streak-processor`, `@teampulse/challenge-processor`, `@teampulse/analytics-aggregator`, `@teampulse/event-dispatcher`, `@teampulse/smoke` and `@teampulse/aws`.
 - One test file: `npx vitest run src/tests/layout.test.ts` in `frontend/web/`, or `node --test test/routing.test.ts` in `infra/local/event-dispatcher/` (the same in `backend/lambdas/*`). The streak processor's property test takes `STREAK_PROPERTY_SEED` to rerun one seed, the challenge processor's `CHALLENGE_PROPERTY_SEED`, the analytics aggregator's `ANALYTICS_PROPERTY_SEED`. The challenge processor's property test takes a minute or two and the aggregator's about three: DynamoDB Local is the bottleneck.
 - Lambda code is TypeScript run through Node's type stripping, like the dispatcher. A Lambda imports the shared module by package name (`@teampulse/lambda-shared`): Node resolves the workspace link to its real path, where type stripping applies. Per-function settings are prefixed with the function's name (`STREAK_PROCESSOR_TABLE_NAME`), because locally all functions share the dispatcher's environment.
 - Library preview: `npm run start -w @teampulse/ui-components`, at http://localhost:3333.
 - The app's `test` script goes through `frontend/web/scripts/vitest.mjs`. It fixes a lower-case drive letter in the working directory on Windows, which otherwise makes Node load Vite twice.
+
+**AWS deployment** (`infra/aws`, run from the repository root; `docs/deployment/aws.md` is the guide):
+- `npm run synth -w @teampulse/aws [-- -c egress=nat-gateway]`: synthesizes every stack with no credentials (`-c imageTag=synth`). Synthesis needs the app's static build (`npm run build`), or `-c frontendBuildPath=…`; every `cdk` command needs `-c imageTag=<tag>`, because the Services stack's error annotation fails the whole app without it.
+- `npm run deploy -w @teampulse/aws [-- --allow-dirty] [-- -c egress=… -c schedule:<name>=… -c lambdaRuntime=nodejs24.x]`: checks, the frontend build with `TEAMPULSE_VERSION=<tag>`, `TeamPulse-Registry`, the six `linux/arm64` images tagged with the 12-character commit, then every stack. Needs `npx cdk bootstrap` once per account and region (run from `infra/aws`).
+- `npm run verify -w @teampulse/aws` (the `cloud` smoke check with the outputs, the administrator's password and the tasks' addresses; `CLOUD_PIPELINE_MEMBERS` changes the pipeline step's members), `npm run reminders -w @teampulse/aws -- --date YYYY-MM-DD`, `npm run leftovers -w @teampulse/aws` and `npm run destroy -w @teampulse/aws`.
+- Tests: `npm test -w @teampulse/aws` (`node --test`, `aws-cdk-lib/assertions`); `test/db-bootstrap.test.ts` starts `postgres:18.6-alpine3.24` with testcontainers, so it needs Docker. One file: `node --test test/app/iam.test.ts` in `infra/aws/`.
+- The service Dockerfiles build their SDK stage on `--platform=$BUILDPLATFORM`, so `docker buildx build --platform linux/arm64` needs no emulation; Compose builds are unchanged.
 
 **Local stack.** Docker on this machine runs inside WSL (Ubuntu-24.04). Run compose from a WSL shell in the repository folder, `/mnt/c/Users/shrayanand/OneDrive - Nagarro/Documents/NAGP/ShrayAnand_3182153_TeamPulse`, or as `wsl -d Ubuntu-24.04 --cd "<that folder>" -- docker compose …`. From Git Bash, prefix `MSYS_NO_PATHCONV=1`, or Git Bash rewrites the `/mnt/c/...` path:
 - `docker compose up -d --wait`. Add `--build` after code changes.
@@ -106,7 +121,7 @@ Keep the commands below accurate when they change.
 **Repository layout** (system design section 10, D12). Keep backend, frontend, infrastructure and docs separate at the top level:
 - `backend/`: all .NET, including `TeamPulse.slnx`, the props files and `global.json`, plus `building-blocks/` and `services/<service>/`. Later it also holds the Node Lambdas in `lambdas/`. Run `dotnet` commands from `backend/`.
 - `frontend/`: `web/` (the SvelteKit app) and `ui-components/` (the Stencil library and the design tokens).
-- `infra/`: `local/` holds the Compose stand-ins and the smoke checks. `aws/` holds the CDK app (slice 9).
+- `infra/`: `local/` holds the Compose stand-ins and the smoke checks. `aws/` holds the CDK app and the deployer's scripts (slice 9).
 - `contracts/`: shared API and event contracts.
 - `docs/`: requirements and architecture.
 - `specs/`: Spec Kit. This path is fixed by Spec Kit.
@@ -141,6 +156,10 @@ Chosen stack (constitution v1.3.0). The versions were pinned in `specs/001-platf
 - **Notifications slice additions** (`specs/007-notifications-reminders/research.md`, R1):
   - `AWSSDK.SQS` 4.0.100.26 (the worker's queue, the ElasticMQ fixture) and `AWSSDK.CloudWatchLogs` 4.0.108.2 (the AWS sink), both on the `AWSSDK.Core` 4.0.103 line. `Testcontainers` 4.16.0 is referenced directly by `TeamPulse.BuildingBlocks.Testing` for the generic ElasticMQ container.
   - `ElasticMqContainerFixture` waits for ElasticMQ's `started` log line (its HTTP wait never matches) and builds queue URLs from the mapped port.
+- **AWS deployment slice additions** (`specs/008-aws-deployment/research.md`, R1):
+  - `aws-cdk-lib` 2.278.0 and `constructs` 10.8.1; the CLI `aws-cdk` 2.1149.0 and `esbuild` 0.28.2 (Lambda bundling). The CDK app is TypeScript run by Node's type stripping, ESM, with named imports from the submodules; `cdk.json` holds the feature flags `cdk init` 2.278.0 writes, so tests read them from there.
+  - `PostgresEngineVersion.of('18.6', '18')`: the library's constants stop at 18.3. `Runtime.NODEJS_26_X` exists; `nodejs24.x` is the recorded fallback.
+  - The deployer's scripts use `@aws-sdk/client-*` 3.1169.0: CloudFormation, STS, Secrets Manager, ECS, EC2, ECR, SQS, CloudWatch Logs, the Resource Groups Tagging API, Elastic Load Balancing v2, RDS and S3 (the last three for `leftovers`). The smoke workspace adds `client-cloudwatch-logs` and `client-sqs` for the `cloud` check, which imports them only when it runs: the Compose smoke image has no `node_modules`.
 - **Local infrastructure images:** nginx 1.30.8 (`-otel`), postgres 18.6, DynamoDB Local 3.3.2, ElasticMQ 1.7.1, OTel Collector contrib 0.165.0, Jaeger 2.23.0, Loki 3.7.9 and Grafana 13.3.1.
 
 The authoritative inputs are:
@@ -203,6 +222,30 @@ These apply to every C# file in `backend/`. EF Core migrations (generated) are e
   - `building-blocks/TeamPulse.BuildingBlocks`: ASP.NET Core only.
   - `building-blocks/TeamPulse.BuildingBlocks.Persistence`: EF Core and Npgsql.
   - `building-blocks/TeamPulse.BuildingBlocks.DynamoDb`: the AWS DynamoDB SDK, for services that read a DynamoDB store (D24). A service registers each store with `AddTeamPulseDynamoStore<TMarker>(section, defaultTable)` and reads through `DynamoStore<TMarker>.ReadAsync`, which applies the timeout and turns store failures into `DynamoStoreUnavailableException`; the service's infrastructure maps that to its own application exception.
+
+## CDK conventions
+
+These apply to every file in `infra/aws/` (`specs/008-aws-deployment/research.md` R18, FR-050 to FR-053).
+
+**Folders.**
+- `src/services/<service>/` holds everything one microservice gets in AWS, one file per AWS piece: `dependencies.ts`, `container.ts`, `permissions.ts`, `routing.ts`, `scaling.ts` and `<service>-service.ts`, which composes them. A service's Lambda lives in its folder too (`services/tracking/streak-processor.ts`, D9).
+- `src/platform/<area>/` holds the shared infrastructure, one AWS service per file, in the areas `network`, `data`, `events`, `edge`, `monitoring`, `registry` and `compute`.
+- `src/building-blocks/` holds the service-agnostic constructs (`FargateService`, `LoadBalancerRoute`, `ServiceScaling`, `ConsumerFunction`, the `TeamPulseService` interface) and `applyProjectHygiene` (the tag and the removal policy on everything). They take everything service-specific as properties and don't change for a new service.
+- `src/stacks/` only composes: a stack creates platform pieces and service classes and passes values between them. No resource settings in a stack.
+- `src/config/` reads the context values and the shared files (`routing.json`, `schedules.json`, `tables.json`) once.
+
+**Dependencies.**
+- Each service and Lambda declares a `dependencies.ts` interface (or an exported interface in the Lambda's file) listing exactly the shared resources it uses (`data-model.md` section 13), and receives nothing else.
+- The shared parts are `ServiceRuntime` (cluster, app subnets, `svc-sg`, the public-address flag, the image tag, the service's repository) and `PublicApiRoute` (the listener and the origin header secret), in `src/services/service-runtime.ts`.
+- Service files and building blocks depend on CDK interfaces (`ITable`, `ISecret`, `IEventBus`, `IQueue`, `IRepository`, `ICluster`), never on stack classes or another service's folder.
+- Grants are explicit `PolicyStatement`s with the actions of `data-model.md` section 8, not the CDK's `grant*` helpers, which add actions nothing calls.
+
+**Comments.**
+- Every file starts with a one- or two-line comment saying what it sets up and the requirement or decision it implements (`FR-…`, `SC-…`, `D…`, `R…`).
+- Every exported class, interface, type, function, constant and class member has a one- or two-line `/** … */` comment. `test/doc-comments.test.ts` enforces both.
+- Inline comments only on non-obvious AWS settings (`// D3: CloudFront's ranges only`). Never restate the code.
+
+**Code.** TypeScript run by Node's type stripping: erasable syntax only (no enums, no parameter properties), explicit `.ts` import extensions, CDK classes imported from submodule paths (`aws-cdk-lib/aws-ec2`), `aws-cdk-lib` itself only for core classes. Tests use `node --test` and `aws-cdk-lib/assertions`; a service's test builds it alone in `standInStack()` from `test/helpers.ts`.
 
 ## Spec-driven workflow (GitHub Spec Kit v1.4.3)
 

@@ -50,6 +50,10 @@ jobs:
       # The streak processor's integration tests start DynamoDB Local through testcontainers
       # (specs/004-event-pipeline-streaks research R14). GitHub-hosted Ubuntu runners have Docker.
       - run: npm test
+      # The AWS deployment's CDK app synthesizes both network variants with no AWS credentials
+      # (specs/008-aws-deployment FR-044, R14). Synthesis uploads nothing; it reads the app's build above.
+      - run: npm run synth -w @teampulse/aws
+      - run: npm run synth -w @teampulse/aws -- -c egress=nat-gateway
 
   compose:
     name: Compose stack and smoke checks

@@ -10,7 +10,8 @@
     "backend/lambdas/challenge-processor",
     "backend/lambdas/analytics-aggregator",
     "infra/local/event-dispatcher",
-    "infra/local/smoke"
+    "infra/local/smoke",
+    "infra/aws"
   ],
   "engines": {
     "node": ">=26.13.1 <27"

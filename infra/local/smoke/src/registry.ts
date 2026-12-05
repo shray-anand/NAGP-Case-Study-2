@@ -36,7 +36,9 @@ export const CHECK_NAMES = [
  * research R15, specs/004-event-pipeline-streaks research R14, specs/005-challenges-leaderboards-badges
  * research R14, specs/006-insights-manager-view research R12). `notifications-load` follows 10
  * members' first done days to their badge entries, then a reminder run for 50 members
- * (specs/007-notifications-reminders research R14).
+ * (specs/007-notifications-reminders research R14). `cloud` verifies a deployment in AWS from the
+ * deployer's host, started by `npm run verify -w @teampulse/aws` (specs/008-aws-deployment
+ * contracts/cloud-verification.md).
  */
 export const NAMED_ONLY_CHECK_NAMES = [
   'signin-load',
@@ -45,6 +47,7 @@ export const NAMED_ONLY_CHECK_NAMES = [
   'challenges-load',
   'insights-load',
   'notifications-load',
+  'cloud',
 ] as const;
 
 export type CheckName = (typeof CHECK_NAMES)[number] | (typeof NAMED_ONLY_CHECK_NAMES)[number];

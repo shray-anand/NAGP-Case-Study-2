@@ -661,3 +661,75 @@ add an entry to the system design's decision log (section 12) in this phase.
     deployments, for no gain in readability over folders.
   - **Lambdas in a separate `consumers/` folder:** hides which service owns which function, which
     D9 makes a rule.
+
+## Implementation outcomes (tasks T103)
+
+What building the app settled or changed, against the decisions above. The cloud-only questions
+(R5's `Authorization` header through CloudFront, R6's concurrent start) are answered by quickstart
+Part B and recorded in `validation.md`.
+
+- **R1, runtime and imports.** ESM with named imports from `aws-cdk-lib` submodules works under
+  Node's type stripping. The workspace stays `"type": "module"`, and no CommonJS fallback was
+  needed.
+  - `cdk.json` holds the feature flags `cdk init` 2.278.0 writes. The tests read them from
+    `cdk.json`, so they synthesize exactly what the CLI does.
+  - Two flags matter here:
+    - `defaultCrossStackReferences: "weak"` makes cross-stack values `Fn::GetStackOutput` rather
+      than exports, so a consumer stack never blocks a producer's update.
+    - `annotationsInValidationReport` makes one error annotation fail the whole app's synthesis.
+  - **PostgreSQL:** `PostgresEngineVersion` stops at `VER_18_3`, so the version is
+    `PostgresEngineVersion.of('18.6', '18')`.
+  - **Lambda runtime:** `Runtime.NODEJS_26_X` exists. The custom-resource handlers follow the same
+    `lambdaRuntime` setting as the consumers.
+- **R2, order of a deployment.**
+  - **The frontend build moved first.** Synthesis of any stack reads the static build
+    (`frontendBuildPath`), so `deploy` builds the frontend (with `TEAMPULSE_VERSION=<tag>`) before
+    the first `cdk deploy`, not after the images.
+  - **The Registry deploy carries `-c imageTag=<tag>` too.** Without it, the Services stack's
+    error annotation fails the whole app.
+  - **`destroy` synthesizes with stand-in values.** It passes `-c imageTag=destroy` and the test
+    fixture as the build, because it deletes stacks and uploads nothing.
+- **R7.**
+  - **No brace expansions in the bootstrap script.** It runs embedded in the task definition's
+    command, and CloudFormation's validation reads `${...}` as an `Fn::Sub` variable, so the script
+    avoids that syntax (E1029).
+  - **The master grants itself `SET` on each service role.** On PostgreSQL 16 and later,
+    `CREATE DATABASE … OWNER` needs the `SET` option on the owner role. A non-superuser with
+    `CREATEROLE` (the RDS master) is made a member of each role it creates, but with `SET FALSE`. So
+    the script checks `pg_has_role(…, 'SET')` and runs `GRANT … WITH SET TRUE`. The container test
+    (`test/db-bootstrap.test.ts`) found this. It enforces passwords on TCP, because the image trusts
+    loopback connections.
+- **R8, the signing key.** The signing-key secret is created with a generated placeholder rather
+  than a literal, so no template holds a value. `SigningKeyPair` replaces the placeholder with an
+  RSA key on create, and keeps any valid key on update.
+- **R11, wildcards and scoping.**
+  - **The only `Resource: "*"` statements:**
+    - `ecr:GetAuthorizationToken` and `ec2:DescribeManagedPrefixLists`, as planned;
+    - `cloudfront:CreateInvalidation` and `cloudfront:GetInvalidation` on `BucketDeployment`'s own
+      handler, which the CDK forces.
+  - **`DescribeTasks` needs no wildcard.** It is scoped to `task/<cluster>/*`.
+  - **The task-stop rule uses a native log resource policy.** Its log group target would have
+    brought an `AwsCustomResource` with `logs:PutResourcePolicy` on `*` and a log group retained
+    for two years. The rule instead uses a plain target and a native `AWS::Logs::ResourcePolicy`.
+  - `test/app/iam.test.ts` lists the exceptions.
+- **R13, tags, removal and leftovers.**
+  - **`applyProjectHygiene` applies three things to the app:**
+    - the `project` tag;
+    - an aspect that tags the CDK's raw provider roles and functions, which the `Tags` aspect
+      can't reach;
+    - `RemovalPolicies.of(app).destroy()`.
+  - **`leftovers` needs three more clients.** Listing untagged load balancers, RDS instances,
+    snapshots and buckets needs `client-elastic-load-balancing-v2`, `client-rds` and `client-s3`.
+    The prerequisite check uses `client-sts` for `get-caller-identity`. All four are pinned at
+    3.1169.0 like the others.
+- **R15, the cloud check.**
+  - **Lazy SDK imports.** `checks/cloud.ts` imports the AWS SDK only when it runs, because the
+    Compose smoke image loads every check and has no `node_modules`.
+  - **One reminder message builder.** It lives in the smoke harness (`src/reminder-message.ts`),
+    and `scripts/reminders.ts` re-exports it, so the check, the script and the template test share
+    one builder.
+- **R18, files.** The plan's layout holds. Two additions:
+  - `src/building-blocks/project-hygiene.ts`;
+  - `src/handlers/` for the two custom-resource handlers.
+
+  The scripts share `scripts/aws.ts` (checks, outputs, exit codes) and `scripts/images.ts`.

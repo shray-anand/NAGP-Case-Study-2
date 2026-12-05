@@ -9,8 +9,15 @@ export const ADMIN_EMAIL = 'admin@teampulse.local';
 export const SMOKE_TEAM = 'Smoke Checks';
 const SECRETS_DIR = process.env.SECRETS_DIR ?? '/run/secrets/teampulse';
 
-/** The initial administrator's password, from the smoke consumer's own secret volume. */
+/**
+ * The initial administrator's password: `INITIAL_ADMIN_PASSWORD` when set (the cloud check, specs/
+ * 008-aws-deployment contracts/cloud-verification.md), otherwise the smoke consumer's own secret volume.
+ */
 export async function adminPassword(): Promise<string> {
+  const fromEnvironment = process.env.INITIAL_ADMIN_PASSWORD?.trim();
+  if (fromEnvironment) {
+    return fromEnvironment;
+  }
   return (await readFile(`${SECRETS_DIR}/InitialAdmin__Password`, 'utf8')).trim();
 }
 

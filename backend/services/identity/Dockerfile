@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build context: the backend/ folder (research R15).
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404-alpine3.24 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404-alpine3.24 AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY building-blocks/TeamPulse.BuildingBlocks/TeamPulse.BuildingBlocks.csproj building-blocks/TeamPulse.BuildingBlocks/

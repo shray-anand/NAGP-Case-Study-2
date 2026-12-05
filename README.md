@@ -50,9 +50,9 @@ once, for every consumer.
 |---|---|
 | [`backend/`](backend/) | The .NET solution: the shared `building-blocks` libraries (`TeamPulse.BuildingBlocks`, and `TeamPulse.BuildingBlocks.Persistence` for the services with a Postgres database) and the six services, each with its tests and Dockerfile. `backend/lambdas/` holds the Node.js event consumers and their shared module |
 | [`frontend/`](frontend/) | The SvelteKit app (`web`) and the Stencil component library with the design tokens (`ui-components`) |
-| [`infra/`](infra/) | Infrastructure. `infra/local/` holds the local stand-ins for AWS and the smoke checks |
+| [`infra/`](infra/) | Infrastructure. `infra/local/` holds the local stand-ins for AWS and the smoke checks. `infra/aws/` holds the AWS CDK app and the deployment scripts |
 | [`contracts/`](contracts/) | The OpenAPI and event contracts, shared by the backend and the frontend |
-| [`docs/`](docs/) | Requirements and architecture |
+| [`docs/`](docs/) | Requirements, architecture and the AWS deployment guide |
 | [`specs/`](specs/) | Feature specifications, plans and tasks |
 
 ## Run it locally
@@ -529,6 +529,40 @@ You see the request, the delivery and the processing. Jaeger shows the same step
 **Local limitations:** the local bus keeps pending retries in memory, so restarting
 `event-dispatcher` drops them. ElasticMQ keeps the dead-letter queue in memory, so restarting it
 empties the queue. In AWS both are durable.
+
+## Cloud deployment
+
+The same code runs in AWS, deployed by the CDK app in [`infra/aws/`](infra/aws/) as seven stacks:
+Registry, Network, Data, Eventing, Services, Frontend and Monitoring.
+- [Deployment guide](docs/deployment/aws.md): prerequisites, deploy, verify, the alarms, teardown and
+  troubleshooting.
+- [Network diagram](docs/architecture/aws-architecture.drawio): the three subnet tiers, routing,
+  gateway endpoints, security groups and NACLs.
+- [Screenshots](docs/deployment/screenshots/README.md) of a deployment in the AWS console.
+
+```sh
+npm run deploy -w @teampulse/aws    # build, push and deploy everything (about 30-40 minutes the first time)
+npm run verify -w @teampulse/aws    # check the deployment end to end
+npm run destroy -w @teampulse/aws   # remove it, then report anything left behind
+```
+
+Every piece of the local stack stands in for an AWS service:
+
+| AWS | Local stand-in |
+|---|---|
+| CloudFront + S3 | `nginx` serves the static build at `/` |
+| ALB path routing | The same `nginx`, proxying `/api/<service>/*` |
+| ECS Fargate + Service Connect | Compose services with Compose DNS |
+| RDS PostgreSQL | `postgres`, with one database and login per service |
+| DynamoDB | DynamoDB Local |
+| EventBridge rules, Lambda and the scheduled rule | `event-dispatcher` |
+| SQS | ElasticMQ |
+| Secrets Manager | `secrets-init`: generated secret files in per-consumer volumes |
+| CloudWatch Logs and tracing | OTel Collector to Loki and Jaeger, viewed in Grafana |
+
+**Cost and policy.** A running deployment costs about $3.3–3.8 a day: the load balancer, the Fargate
+tasks, RDS and public IPv4 addresses. TeamPulse is deployed for testing and the demo recording, then
+destroyed. Nothing is left running.
 
 ## Develop
 

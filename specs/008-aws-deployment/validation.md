@@ -1,0 +1,41 @@
+# Validation: AWS Deployment
+
+Results of [quickstart.md](quickstart.md). Part A needs no AWS account. Part B runs in an AWS account
+and is the deployer's to run: fill in its rows as each step is done. Account IDs, ARNs, URLs and
+secret values are never recorded here.
+
+## Part A: without AWS
+
+Run on 2026-12-05, macOS (Apple silicon), Node 25.5.0.
+
+| # | Result | Notes |
+|---|---|---|
+| A1 | pass | `npm run build` and `npm run lint` exit 0 for every workspace, `@teampulse/aws` and `@teampulse/smoke` included |
+| A2 | pass | 131 of 131 tests pass: settings, shared files, doc comments, network, data, edge, SPA rewrite, events, monitoring, the six services and three consumers built alone, IAM, secrets, hygiene, routing parity, both variants, the reminder message, the scripts, and `test/db-bootstrap.test.ts` against `postgres:18.6-alpine3.24`. The bootstrap test found a bug, fixed in `bootstrap.sh`: on PostgreSQL 16 and later, a non-superuser master's automatic membership in a role it creates has `SET FALSE`, so `CREATE DATABASE … OWNER` failed with "must be able to SET ROLE". The script now grants itself the role `WITH SET TRUE` first (research R7). The test also requires passwords on TCP, as RDS does, because the image trusts loopback connections |
+| A3 | pass | `npm run synth` succeeds for `egress=public` and `egress=nat-gateway`; the three Lambdas and the two custom-resource handlers bundle |
+| A4 | pass | `-c egress=private` exits 1 with `egress must be "public" or "nat-gateway"` |
+| A5 | pass | no `BEGIN … PRIVATE KEY` and no `"SecretString"` in `infra/aws/cdk.out` |
+| A6 | pass | `docker compose up -d --wait --build` brings every service up healthy, and `docker compose run --rm smoke all` passes every check. `docker buildx build --platform linux/arm64` and `--platform linux/amd64` of the Identity Dockerfile both succeed; the SDK stage runs on the build platform in both. See the A6 note below |
+
+A6 note. On Docker Desktop for macOS, the first start failed for a reason that predates this slice. The
+Postgres entrypoint runs an init script that bash's `[ -x ]` reports as executable, and sources the
+others. Over Docker Desktop's file sharing, `[ -x ]` reports `infra/local/postgres/init/01-service-databases.sh`
+(mode 644) as executable, so the entrypoint tried to run it. That run failed with `bad interpreter:
+Permission denied`, so no service role or database was created, and identity, habit, tracking and
+challenge failed password authentication. The script is now mode 755 in git: it is run, as its
+`#!/bin/sh` line expects, on every platform. Under WSL, `/mnt/c` shows every file as executable, which is
+why slices 2 to 8 never hit this.
+
+## Part B: in an AWS account
+
+Not run yet. Record each row of quickstart Part B, B1 to B19, with the measured values for SC-001
+to SC-010:
+- the first deployment's duration;
+- the p95 timings of the `cloud` check;
+- each alarm's time to ALARM and back to OK;
+- the cost check;
+- the `leftovers` result after `destroy`.
+
+| # | Result | Notes |
+|---|---|---|
+| B1–B19 | – | – |

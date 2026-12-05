@@ -1,0 +1,39 @@
+{
+  "name": "@teampulse/aws",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The AWS CDK app that deploys TeamPulse, and the deployer's scripts (specs/008-aws-deployment).",
+  "type": "module",
+  "scripts": {
+    "synth": "cdk synth -q -c imageTag=synth",
+    "deploy": "node scripts/deploy.ts",
+    "destroy": "node scripts/destroy.ts",
+    "leftovers": "node scripts/leftovers.ts",
+    "verify": "node scripts/verify.ts",
+    "reminders": "node scripts/reminders.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "lint": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.278.0",
+    "constructs": "10.8.1"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-cloudformation": "3.1169.0",
+    "@aws-sdk/client-cloudwatch-logs": "3.1169.0",
+    "@aws-sdk/client-ec2": "3.1169.0",
+    "@aws-sdk/client-ecr": "3.1169.0",
+    "@aws-sdk/client-ecs": "3.1169.0",
+    "@aws-sdk/client-elastic-load-balancing-v2": "3.1169.0",
+    "@aws-sdk/client-rds": "3.1169.0",
+    "@aws-sdk/client-resource-groups-tagging-api": "3.1169.0",
+    "@aws-sdk/client-s3": "3.1169.0",
+    "@aws-sdk/client-secrets-manager": "3.1169.0",
+    "@aws-sdk/client-sqs": "3.1169.0",
+    "@aws-sdk/client-sts": "3.1169.0",
+    "@types/node": "26.6.6",
+    "aws-cdk": "2.1149.0",
+    "esbuild": "0.28.2",
+    "testcontainers": "12.2.1"
+  }
+}

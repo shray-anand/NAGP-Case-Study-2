@@ -31,3 +31,7 @@ Thumbs.db
 
 # Generated API types (frontend/web, research R12)
 frontend/web/src/lib/api/generated/
+
+# The CDK app's synthesized output (specs/008-aws-deployment). Its bin/ folder is source, not build output.
+infra/aws/cdk.out/
+!infra/aws/bin/
