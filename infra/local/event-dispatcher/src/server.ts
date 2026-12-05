@@ -2,9 +2,11 @@
 // (contracts/event-dispatcher-putevents.md; specs/004-event-pipeline-streaks
 // contracts/dispatcher-delivery.md). Startup runs in order, and /health is served only after it:
 //   1. settings, the routing file, and a handler and dead-letter queue for every Lambda target
+//      (then the queue targets' URLs and the schedules file, specs/007-notifications-reminders)
 //   2. telemetry
 //   3. the local DynamoDB tables
 //   4. listen
+//      (after arming the schedule timers, specs/007-notifications-reminders)
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { SQSClient } from '@aws-sdk/client-sqs';
@@ -16,8 +18,10 @@ import { FUNCTIONS, checkTargets, lambdaTargets, loadHandlers } from './function
 import { ensureTables, readTablesFile } from './local-tables.ts';
 import { log } from './log.ts';
 import { handlePutEvents } from './put-events.ts';
+import { QueueForwarder, checkQueueTargets, queueTargets, queueUrl } from './queues.ts';
 import { RecentEvents, handleRecentEvents } from './recent-events.ts';
 import { RoutingFileError, loadRouting, type Router } from './routing.ts';
+import { Scheduler, SchedulesFileError, checkScheduleTargets, handleScheduleRun, loadSchedules, runPathName, scheduleQueues, type Schedule } from './schedules.ts';
 import { initTelemetry, type Telemetry } from './telemetry.ts';
 
 // 10 entries of up to 256 KB each, plus JSON overhead.
@@ -71,6 +75,23 @@ async function start(): Promise<void> {
   if (targetProblems.length > 0) {
     fail('routing', 'Routing targets that cannot be delivered to', targetProblems);
   }
+  // Queue targets need their URL (specs/007-notifications-reminders research R12).
+  const queueProblems = checkQueueTargets(router);
+  if (queueProblems.length > 0) {
+    fail('routing', 'Routing targets that cannot be forwarded to', queueProblems);
+  }
+  // Scheduled messages (specs/007-notifications-reminders research R10, R12).
+  let schedules: Schedule[];
+  try {
+    schedules = loadSchedules(config.schedulesFile);
+    log('Information', 'schedules', `Loaded ${schedules.length} schedule(s) from ${config.schedulesFile}`);
+  } catch (error) {
+    fail('schedules', `Invalid schedules file ${config.schedulesFile}`, error instanceof SchedulesFileError ? error.problems : [String(error)]);
+  }
+  const scheduleProblems = checkScheduleTargets(schedules);
+  if (scheduleProblems.length > 0) {
+    fail('schedules', 'Schedule targets that cannot be sent to', scheduleProblems);
+  }
 
   // 2. Telemetry, before any hosted function is loaded or invoked.
   const telemetry: Telemetry = initTelemetry({ endpoint: config.otlpEndpoint });
@@ -99,6 +120,23 @@ async function start(): Promise<void> {
       sendToDeadLetterQueue(sqs, queues.get(functionName) as string, event, reason),
   });
 
+  // Queue targets: forwarded after answering, independently of Lambda delivery (research R12 of slice 8).
+  const forwarder = new QueueForwarder({
+    sender: sqs,
+    queueUrls: new Map([...queueTargets(router), ...scheduleQueues(schedules)].map((queue) => [queue, queueUrl(queue) as string])),
+    retryAttempts: config.retryAttempts,
+    retryBaseDelayMs: config.retryBaseDelayMs,
+    region: config.region,
+  });
+  const queueDeadLetters = new Map(
+    queueTargets(router).flatMap((queue) => {
+      const url = deadLetterQueueUrl(queue);
+      return url === undefined ? [] : [[queue, url] as const];
+    }),
+  );
+
+  const scheduler = new Scheduler({ schedules, sender: forwarder, region: config.region, enabled: config.schedulesEnabled });
+
   // The newest accepted entries, for GET /_local/events (local only, research R17 of slice 4).
   const recent = new RecentEvents();
 
@@ -116,7 +154,14 @@ async function start(): Promise<void> {
         return;
       }
       if (req.method === 'GET' && url.pathname === '/_local/dead-letters') {
-        const result = await handleDeadLetters(url.searchParams, queues, sqs);
+        const result = await handleDeadLetters(url.searchParams, queues, sqs, queueDeadLetters);
+        send(res, result.status, result.body);
+        return;
+      }
+
+      const scheduleName = req.method === 'POST' ? runPathName(url.pathname) : undefined;
+      if (scheduleName !== undefined) {
+        const result = await handleScheduleRun(scheduleName, url.searchParams, scheduler);
         send(res, result.status, result.body);
         return;
       }
@@ -134,6 +179,9 @@ async function start(): Promise<void> {
         for (const entry of result.accepted ?? []) {
           setImmediate(() => deliverer.deliver(entry));
         }
+        for (const entry of result.accepted ?? []) {
+          setImmediate(() => forwarder.forward(entry));
+        }
         return;
       }
 
@@ -148,6 +196,9 @@ async function start(): Promise<void> {
     }
   });
 
+  // Arm the schedule timers (specs/007-notifications-reminders research R12).
+  scheduler.start();
+
   // 4. Listen.
   server.listen(config.port, () => {
     log('Information', 'server', `event-dispatcher listening on port ${config.port}`);
@@ -155,6 +206,7 @@ async function start(): Promise<void> {
 
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.on(signal, () => {
+      scheduler.stop();
       server.close(() => {
         void telemetry.shutdown().finally(() => process.exit(0));
       });

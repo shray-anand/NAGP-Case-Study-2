@@ -42,6 +42,9 @@ public sealed class StreakStoreOutageTests(TrackingFactory factory) : IClassFixt
                 ["Streaks:TimeoutMs"] = "500",
             })));
 
+        // Start the host first: the limit is on the read, not on building a new host, which takes
+        // several seconds on a busy machine.
+        _ = host.Server;
         var watch = Stopwatch.StartNew();
         using var response = await SendAsync(host, member, TrackingFactory.StreakPath(Guid.NewGuid(), factory.DayText(0)));
         watch.Stop();

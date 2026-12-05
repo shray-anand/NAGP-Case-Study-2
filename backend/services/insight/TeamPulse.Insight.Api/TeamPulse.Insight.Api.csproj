@@ -4,5 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks\TeamPulse.BuildingBlocks.csproj" />
+    <!-- Reads insight-user-daily and insight-team-daily (specs/006-insights-manager-view research R2, D24).
+         No EF Core and no BuildingBlocks.Persistence: Insight owns no relational database. -->
+    <ProjectReference Include="..\..\..\building-blocks\TeamPulse.BuildingBlocks.DynamoDb\TeamPulse.BuildingBlocks.DynamoDb.csproj" />
   </ItemGroup>
 </Project>

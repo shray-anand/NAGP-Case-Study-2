@@ -1,5 +1,6 @@
 // GET /_local/dead-letters: a read-only listing of a hosted function's dead-letter queue
-// (specs/004-event-pipeline-streaks contracts/dispatcher-delivery.md, research R16). Local only:
+// (specs/004-event-pipeline-streaks contracts/dispatcher-delivery.md, research R16), or of a
+// queue target's (`queue=notification`, specs/007-notifications-reminders research R12). Local only:
 // in AWS the same messages are read with the SQS console or CLI. Reading never deletes: messages
 // are peeked with VisibilityTimeout 0.
 import { ReceiveMessageCommand, type Message } from '@aws-sdk/client-sqs';
@@ -21,11 +22,11 @@ export interface DeadLetterEntry {
   event: unknown;
 }
 
-export interface DeadLetterListing {
-  function: string;
+/** `function` or `queue` names what was listed, and comes first. */
+export type DeadLetterListing = ({ function: string } | { queue: string }) & {
   count: number;
   messages: DeadLetterEntry[];
-}
+};
 
 /** The parts of an SQS client used here. */
 export interface QueueReader {
@@ -64,8 +65,14 @@ function toEntry(message: Message): DeadLetterEntry {
   };
 }
 
-/** Peeks at up to `limit` distinct messages in `queueUrl`, oldest first. */
-export async function listDeadLetters(client: QueueReader, functionName: string, queueUrl: string, limit: number): Promise<DeadLetterListing> {
+/** Peeks at up to `limit` distinct messages in `queueUrl`, oldest first. `kind` names the listing's first member. */
+export async function listDeadLetters(
+  client: QueueReader,
+  name: string,
+  queueUrl: string,
+  limit: number,
+  kind: 'function' | 'queue' = 'function',
+): Promise<DeadLetterListing> {
   const seen = new Map<string, DeadLetterEntry>();
   let quiet = 0;
   for (let receive = 0; receive < MAX_RECEIVES && quiet < QUIET_RECEIVES && seen.size < limit; receive++) {
@@ -91,22 +98,34 @@ export async function listDeadLetters(client: QueueReader, functionName: string,
   const messages = [...seen.values()]
     .sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))
     .slice(0, limit);
-  return { function: functionName, count: messages.length, messages };
+  const head = kind === 'function' ? { function: name } : { queue: name };
+  return { ...head, count: messages.length, messages };
 }
 
-/** Handles the query string of GET /_local/dead-letters. */
+/**
+ * Handles the query string of GET /_local/dead-letters: exactly one of `function` (a hosted
+ * function's dead-letter queue, from `queues`) and `queue` (a queue target's, from `queueDeadLetters`).
+ */
 export async function handleDeadLetters(
   query: URLSearchParams,
   queues: ReadonlyMap<string, string>,
   client: QueueReader,
+  queueDeadLetters: ReadonlyMap<string, string> = new Map(),
 ): Promise<DeadLettersResponse> {
   const functionName = query.get('function');
-  if (functionName === null || functionName === '') {
-    return { status: 400, body: { message: 'function is required.' } };
+  const queueName = query.get('queue');
+  if ((functionName === null) === (queueName === null)) {
+    return { status: 400, body: { message: 'Exactly one of function and queue is required.' } };
   }
-  const queueUrl = queues.get(functionName);
+  const kind = functionName !== null ? 'function' : 'queue';
+  const name = functionName ?? queueName ?? '';
+  const known = kind === 'function' ? queues : queueDeadLetters;
+  if (name === '') {
+    return { status: 400, body: { message: `${kind} is required.` } };
+  }
+  const queueUrl = known.get(name);
   if (queueUrl === undefined) {
-    return { status: 400, body: { message: `function must be one of: ${[...queues.keys()].join(', ') || '(none)'}.` } };
+    return { status: 400, body: { message: `${kind} must be one of: ${[...known.keys()].join(', ') || '(none)'}.` } };
   }
   let limit = MAX_DEAD_LETTERS;
   const rawLimit = query.get('limit');
@@ -117,7 +136,7 @@ export async function handleDeadLetters(
     limit = Number(rawLimit);
   }
   try {
-    return { status: 200, body: await listDeadLetters(client, functionName, queueUrl, limit) };
+    return { status: 200, body: await listDeadLetters(client, name, queueUrl, limit, kind) };
   } catch {
     return { status: 503, body: { message: 'The dead-letter queue could not be read. Try again.' } };
   }

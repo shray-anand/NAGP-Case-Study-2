@@ -160,7 +160,17 @@ services:
       context: ./backend
       dockerfile: services/insight/Dockerfile
     image: teampulse-insight:local
-    environment: *public-service-env
+    environment:
+      <<: *public-service-env
+      AWS_REGION: us-east-1
+      # Own analytics and team aggregates from insight-user-daily and insight-team-daily, read-only,
+      # with placeholder credentials (specs/006-insights-manager-view research R16, D24). No
+      # depends_on: an unreachable store gives a clean 503.
+      UserDaily__ServiceUrl: http://dynamodb-local:8000
+      TeamDaily__ServiceUrl: http://dynamodb-local:8000
+      # DynamoDB Local (a JVM) can pause for a moment under load; the AWS default stays 2000.
+      UserDaily__TimeoutMs: 5000
+      TeamDaily__TimeoutMs: 5000
     volumes:
       - secrets-insight:/run/secrets/teampulse:ro
 
@@ -170,7 +180,24 @@ services:
       context: ./backend
       dockerfile: services/notification/Dockerfile
     image: teampulse-notification:local
-    environment: *service-env
+    environment:
+      <<: *service-env
+      # The worker's queue and its dead-letter queue in ElasticMQ, with placeholder credentials
+      # (specs/007-notifications-reminders data-model.md section 14, research R3, R16). In AWS
+      # Queue__ServiceUrl is unset and the task role signs the calls.
+      AWS_REGION: us-east-1
+      Queue__ServiceUrl: http://elasticmq:9324
+      Queue__Url: http://elasticmq:9324/000000000000/notification
+      Queue__DeadLetterUrl: http://elasticmq:9324/000000000000/notification-dlq
+      # notification-reminders in DynamoDB Local. DynamoDB Local (a JVM) can pause for a moment
+      # under load; the AWS default stays 2000.
+      Reminders__ServiceUrl: http://dynamodb-local:8000
+      Reminders__TimeoutMs: 5000
+      # Entries go over OTLP under the Loki label teampulse_log_stream="notifications" (research R9).
+      # AWS uses cloudwatch and the /teampulse/notifications log group.
+      NotificationLog__Target: otlp
+    # No depends_on on ElasticMQ or DynamoDB Local: the worker keeps polling, and its handlers fail
+    # retryably while either is down (research R16).
 
   # --- Gateway (the only entry point) -----------------------------------------------------------
   gateway:
@@ -240,7 +267,8 @@ services:
     image: softwaremill/elasticmq-native:1.7.1
     restart: unless-stopped
     volumes:
-      # Declares streak-processor-dlq (specs/004-event-pipeline-streaks research R3).
+      # Declares the dead-letter queues (specs/004-event-pipeline-streaks research R3) and the
+      # notification queue with its redrive (specs/007-notifications-reminders research R16).
       - ./infra/local/elasticmq/elasticmq.conf:/opt/elasticmq.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- 'http://localhost:9324/?Action=ListQueues' >/dev/null || exit 1"]
@@ -259,8 +287,8 @@ services:
       dockerfile: infra/local/event-dispatcher/Dockerfile
     image: teampulse-event-dispatcher:local
     restart: unless-stopped
-    # Stands in for EventBridge rules and the Lambda platform: it hosts streak-processor and
-    # challenge-processor in-process,
+    # Stands in for EventBridge rules and the Lambda platform: it hosts streak-processor,
+    # challenge-processor and analytics-aggregator in-process,
     # retries failed deliveries and dead-letters them (specs/004-event-pipeline-streaks research
     # R2, R3). Settings: data-model.md section 10 there.
     environment:
@@ -280,10 +308,23 @@ services:
       # challenge-processor (specs/005-challenges-leaderboards-badges data-model.md section 17).
       CHALLENGE_PROCESSOR_TABLE_NAME: challenge-progress
       CHALLENGE_PROCESSOR_DEAD_LETTER_QUEUE_URL: http://elasticmq:9324/000000000000/challenge-processor-dlq
+      # analytics-aggregator (specs/006-insights-manager-view data-model.md section 13): its own
+      # table, where the processed-event records live, and the team table it writes in the same
+      # transaction.
+      ANALYTICS_AGGREGATOR_TABLE_NAME: insight-user-daily
+      ANALYTICS_AGGREGATOR_TEAM_TABLE_NAME: insight-team-daily
+      ANALYTICS_AGGREGATOR_DEAD_LETTER_QUEUE_URL: http://elasticmq:9324/000000000000/analytics-aggregator-dlq
       DELIVERY_RETRY_ATTEMPTS: ${DELIVERY_RETRY_ATTEMPTS:-2}
       DELIVERY_RETRY_BASE_DELAY_MS: ${DELIVERY_RETRY_BASE_DELAY_MS:-2000}
       INVOKE_TIMEOUT_MS: ${INVOKE_TIMEOUT_MS:-10000}
       MAX_CONCURRENT_INVOCATIONS: ${MAX_CONCURRENT_INVOCATIONS:-10}
+      # Queue targets and the schedule (specs/007-notifications-reminders data-model.md section 14,
+      # research R12): routed events and ReminderDue go to the Notification worker's queue.
+      NOTIFICATION_QUEUE_URL: http://elasticmq:9324/000000000000/notification
+      NOTIFICATION_DEAD_LETTER_QUEUE_URL: http://elasticmq:9324/000000000000/notification-dlq
+      SCHEDULES_ENABLED: ${SCHEDULES_ENABLED:-true}
+      # Empty keeps the time in contracts/events/schedules.json (17:00 UTC).
+      SCHEDULE_REMINDER_DUE_DAILY_EXPRESSION: ${SCHEDULE_REMINDER_DUE_DAILY_EXPRESSION:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     depends_on:
       dynamodb-local:
@@ -390,6 +431,12 @@ services:
       STREAKS_LOAD_MEMBERS: ${STREAKS_LOAD_MEMBERS:-10}
       # How many members `smoke challenges-load` runs (specs/005-challenges-leaderboards-badges research R14).
       CHALLENGES_LOAD_MEMBERS: ${CHALLENGES_LOAD_MEMBERS:-10}
+      # How many members `smoke insights-load` runs (specs/006-insights-manager-view research R12).
+      INSIGHTS_LOAD_MEMBERS: ${INSIGHTS_LOAD_MEMBERS:-10}
+      # `smoke notifications-load` (specs/007-notifications-reminders research R14): members in the
+      # reminder run, and members acting at once for the badge, streak and join timings.
+      NOTIFICATIONS_LOAD_MEMBERS: ${NOTIFICATIONS_LOAD_MEMBERS:-50}
+      NOTIFICATIONS_LOAD_ACTIVE: ${NOTIFICATIONS_LOAD_ACTIVE:-10}
     volumes:
       # Its own consumer volume (specs/002-identity data-model.md section 8): the database
       # passwords for db-isolation and the initial administrator password, never a signing key.

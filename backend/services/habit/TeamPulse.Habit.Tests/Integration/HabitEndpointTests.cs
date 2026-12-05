@@ -323,6 +323,28 @@ public sealed class HabitEndpointTests(HabitFactory factory) : IClassFixture<Hab
     }
 
     /// <summary>
+    /// FR-008, research R7: twenty members of one team creating a habit at the same moment all get
+    /// 201. Their active-limit checks don't overlap, but Postgres's serializable predicate locks cover
+    /// whole index pages, so on a small table they still abort one another and must be retried until
+    /// each commits.
+    /// </summary>
+    [Fact]
+    public async Task Twenty_members_creating_at_once_all_succeed()
+    {
+        var teamId = Guid.NewGuid();
+        var members = Enumerable.Range(0, 20).Select(_ => TestMembers.Create(factory, teamId)).ToList();
+
+        var responses = await Task.WhenAll(members.Select(m =>
+            factory.SendAsync(m, HttpMethod.Post, Path, new { name = factory.NewName(), activityType = "hydration" })));
+        foreach (var response in responses)
+        {
+            response.Dispose();
+        }
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
+    }
+
+    /// <summary>
     /// Research R7: a change saved after another request changed the same habit loses with a
     /// concurrency conflict (409), because the row's <c>xmin</c> moved.
     /// </summary>

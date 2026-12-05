@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "generate": "openapi-typescript ../../contracts/openapi/identity.yaml -o src/lib/api/generated/identity.d.ts && openapi-typescript ../../contracts/openapi/habit.yaml -o src/lib/api/generated/habit.d.ts && openapi-typescript ../../contracts/openapi/tracking.yaml -o src/lib/api/generated/tracking.d.ts && openapi-typescript ../../contracts/openapi/challenge.yaml -o src/lib/api/generated/challenge.d.ts",
+    "generate": "openapi-typescript ../../contracts/openapi/identity.yaml -o src/lib/api/generated/identity.d.ts && openapi-typescript ../../contracts/openapi/habit.yaml -o src/lib/api/generated/habit.d.ts && openapi-typescript ../../contracts/openapi/tracking.yaml -o src/lib/api/generated/tracking.d.ts && openapi-typescript ../../contracts/openapi/challenge.yaml -o src/lib/api/generated/challenge.d.ts && openapi-typescript ../../contracts/openapi/insight.yaml -o src/lib/api/generated/insight.d.ts",
     "build": "npm run generate && vite build",
     "preview": "vite preview",
     "test": "npm run generate && node scripts/vitest.mjs run",

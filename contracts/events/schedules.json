@@ -1,0 +1,13 @@
+{
+  "$schema": "./schedules.schema.json",
+  "schedules": [
+    {
+      "name": "reminder-due-daily",
+      "expression": "cron(0 17 * * ? *)",
+      "source": "teampulse.scheduler",
+      "detailType": "ReminderDue",
+      "schemaVersion": 1,
+      "target": { "type": "sqs", "queue": "notification" }
+    }
+  ]
+}

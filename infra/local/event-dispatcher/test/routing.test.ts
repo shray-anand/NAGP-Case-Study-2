@@ -30,25 +30,46 @@ describe('routing file', () => {
   it('loads the shipped contracts/events/routing.json', () => {
     const router = loadRouting(shippedRouting);
     const lambda = (fn: string) => [{ type: 'lambda', function: fn }];
+    const queue = (name: string) => [{ type: 'sqs', queue: name }];
     // Slice 5's rule unchanged (specs/004-event-pipeline-streaks data-model.md section 6), then the
-    // four challenge-processor rules (specs/005-challenges-leaderboards-badges data-model.md section 15).
+    // four challenge-processor rules (specs/005-challenges-leaderboards-badges data-model.md section 15),
+    // then the three analytics-aggregator rules (specs/006-insights-manager-view data-model.md section 11),
+    // then the notification queue's rules (specs/007-notifications-reminders data-model.md section 12).
     assert.deepEqual(router.rules, [
       { name: 'activity-logged-to-streak-processor', source: 'teampulse.tracking', detailType: 'ActivityLogged', targets: lambda('streak-processor') },
       { name: 'challenge-joined-to-challenge-processor', source: 'teampulse.challenge', detailType: 'ChallengeJoined', targets: lambda('challenge-processor') },
       { name: 'activity-logged-to-challenge-processor', source: 'teampulse.tracking', detailType: 'ActivityLogged', targets: lambda('challenge-processor') },
       { name: 'streak-updated-to-challenge-processor', source: 'teampulse.tracking', detailType: 'StreakUpdated', targets: lambda('challenge-processor') },
       { name: 'habit-completed-to-challenge-processor', source: 'teampulse.habit', detailType: 'HabitCompleted', targets: lambda('challenge-processor') },
+      { name: 'activity-logged-to-analytics-aggregator', source: 'teampulse.tracking', detailType: 'ActivityLogged', targets: lambda('analytics-aggregator') },
+      { name: 'streak-updated-to-analytics-aggregator', source: 'teampulse.tracking', detailType: 'StreakUpdated', targets: lambda('analytics-aggregator') },
+      { name: 'habit-completed-to-analytics-aggregator', source: 'teampulse.habit', detailType: 'HabitCompleted', targets: lambda('analytics-aggregator') },
+      { name: 'habit-created-to-notification', source: 'teampulse.habit', detailType: 'HabitCreated', targets: queue('notification') },
+      { name: 'habit-archived-to-notification', source: 'teampulse.habit', detailType: 'HabitArchived', targets: queue('notification') },
+      { name: 'habit-completed-to-notification', source: 'teampulse.habit', detailType: 'HabitCompleted', targets: queue('notification') },
+      { name: 'activity-logged-to-notification', source: 'teampulse.tracking', detailType: 'ActivityLogged', targets: queue('notification') },
+      { name: 'streak-updated-to-notification', source: 'teampulse.tracking', detailType: 'StreakUpdated', targets: queue('notification') },
+      { name: 'badge-awarded-to-notification', source: 'teampulse.challenge', detailType: 'BadgeAwarded', targets: queue('notification') },
+      { name: 'challenge-joined-to-notification', source: 'teampulse.challenge', detailType: 'ChallengeJoined', targets: queue('notification') },
+      { name: 'challenge-progress-updated-to-notification', source: 'teampulse.challenge', detailType: 'ChallengeProgressUpdated', targets: queue('notification') },
     ]);
-    // ActivityLogged reaches both consumers, one rule each.
-    assert.equal(router.match('teampulse.tracking', 'ActivityLogged').length, 2);
-    // Still unrouted after this slice (research R11).
+    // ActivityLogged reaches all four consumers, one rule each; StreakUpdated and HabitCompleted three.
+    assert.equal(router.match('teampulse.tracking', 'ActivityLogged').length, 4);
+    assert.equal(router.match('teampulse.tracking', 'StreakUpdated').length, 3);
+    assert.equal(router.match('teampulse.habit', 'HabitCompleted').length, 3);
+    // Every event the notification worker handles reaches its queue exactly once.
     for (const [source, detailType] of [
       ['teampulse.habit', 'HabitCreated'],
       ['teampulse.habit', 'HabitArchived'],
+      ['teampulse.habit', 'HabitCompleted'],
+      ['teampulse.tracking', 'ActivityLogged'],
+      ['teampulse.tracking', 'StreakUpdated'],
+      ['teampulse.challenge', 'ChallengeJoined'],
       ['teampulse.challenge', 'ChallengeProgressUpdated'],
       ['teampulse.challenge', 'BadgeAwarded'],
     ] as const) {
-      assert.equal(router.match(source, detailType).length, 0, `${detailType} is routed`);
+      const queued = router.match(source, detailType).filter((r) => r.targets.some((t) => t.type === 'sqs'));
+      assert.equal(queued.length, 1, `${detailType} reaches the notification queue once`);
     }
   });
 

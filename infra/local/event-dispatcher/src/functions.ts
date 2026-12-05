@@ -21,6 +21,8 @@ export const FUNCTIONS: FunctionRegistry = new Map<string, () => Promise<LambdaH
   ['streak-processor', async () => (await import('@teampulse/streak-processor')).handler as LambdaHandler],
   // specs/005-challenges-leaderboards-badges research R11.
   ['challenge-processor', async () => (await import('@teampulse/challenge-processor')).handler as LambdaHandler],
+  // specs/006-insights-manager-view research R11.
+  ['analytics-aggregator', async () => (await import('@teampulse/analytics-aggregator')).handler as LambdaHandler],
 ]);
 
 /** The Lambda function names the routing rules target. */

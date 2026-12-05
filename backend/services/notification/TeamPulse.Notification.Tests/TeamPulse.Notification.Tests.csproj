@@ -6,6 +6,8 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <!-- The OTLP sink's records, read in memory (specs/007-notifications-reminders research R15). -->
+    <PackageReference Include="OpenTelemetry.Exporter.InMemory" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\TeamPulse.Notification.Worker\TeamPulse.Notification.Worker.csproj" />

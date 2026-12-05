@@ -11,15 +11,18 @@ export interface NavLink {
 const HOME: NavLink = { href: '/', label: 'Home' };
 const HABITS: NavLink = { href: '/habits', label: 'Habits' };
 const CHALLENGES: NavLink = { href: '/challenges', label: 'Challenges' };
+const ANALYTICS: NavLink = { href: '/analytics', label: 'Analytics' };
+const TEAM_VIEW: NavLink = { href: '/manager', label: 'Team view' };
 const ADMINISTRATION: NavLink = { href: '/admin', label: 'Administration' };
 
 // Habits are everyone's own (specs/003-habits-activity-logging FR-028), and every role can take part
-// in challenges (specs/005-challenges-leaderboards-badges contracts/web-routes.md): the same links
-// for every role.
+// in challenges (specs/005-challenges-leaderboards-badges contracts/web-routes.md). Everyone has
+// their own analytics; managers and administrators also get the team view
+// (specs/006-insights-manager-view contracts/web-routes.md).
 const LINKS: Record<Role, readonly NavLink[]> = {
-  employee: [HOME, HABITS, CHALLENGES],
-  manager: [HOME, HABITS, CHALLENGES],
-  admin: [HOME, HABITS, CHALLENGES, ADMINISTRATION],
+  employee: [HOME, HABITS, CHALLENGES, ANALYTICS],
+  manager: [HOME, HABITS, CHALLENGES, ANALYTICS, TEAM_VIEW],
+  admin: [HOME, HABITS, CHALLENGES, ANALYTICS, TEAM_VIEW, ADMINISTRATION],
 };
 
 /** The links for `role`; none when signed out. */

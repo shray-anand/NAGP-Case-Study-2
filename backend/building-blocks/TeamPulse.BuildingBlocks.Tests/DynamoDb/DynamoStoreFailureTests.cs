@@ -32,6 +32,19 @@ public sealed class DynamoStoreFailureTests
         Assert.Equal(DynamoStoreFailure.MissingTable, DynamoStoreFailure.Classify(new ResourceNotFoundException("no table"), none));
     }
 
+    /// <summary>
+    /// The SDK's own timeout (<c>AmazonDynamoDBConfig.Timeout</c>) surfaces as a
+    /// <see cref="TimeoutException"/> wrapping the cancelled HTTP call, not as a cancellation: it is
+    /// kind <c>timeout</c> too, whichever of the two timeouts fires first.
+    /// </summary>
+    [Fact]
+    public void The_sdks_own_timeout_is_a_timeout()
+    {
+        var sdkTimeout = new TimeoutException("The operation was canceled.", new TaskCanceledException());
+
+        Assert.Equal(DynamoStoreFailure.Timeout, DynamoStoreFailure.Classify(sdkTimeout, CancellationToken.None));
+    }
+
     /// <summary>Throttling, internal errors, access denied and client errors are kind <c>error</c>.</summary>
     [Fact]
     public void Other_sdk_errors_are_kind_error()

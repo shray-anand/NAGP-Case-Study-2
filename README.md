@@ -16,7 +16,8 @@ component library, and event-driven processing. The full design is in
 | **Habit** | Private and team-shared habits | Publishes `HabitCreated`, `HabitCompleted` and `HabitArchived` to the event bus |
 | **Event Tracking** | One entry per habit per day, done or missed, and each habit's streak | Asks Habit about the habit with the member's own token before storing an entry, then publishes `ActivityLogged`. Its `streak-processor` Lambda turns those events into streaks and publishes `StreakUpdated`. Streak reads come from its own streak store |
 | **Challenge** | Team challenges, who joined, each member's progress, team standings and badges | Publishes `ChallengeJoined` when a member joins. Its `challenge-processor` Lambda turns joins, logged days, streaks and completed habits into progress, team standings and badges, and publishes `ChallengeProgressUpdated` and `BadgeAwarded`. Progress, leaderboard and badge reads come from its own progress store |
-| **Insight**, **Notification** | Analytics, reminders | Consume the events in later releases |
+| **Insight** | Each member's own analytics and each team's aggregates | Its `analytics-aggregator` Lambda turns logged days, streaks and completed habits into daily figures per member and per team. Reads come from its own analytics store, and a team's figures are only ever aggregates of at least 3 people |
+| **Notification** | Reminders, challenge updates and milestone messages, delivered as log entries for operators | No API. Reads its own queue, which the bus fills with the habit, tracking and challenge events and a daily `ReminderDue`. Keeps what it needs (habits, logged days, participants, what it has sent) in its own table |
 
 Each service has its own database. A change and its event are written in one transaction (a
 transactional outbox), and a background publisher sends the events to the bus: EventBridge in AWS,
@@ -25,8 +26,11 @@ events wait in the database and go out once it is back.
 
 **The event pipeline.** One routing file, [`contracts/events/routing.json`](contracts/events/routing.json),
 decides which consumer gets which event, in AWS and locally alike. Today it sends `ActivityLogged`
-to `streak-processor` and to `challenge-processor`, and `ChallengeJoined`, `StreakUpdated` and
-`HabitCompleted` to `challenge-processor`.
+to `streak-processor`, `challenge-processor` and `analytics-aggregator`, `ChallengeJoined` to
+`challenge-processor`, and `StreakUpdated` and `HabitCompleted` to `challenge-processor` and
+`analytics-aggregator`. Every event the Notification worker handles also goes to its SQS queue,
+`notification`, and [`contracts/events/schedules.json`](contracts/events/schedules.json) puts a
+`ReminderDue` on that queue once a day.
 - **Consumers run asynchronously, never in a member's request.** Each delivery is independent, so
   one slow or failing consumer holds up nothing else.
 - **Failed deliveries are retried twice with growing delays,** then parked in the consumer's
@@ -93,11 +97,18 @@ waits for the streak to appear, corrects a day, parks an invalid event in the de
 follows one request through the logs. The challenges walkthrough has an administrator create
 challenges, four members in two teams join one, and one member log a day: it waits for their
 progress, the team's standing and the badges, checks that the one-member team shows no figures,
-follows every event onto the bus, and checks that nothing is left in the dead-letter queue. Every
-walkthrough ends with a search of the logs for any password, email address, session token, habit
-name or challenge name.
+follows every event onto the bus, and checks that nothing is left in the dead-letter queue. The
+insights walkthrough has a fresh team of four log days: it waits for a member's own analytics and
+streak trend, makes a fifth account the team's manager, checks that a day logged by 3 people is
+shown to the manager and one logged by 1 person is hidden, that nobody reads another team or a
+person, that delivering an event twice changes nothing, and that a one-person team sees no figures.
+The notifications walkthrough runs the reminder for a day with open, logged and closed habits,
+earns a badge and a 3-day streak, has five members in two teams join a challenge (only the team
+of three hears about its progress), parks an invalid event in the notification dead-letter queue,
+and reads every message back from Loki. Every walkthrough ends with a search of the logs for any
+password, email address, session token, habit name or challenge name.
 
-Four load checks aren't part of the default run. Each reports its 95th percentile time:
+Five load checks aren't part of the default run. Each reports its 95th percentile time:
 - `docker compose run --rm smoke signin-load` signs in 50 times at once.
 - `docker compose run --rm smoke habits-load` has 50 members log a day at once. 95% must finish
   within 2 seconds.
@@ -112,6 +123,16 @@ Four load checks aren't part of the default run. Each reports its 95th percentil
   `ChallengeProgressUpdated` must reach the bus within 10 seconds of its `ActivityLogged`; and with
   100 challenges, 95% of list filter changes must answer within 1 second. Run it on a freshly reset
   stack (`docker compose down -v`).
+- `docker compose run --rm smoke insights-load` has 10 members of a fresh team log a day at once
+  (`INSIGHTS_LOAD_MEMBERS` changes the number). 95% must see the day in their own analytics within
+  5 seconds; each team figure must appear within 5 seconds of its third contributor's log; and with
+  90 days of history, 95% of 90-day reads must answer within 1 second. Run it on a freshly reset
+  stack too.
+- `docker compose run --rm smoke notifications-load` has 10 members join a challenge, earn a badge
+  and reach a 3-day streak at once (`NOTIFICATIONS_LOAD_ACTIVE`): 95% of each kind of message must be
+  readable in Loki within 10 seconds. Then 50 more members with two habits each
+  (`NOTIFICATIONS_LOAD_MEMBERS`) get one reminder run, which must deliver every expected reminder
+  within 60 seconds. Run it on a freshly reset stack.
 
 ### Local addresses
 
@@ -156,6 +177,8 @@ The defaults need no configuration. To change them, copy `.env.example` to `.env
 | `DELIVERY_RETRY_BASE_DELAY_MS` | `2000` | The first retry's delay; each later one doubles it |
 | `INVOKE_TIMEOUT_MS` | `10000` | How long a consumer may run before the attempt counts as failed |
 | `MAX_CONCURRENT_INVOCATIONS` | `10` | How many consumer invocations the local bus runs at once; the rest wait for a slot |
+| `SCHEDULE_REMINDER_DUE_DAILY_EXPRESSION` | empty (17:00 UTC) | The daily reminder run's time, as `cron(<minute> <hour> * * ? *)` in UTC |
+| `SCHEDULES_ENABLED` | `true` | `false` turns off the daily reminder timer; a run can still be triggered by hand |
 
 ### Troubleshooting
 
@@ -361,6 +384,111 @@ description, a habit's name or a badge's name.
 **Try the badges on a new installation:** the seven-day streak badge needs earlier days, which the
 app can't log on a new habit. The `challenges` smoke check seeds them on the bus.
 
+### Analytics and the team view
+
+Every role has **Analytics** in the navigation. Managers and administrators also have **Team view**.
+
+**The walkthrough: mark days done or missed → view your analytics → view your team's**
+
+1. Log a few days on your habits, as **Done** or **Missed** (see **Habits and activity logging**).
+2. **Analytics** shows **You**, within a few seconds of each log: a summary (done, missed, completion
+   rate and habits completed), a chart of your completion rate per day, your done days per activity
+   type, and your streak on each day per type, with **Longest run in this period** and **Best
+   streak**. Choose an activity type, or **Last 7 days**, **Last 30 days** (the default), **Last 90
+   days** or **Custom** (any range of up to 90 days within the last year). The choices stay in the
+   address, so a reload or a shared link shows the same view.
+3. Below, **Your team** shows your team's completion rate per day and its summary for the same
+   range and type.
+4. **Team view** (managers and administrators) shows a team's summary (contributors, done, missed,
+   completion rate), its completion rate overall and per activity type, and its done days per type.
+   Managers see the team they manage; administrators choose any team.
+
+**The rules:**
+- **Completion rate:** done days divided by done and missed days, rounded to a whole percent. A day
+  with nothing logged has no rate, and the chart leaves a gap.
+- **Who reads which team:** everyone reads their own team; a manager also reads the team they
+  manage; an administrator reads any team. Any other team is refused with "You can't view this
+  team's analytics.", the same for a team that doesn't exist.
+- **Minimum group size of 3:** a team's figure for one day and one activity type is shown only when
+  at least 3 different people logged that day and type. Otherwise it is hidden, drawn as a hatched
+  gap and listed as "Not enough contributors". The page then says: "Figures from fewer than 3 people
+  are hidden to protect individuals. Totals include only the figures shown."
+- **Why totals can look smaller than expected:** a total adds up only the figures that are shown, so
+  a hidden day or type is left out of it rather than counted. Otherwise subtracting the shown figures
+  from the total would reveal the hidden one.
+
+**Privacy:** nobody but you reads your own analytics, whatever their role. Managers and
+administrators see only team aggregates of at least 3 people: no response names a member or carries
+a member's figures. Events and logs carry identifiers, dates and counts only, never a habit's name.
+
+### Notifications and reminders
+
+TeamPulse sends five kinds of notification. Each goes to one member, about something of their own,
+and each is sent once, however often the event behind it is delivered:
+
+| Kind | When |
+|---|---|
+| `reminder` | Once a day, at 17:00 UTC: to each member with at least one active habit that has no entry for the day, listing those habits. Habits created later, archived or completed don't count |
+| `streak-milestone` | A habit's streak first reaches 3, 7, 14, 30, 60 or 100 days |
+| `badge-awarded` | A badge is earned |
+| `challenge-joined` | A member joins a challenge: the challenge's activity type, dates and target |
+| `team-milestone` | A team's standing first reaches 25, 50, 75 or 100% complete: to each participant of that team |
+
+**Minimum group size:** a team with fewer than 3 participants gets no `team-milestone` at all, so no
+member can work out a teammate's progress from one. A team that later reaches 3 hears only about the
+highest milestone it has reached by then. A member who joins after a milestone was announced misses
+that one.
+
+**Delivery:** a notification is a structured log entry, not an email or an in-app message. It carries
+the member's identifier, the kind, identifiers, dates and counts: never a habit's or challenge's
+name, an email address or anything a member typed. Entries are kept apart from the services'
+operational logs, for operators only: under their own label in Loki locally, in their own log group
+(`/teampulse/notifications`) in AWS. No API, page or role in the app can read them.
+
+**Read them** in Grafana (<http://localhost:3000>), **Explore**, Loki. The queries are in
+[notification-delivery.md](specs/007-notifications-reminders/contracts/notification-delivery.md):
+
+```logql
+{teampulse_log_stream="notifications"}                                     # every entry
+{teampulse_log_stream="notifications"} | userId="<member's id>"            # one member's
+{teampulse_log_stream="notifications"} | kind="reminder" | json | about="2026-12-04"
+{teampulse_log_stream="notifications"} | correlationId="<request's id>"     # caused by one request
+```
+
+**The walkthrough: create a habit → mark it done → see the badge message → leave one open → see the
+reminder**
+
+1. Sign in as a member, create "Morning run" (exercise) and "8 glasses" (hydration), and mark
+   "Morning run" as **Done** today.
+2. In Grafana, run `{teampulse_log_stream="notifications"}`. Within a few seconds there is one
+   `badge-awarded` entry, `details` `{"badgeId":"first-step"}`, with the correlation ID of your
+   request.
+3. Trigger today's reminder run instead of waiting for 17:00 UTC (the date is the day to remind
+   about, in UTC):
+
+   ```bash
+   docker compose exec -T event-dispatcher node -e \
+     "fetch('http://127.0.0.1:8080/_local/schedules/reminder-due-daily/run?date=$(date -u +%F)',{method:'POST'}).then(r=>r.text()).then(console.log)"
+   ```
+
+4. Run `{teampulse_log_stream="notifications"} | kind="reminder"`: one reminder, listing "8 glasses"
+   only. Running it again for the same day sends nothing more.
+
+`SCHEDULE_REMINDER_DUE_DAILY_EXPRESSION` changes the daily time; `SCHEDULES_ENABLED=false` turns
+the daily timer off, and the run above still works.
+
+**Messages that can never succeed,** such as an event failing its schema, are set aside at once in
+the notification queue's dead-letter queue, and the rest go on. List them:
+
+```bash
+docker compose exec -T event-dispatcher node -e \
+  "fetch('http://127.0.0.1:8080/_local/dead-letters?queue=notification').then(r=>r.text()).then(console.log)"
+```
+
+Messages that fail for a passing reason, such as the store being unavailable, are retried with
+growing delays and reach the dead-letter queue after 5 attempts. In AWS it is the
+`notification-dlq` SQS queue.
+
 ### Inspecting the event bus
 
 The local bus stand-in keeps the last 500 events it accepted. Read them from inside the Compose
@@ -372,10 +500,10 @@ docker compose exec -T event-dispatcher node -e \
 ```
 
 Filter with `detailType=ActivityLogged` or `correlationId=<the X-Correlation-ID of a request>`.
-`ActivityLogged` goes to `streak-processor` and `challenge-processor`. Their `StreakUpdated`,
+`ActivityLogged` goes to `streak-processor`, `challenge-processor` and `analytics-aggregator`. Their `StreakUpdated`,
 `ChallengeProgressUpdated` and `BadgeAwarded` come back under the same correlation ID, and a join's
-`ChallengeJoined` under the join's. The events without a consumer yet (`HabitCreated`,
-`HabitArchived`, `ChallengeProgressUpdated`, `BadgeAwarded`) are logged as `event_unrouted`.
+`ChallengeJoined` under the join's. Every event also goes to the `notification` queue, and the
+entry shows the rules that matched it.
 
 **The dead-letter queue.** Events a consumer couldn't process are parked in its dead-letter queue
 with the reason. List them without removing anything:
@@ -385,15 +513,17 @@ docker compose exec -T event-dispatcher node -e \
   "fetch('http://127.0.0.1:8080/_local/dead-letters?function=streak-processor').then(r=>r.text()).then(console.log)"
 ```
 
-Use `function=challenge-processor` for the challenge processor's queue.
+Use `function=challenge-processor` or `function=analytics-aggregator` for the other consumers'
+queues, and `queue=notification` for the Notification worker's.
 
 Each message shows the event ID, type, correlation ID, the error code (`InvalidEvent` for an event
 that can never succeed, `200` for a consumer that kept failing, `Timeout`) and the reason. In AWS the
-same messages are in the `streak-processor-dlq` and `challenge-processor-dlq` SQS queues.
+same messages are in the `streak-processor-dlq`, `challenge-processor-dlq`,
+`analytics-aggregator-dlq` and `notification-dlq` SQS queues.
 
 **Follow one click:** copy the `X-Correlation-ID` of a request from the browser's developer tools.
 In Grafana, **Explore**, Loki, query
-`{service_name=~"tracking|challenge|event-dispatcher|streak-processor|challenge-processor"} | correlationId="<id>"`.
+`{service_name=~"tracking|challenge|insight|event-dispatcher|streak-processor|challenge-processor|analytics-aggregator"} | correlationId="<id>"`.
 You see the request, the delivery and the processing. Jaeger shows the same steps in one trace.
 
 **Local limitations:** the local bus keeps pending retries in memory, so restarting
@@ -407,12 +537,14 @@ Node.js version in [`.nvmrc`](.nvmrc).
 
 ```bash
 # .NET: run from backend/. The Identity, Habit, Tracking and Challenge integration tests start
-# Postgres (and, for Tracking and Challenge, DynamoDB Local) containers with Testcontainers, so
-# Docker must be reachable.
+# Postgres (and, for Tracking and Challenge, DynamoDB Local) containers with Testcontainers,
+# Insight's start DynamoDB Local, and the Notification tests start DynamoDB Local and ElasticMQ,
+# so Docker must be reachable.
 cd backend && dotnet test
 
-# Node workspaces: run from the repository root. The streak and challenge processors' integration
-# tests start DynamoDB Local with testcontainers, so Docker must be reachable here too.
+# Node workspaces: run from the repository root. The streak and challenge processors' and the
+# analytics aggregator's integration tests start DynamoDB Local with testcontainers, so Docker must
+# be reachable here too.
 npm ci
 npm run build
 npm run lint
