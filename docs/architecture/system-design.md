@@ -339,11 +339,12 @@ sequenceDiagram
 | API failures | `HTTPCode_Target_5XX_Count` |
 | Authentication failures | Log metric filter on `auth_failed` events |
 | Notification queue depth | `ApproximateNumberOfMessagesVisible` |
-| Dead-letter queue not empty | Visible messages on any DLQ |
-| Lambda errors | `Errors` |
-| Service restarts | ECS task-stopped events, via an EventBridge rule and a metric |
+| Dead-letter queue not empty | Visible messages on each DLQ: one alarm per queue (4), so the alarm names the failing consumer |
+| Lambda errors | `Errors`, account-wide (one metric for the three functions) |
+| Service restarts | ECS task-stopped events with stop code `EssentialContainerExited` or `TaskFailedToStart`, via an EventBridge rule, a log group and a metric filter |
 
-There is one dashboard covering all of these.
+Seven kinds, ten alarms: exactly the free tier's ten alarm metrics. Thresholds are in
+`specs/008-aws-deployment/data-model.md` section 10. There is one dashboard covering all of these.
 
 ## 7. Shared building blocks (DRY without coupling)
 
@@ -575,7 +576,7 @@ The drawn version, with both variants, is
 
 | Tier | AZ a | AZ b | Route table | Default route: assignment / production | NACL | Hosts |
 |---|---|---|---|---|---|---|
-| Public | `10.0.0.0/24` | `10.0.1.0/24` | `rt-public` (shared) | Internet Gateway / Internet Gateway | Default | ALB nodes. Production adds one NAT Gateway in AZ a |
+| Public | `10.0.0.0/24` | `10.0.1.0/24` | `rt-public-a`, `rt-public-b` (identical routes; the CDK gives each subnet its own table) | Internet Gateway / Internet Gateway | Default | ALB nodes. Production adds one NAT Gateway in AZ a |
 | App | `10.0.2.0/24` | `10.0.3.0/24` | `rt-app-a`, `rt-app-b` | Internet Gateway / NAT Gateway | `nacl-app` / default | ECS Fargate tasks |
 | Data | `10.0.4.0/24` | `10.0.5.0/24` | `rt-data-a`, `rt-data-b` | None / none | `nacl-data` | RDS. The DB subnet group spans both AZs; the instance is single-AZ |
 
@@ -619,13 +620,21 @@ The drawn version, with both variants, is
   `sqs:SendMessage` on its own dead-letter queue (D22).
 
 **Compute and data:**
-- **ECS Fargate:** desired count 1 per service, with target-tracking auto scaling up to a
-  maximum of 2 on CPU and ALB requests per target. Tasks get a public IPv4 address only in the
-  assignment deployment.
+- **ECS Fargate:** ARM64 (D34), desired count 1 per service, with target-tracking auto scaling
+  up to a maximum of 2 on CPU and ALB requests per target. Tasks get a public IPv4 address only
+  in the assignment deployment.
 - **ECR:** one repository per service, scan on push, and a lifecycle policy that keeps the last
-  3 images.
-- **RDS:** PostgreSQL `db.t4g.micro`, single-AZ, encrypted.
-- **DynamoDB:** provisioned at low capacity to stay within the free tier.
+  3 images. The deployment script pushes the images before the services are deployed (D30).
+- **RDS:** PostgreSQL 18.6 `db.t4g.micro`, single-AZ, encrypted, `rds.force_ssl`. A one-off
+  Fargate task creates each service's database and user before the services start (D31).
+- **DynamoDB:** on demand, each table created from `infra/local/dynamodb/tables.json` (D33).
+- **Lambda:** `nodejs26.x` on ARM64, bundled from the Lambda workspaces, outside the VPC.
+- **Secrets:** generated in the account at first deployment; the signing key pair by a custom
+  resource that returns only the public key (D32).
+
+**The CDK app** (`infra/aws/`) has seven stacks: `Registry`, `Network`, `Data`, `Eventing`,
+`Services`, `Frontend` and `Monitoring` (D6, D30). The details, settings and per-service
+configuration are in `specs/008-aws-deployment/`.
 
 ### 9.3 Cost on an AWS free-tier account
 
@@ -635,10 +644,11 @@ Several required pieces are **not free**, even on the free tier. Approximate us-
 | Resource | Approx. cost |
 |---|---|
 | ALB | ~$0.0225/h + LCUs |
-| 6 Fargate tasks (0.25 vCPU / 0.5 GB) | ~$0.075/h |
+| 6 Fargate tasks (0.25 vCPU / 0.5 GB, ARM64, about 20% below x86) | ~$0.06/h |
 | Public IPv4: 2 for the ALB + 1 per task (assignment deployment) | $0.005/h each, ~$0.04/h for 8 |
 | RDS `db.t4g.micro` | ~$0.016/h |
-| **Total running 24/7, assignment deployment** | **~$3.5–4/day** |
+| DynamoDB on demand, Lambda, SQS, EventBridge at demo volumes | under $0.01/day |
+| **Total running 24/7, assignment deployment** | **~$3.3–3.8/day** |
 | Production target instead | About +$0.5/day: the NAT Gateway (~$0.045/h + data, plus its IPv4) minus the six task IPv4 addresses |
 
 - **Credit-based Free Plan** (accounts created on or after 15 July 2025): this comes out of
@@ -674,14 +684,17 @@ infra/                        infrastructure, not application code
   local/                      local-only containers and config: gateway (nginx),
                               secrets-init, postgres init, event-dispatcher,
                               otel-collector, loki, grafana provisioning, smoke
-  aws/                        AWS CDK app (TypeScript)
+  aws/                        AWS CDK app (TypeScript): bin/, src/stacks/, src/constructs/,
+                              src/handlers/ (custom resources), db-bootstrap/, scripts/
+                              (deploy, destroy, leftovers, verify, reminders), test/
 contracts/                    shared by backend and frontend
   openapi/<service>.yaml      canonical API contracts (API docs deliverable)
   events/*.schema.json        event schemas
   events/routing.json         rules shared by CDK and event-dispatcher
   events/schedules.json       scheduled messages (ReminderDue) shared by CDK and event-dispatcher
   notifications/              the notification entry schema (D27)
-docs/                         requirements, architecture
+docs/                         requirements, architecture, deployment (the AWS guide and
+                              its screenshots)
 specs/                        Spec Kit feature specs (path fixed by Spec Kit)
 compose.yaml                  local stack entry point
 package.json                  npm workspaces root (frontend, infra/local tools; later
@@ -729,7 +742,7 @@ tsconfig.base.json            shared TypeScript settings
 | D3 | **HTTPS through CloudFront's default certificate**, with no custom domain. CloudFront fronts both S3 and the ALB. The ALB is reachable only from the CloudFront prefix list and must see a secret `X-Origin-Verify` header | Accepted | ACM on the ALB needs a domain. CloudFront VPC origins with an internal ALB would contradict the case study's "ALB in public subnets". **Trade-off:** the CloudFront-to-ALB hop is HTTP |
 | D4 | **Local event stand-ins = custom `event-dispatcher` (speaks the EventBridge `PutEvents` API) + DynamoDB Local + ElasticMQ (speaks the SQS API)**. Services and Lambdas run the same AWS SDK code locally and in AWS; only endpoints change | Accepted | **RabbitMQ:** a real broker with a good UI, but EventBridge and SQS are mandatory in AWS. Every publisher and consumer, in .NET and Node, would need a second transport adapter, and the AWS path would first run at deployment. **LocalStack:** since 2026.03 it requires an account auth token, so every grader would need a LocalStack account, and pinning an old community image is unsupported. **Floci / LocalEmu:** young third-party projects. **Real AWS for local dev:** breaks Principle V |
 | D5 | **JWT: RS256, public key distributed through config**, no JWKS fetch, no refresh tokens | Accepted | JWKS discovery: a runtime dependency on Identity. HS256 shared secret: every service could mint tokens |
-| D6 | **IaC = AWS CDK (TypeScript)**, split into stacks: network, data, eventing, services, frontend. Lets the stack be deployed for testing and the demo, then destroyed to save free-tier credits | Accepted | Console only: slow and error-prone to rebuild about 50 resources after every teardown, and IAM least privilege is hard to get right by hand. Terraform: a new language with no extra benefit here |
+| D6 | **IaC = AWS CDK (TypeScript)**, split into stacks: network, data, eventing, services, frontend. Lets the stack be deployed for testing and the demo, then destroyed to save free-tier credits. Revised 2026-12-05 by slice 9: two more stacks, registry and monitoring (D30) | Accepted | Console only: slow and error-prone to rebuild about 50 resources after every teardown, and IAM least privilege is hard to get right by hand. Terraform: a new language with no extra benefit here |
 | D7 | **Notifications are delivered as structured log entries** (CloudWatch in AWS, Loki locally) | Accepted | SES email and in-app inbox: not needed for the assignment |
 | D8 | **Observability = OpenTelemetry → Jaeger + Loki + Grafana locally, CloudWatch in AWS.** Jaeger is not deployed to AWS | Accepted | X-Ray / ADOT sidecars: extra cost and setup that the case study doesn't require |
 | D9 | **Lambdas belong to one service** and touch only its stores. No Lambda runs in the VPC (D14) | Accepted | Lambdas as shared workers: breaks data ownership (Principle II) |
@@ -746,7 +759,6 @@ tsconfig.base.json            shared TypeScript settings
 | D20 | **The transactional outbox and its EventBridge publisher live in `TeamPulse.BuildingBlocks.Persistence`**, which therefore also references `AWSSDK.EventBridge`. `EventEnvelope<TData>` stays in `TeamPulse.BuildingBlocks`, so code without EF Core can read and write envelopes. Every event publisher among the services (Habit, Event Tracking, Challenge) owns a Postgres database, and the outbox row must share that database's transaction (section 7). Added 2026-11-28 by slice 4 (`specs/003-habits-activity-logging/research.md`, R3) | Accepted | The outbox in `TeamPulse.BuildingBlocks`, as section 7 first listed it: drags EF Core into Insight and Notification, which D18 rejected. A third `Messaging` library: one more project for code that only the three Postgres services use, and the outbox can't be separated from its `DbContext` mapping anyway |
 | D21 | **Consumers keep their own outbox in the idempotency marker.** The marker that a consumer writes in the same `TransactWriteItems` as its state change also holds the full envelopes of the events that change publishes. They are published after the commit, and the marker is then marked sent. A redelivered event whose marker is still unsent republishes them with the same `eventId`s and changes nothing else. Added 2026-11-30 by slice 5 (`specs/004-event-pipeline-streaks/research.md`, R5) | Accepted | Publish first, then commit: an event can go out for a change that then fails to commit. Accept the loss: badges, challenge progress and analytics would silently miss changes. DynamoDB Streams: a second Lambda and stream setup per table, with no practical local stand-in |
 | D22 | **Each Lambda has its own SQS dead-letter queue (`<function>-dlq`), set as its async invoke `DeadLetterConfig`, and the consumer sends never-retry failures there itself.** Lambda's async invoke can't be told to skip retries, so a consumer that receives an event failing its envelope or schema check sends it to its queue with `ErrorCode: InvalidEvent` and returns. Locally the dispatcher reproduces the retries and the same message format in ElasticMQ. Each Lambda role adds `sqs:SendMessage` on its own queue. Added 2026-11-30 by slice 5 (research R3) | Accepted | `OnFailure` destinations: a second, wrapped message format to reproduce locally. One shared dead-letter queue: the "DLQ not empty" alarm couldn't say which consumer fails. Throwing on invalid events: three pointless attempts, minutes apart in AWS |
-
 | D23 | **Challenge's high-throughput data lives in one DynamoDB table, `challenge-progress`**, with one item kind per purpose: the member lock, recent day statuses (10-day TTL), member progress with the enrollment projection (D14), team standings, badge awards and the consumer's processed-event records. It replaces the three tables section 3 first listed (`challenge-enrollments`, `challenge-progress`, `challenge-badges`). Added 2026-12-02 by slice 6 (`specs/005-challenges-leaderboards-badges/research.md`, R5) | Accepted | Three tables: the shared consumer module gives a consumer one table, and its processed-event record must commit in the same transaction as the change (D21), so three tables need a multi-table module and cross-table transactions. Three tables also need three bootstraps, three IAM grants and three slices of the free tier's shared provisioned capacity, for data that is always read and written together |
 | D24 | **DynamoDB plumbing for .NET services lives in a third library, `TeamPulse.BuildingBlocks.DynamoDb`** (section 7). Event Tracking's streak-store client, options, warm-up and failure classification move there when Challenge, the second service reading DynamoDB, needs them. Added 2026-12-02 by slice 6 (research R13) | Accepted | Copy the code into each service: four copies of credential handling by slice 8. Put it in `TeamPulse.BuildingBlocks`: the DynamoDB SDK in Identity's and Habit's images. Put it in `TeamPulse.BuildingBlocks.Persistence`: EF Core and Npgsql in Insight and Notification, which D18 rejected |
 | D25 | **Team aggregates are fixed daily buckets per activity type, and combined figures are built only from buckets that are shown.** A bucket (team, day, activity type) is withheld below 3 distinct contributors, including when it has none. A day across activity types and any total over a range sum only shown buckets, and count contributors as the union of theirs, so every number a reader sees is a sum of buckets they can also see. `TeamAggregatePolicy` in Insight is the only code that builds team figures. Added 2026-12-04 by slice 7 (`specs/006-insights-manager-view` clarification and research R7) | Accepted | Checking each figure on its own contributor count: the all-types figure minus the shown types, or one range minus an overlapping one, recovers a withheld bucket. Weekly buckets: fewer withheld figures in small teams, but a coarser trend that doesn't line up with a date range. Secondary suppression (withholding extra buckets so no difference isolates a small one): a search per response, hard to prove complete |
@@ -754,6 +766,11 @@ tsconfig.base.json            shared TypeScript settings
 | D27 | **Notification entries are written through a sink chosen by configuration: a dedicated OpenTelemetry logger with its own resource (`teampulse.log_stream=notifications`, a Loki label) locally, and `PutLogEvents` to the `/teampulse/notifications` log group in AWS.** The worker's operational logs stay on stdout and its normal OTLP export. Each entry is flushed before it counts as written. The entry format is `contracts/notifications/notification-entry.schema.json`. Added 2026-12-04 by slice 8 (research R9) | Accepted | FireLens with Fluent Bit routing stdout by a field: a sidecar per task and a second log configuration. One stream filtered at query time: not dedicated, and access can't be restricted (Principle I). CloudWatch's OTLP endpoint: needs SigV4, which the .NET OTLP exporter doesn't do |
 | D28 | **`ReminderDue` comes from an EventBridge scheduled rule on the default bus whose input transformer writes it straight to the notification queue, in the same shape as a routed event, with source `teampulse.scheduler` and `data.scheduledAt`.** Schedules are defined once in `contracts/events/schedules.json`, read by the CDK and by the local dispatcher, which fires them on a timer and can run one for a chosen day. Only daily UTC schedules are allowed. Added 2026-12-04 by slice 8 (research R10) | Accepted | EventBridge Scheduler onto the `teampulse` bus: its execution ID isn't a UUID, so the envelope check fails. A timer in the worker: not a scheduled rule, and fires once per task. A `date` field: neither a transformer nor Scheduler can format one. Schedules inside `routing.json`: that file describes rules on the `teampulse` bus |
 | D29 | **Notification deduplicates notifications, not events.** Each notification has an identity (`reminder:<userId>:<date>`, `badge-awarded:<userId>:<badgeId>`, a milestone per habit or team), claimed with a conditional write and a 30-second lease before its entry is written and confirmed after. Milestone records keep the highest milestone announced, so a jump announces only the highest one. A crash between writing and confirming may repeat an entry; nothing is lost. Added 2026-12-04 by slice 8 (research R7, R8) | Accepted | An `eventId` marker as the Lambdas keep (D21): a repeated reminder run has a new `eventId` and would remind everyone again. Recording after writing: two concurrent copies both write. Recording before writing: a crash loses the notification |
+| D30 | **Seven CDK stacks, deployed in a fixed order by one script.** `Registry` (the six ECR repositories), `Network`, `Data` (RDS, tables, every secret), `Eventing`, `Services`, `Frontend` and `Monitoring` (alarms, dashboard). `npm run deploy` deploys `Registry`, builds and pushes the `linux/arm64` images tagged with the commit, builds the frontend, then deploys every stack with that tag. Stacks are environment-agnostic and do no synthesis-time lookups, so CI synthesizes them without credentials. Added 2026-12-05 by slice 9 (`specs/008-aws-deployment/research.md`, R2) | Accepted | `DockerImageAsset` built by `cdk deploy`: the images land in the CDK's shared bootstrap repository, with no per-service scanning or lifecycle. Repositories inside the services stack: services would be created before their images exist. A CI/CD pipeline: out of scope, and it puts deploy rights next to a public repository. Alarms inside the services stack: every alarm change redeploys the services |
+| D31 | **The per-service databases and users are created by a one-off Fargate task, `db-bootstrap`, run by a CDK custom resource before the services are created.** It uses the public `postgres` image from ECR Public and an idempotent script in `infra/aws/db-bootstrap/`. It runs in the app subnets with `svc-sg`, and is the only task that receives the RDS master password. The custom resource's handlers run outside the VPC and only start and poll the task. Added 2026-12-05 by slice 9 (research R7) | Accepted | An init container in each service's task: the master password in four tasks. A VPC-attached Lambda: no egress in the IGW variant without paid interface endpoints (D13, D14). The services creating their own databases: elevated credentials in every service. A manual `psql` step: the database is unreachable from outside by design |
+| D32 | **Every secret is generated inside the account at first deployment and reaches its one consumer as an ECS secret.** Secrets Manager generates the passwords and the origin header value; a custom resource generates the RSA signing key pair, stores the private key in a secret and returns only the public key, which becomes plain configuration (D5). The origin header reaches CloudFront and the ALB as CloudFormation dynamic references, so no template holds a secret value. Values never change on a redeploy. Added 2026-12-05 by slice 9 (research R8) | Accepted | Generating the key pair on the deployer's machine and uploading it: the key passes through a disk and a shell history. SSM Parameter Store: the constitution names Secrets Manager. Rotation: not needed for a deploy-and-destroy demo |
+| D33 | **DynamoDB tables are on demand, created by the CDK from `infra/local/dynamodb/tables.json`**, the file the local dispatcher uses, so the local and cloud tables are identical by construction. Replaces section 9.2's "provisioned at low capacity". Added 2026-12-05 by slice 9 (research R9) | Accepted | Provisioned 5 read and 5 write units per table (the free tier's 25 shared by five tables): the consumers' transactional writes cost double, so a walkthrough burst throttles, delays events and dead-letters them. On demand costs under a cent a day at demo volumes |
+| D34 | **Fargate tasks and Lambdas run on ARM64 (Graviton).** Images are built with `docker buildx --platform linux/arm64`. Each service Dockerfile's SDK stage uses `FROM --platform=$BUILDPLATFORM`, so restore and publish run natively on any build machine; the output is framework-dependent and has no native dependencies, so it runs on either architecture. Compose builds are unchanged. Added 2026-12-05 by slice 9 (research R3) | Accepted | x86_64: about 20% more per vCPU-hour, and on Apple silicon the .NET SDK stage would run under QEMU, which is slow and unreliable. Multi-architecture images: there is one deployment target |
 
 The constitution was amended to v1.2.0 to match this design: event payload and notification
 log rules in Principle I, Lambda ownership in Principle II, and CDK in the platform

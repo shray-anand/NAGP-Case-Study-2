@@ -1,0 +1,61 @@
+# Contract: Cloud Verification
+
+The `cloud` check belongs to the smoke harness (`infra/local/smoke`). It is named-only: `all`
+doesn't run it. It runs on the deployer's host, started by `npm run verify -w @teampulse/aws`, which
+supplies its environment. It uses only public endpoints and AWS APIs, never anything local-only.
+
+## Environment
+
+| Variable | Value | Set by `verify` from |
+|---|---|---|
+| `GATEWAY_URL` | `https://<id>.cloudfront.net` | `AppUrl` |
+| `INITIAL_ADMIN_PASSWORD` | the administrator's password | Secrets Manager, `AdminPasswordSecretArn` |
+| `CLOUD_ALB_URL` | `http://<LoadBalancerDnsName>` | `LoadBalancerDnsName` |
+| `CLOUD_TASK_ADDRESSES` | comma-separated public IPv4 addresses of the running tasks; empty in the production variant | ECS and EC2 |
+| `CLOUD_DATABASE_ENDPOINT` | the RDS host name | `DatabaseEndpoint` |
+| `NOTIFICATION_LOG_GROUP` | `/teampulse/notifications` | fixed |
+| `NOTIFICATION_QUEUE_URL` | the queue URL, for the reminder run | `NotificationQueueUrl` |
+| `AWS_REGION` (and the shell's credentials) | the deployment's region | the shell |
+
+`identity-client.ts` reads `INITIAL_ADMIN_PASSWORD` when set, and the secret file otherwise, so the
+local checks are unchanged.
+
+## Steps
+
+Each step prints `PASS cloud: <label>` or `FAIL cloud: <label> - <reason>`, as every smoke check
+does. The run creates its own teams (`Cloud <run>` and `Cloud solo <run>`) and members, so it can
+be repeated on the same deployment.
+
+| # | Step | Asserts | Spec |
+|---|---|---|---|
+| 1 | App over HTTPS | `GET /` and `GET /habits/team` both return 200 with the app's HTML; the certificate is valid (Node's default TLS verification) | Story 1 #2 |
+| 2 | Administrator sign-in | sign-in returns a token; `GET /api/identity/me` with it (a `GET` through CloudFront with `Authorization`) returns the administrator | Story 1 #3; research R5 |
+| 3 | Setup | create team `Cloud <run>` with three members and a manager of it, and team `Cloud solo <run>` with one member | – |
+| 4 | Walkthrough | a member creates a habit, logs today `done`, changes it to `missed` and back to `done`, marks the habit `completed`, reads the history; every response matches its OpenAPI contract's shape | Story 1 #4; SC-002 |
+| 5 | Pipeline | the three members join a challenge on the habit's activity type and each logs today done; within 10 s: each streak is ≥ 1, each member's own progress counts the day and holds `first-step`, the leaderboard shows the team with a score, and the team's analytics bucket for today is shown; the solo team's bucket stays withheld | Story 2 #1–#2; SC-003 |
+| 6 | Notifications | within 30 s, `/teampulse/notifications` holds exactly one `challenge-joined` and one `badge-awarded` entry per member, each valid against `notification-entry.schema.json`; no service log group contains them (a `FilterLogEvents` for one `notificationId` across `/teampulse/services/*` finds nothing) | Story 2 #3 |
+| 7 | Reminder run | after the solo member creates a second habit and doesn't log it, a reminder message for today goes to the queue (as `reminders` sends it); within 60 s, exactly one `reminder` entry for that member, and none for members with nothing open | Story 2 #4 |
+| 8 | Privacy | the manager's token gets 403 or 404 on every individual endpoint listed in the `insights` and `habits` smoke checks, and 200 on their team's aggregate | Story 3 #6 |
+| 9 | Front door only | a `GET` to `CLOUD_ALB_URL/api/identity/me`, and a TCP connect to each `CLOUD_TASK_ADDRESSES` entry on 8080, are refused or time out within 5 s | Story 3 #1–#2; SC-005 |
+| 10 | Database is private | `CLOUD_DATABASE_ENDPOINT` resolves only to addresses in `10.0.4.0/23` | Story 3 #3 |
+
+The check never logs a token, a password or an entry's body; failures name the step, the
+identifiers and the status codes only.
+
+## The reminder message
+
+`npm run reminders` and step 7 send this body (slice 8's research R10 transformer output) to the
+schedule's queue, with `<id>` a new UUID and `<time>` the schedule's time on the given date
+(`YYYY-MM-DDT17:00:00Z` for `reminder-due-daily`):
+
+```json
+{
+  "version": "0", "id": "<id>", "detail-type": "ReminderDue", "source": "teampulse.scheduler",
+  "account": "<account>", "time": "<time>", "region": "<region>", "resources": [],
+  "detail": { "eventId": "<id>", "schemaVersion": 1, "occurredAt": "<time>",
+              "correlationId": "<id>", "data": { "scheduledAt": "<time>" } }
+}
+```
+
+A unit test renders the scheduled rule's input transformer from the synthesized template for the same
+`id`, `time`, `account` and `region` and asserts the two bodies are equal.

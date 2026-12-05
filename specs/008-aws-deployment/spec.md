@@ -307,9 +307,9 @@ how to destroy.
   page.
 - **The Lambda runtime:** if the chosen Node.js runtime isn't available in the region, the fallback
   runtime recorded in the stack choices is used.
-- **Free-tier limits:** DynamoDB's free provisioned capacity is shared across every table; the tables'
-  combined capacity must stay inside it, and throttling under the walkthrough's load must not lose
-  events (the consumers retry, then dead-letter).
+- **Throttling and cost:** the tables are billed on demand (D33), so a walkthrough burst isn't
+  throttled, and their cost at demo volumes stays under a cent a day. If a store call still fails,
+  the consumers retry and then dead-letter, so no event is lost silently.
 - **Account limits:** a new account may have low limits (for example on concurrent Fargate tasks or on
   public addresses); the guide must say which limits the deployment needs.
 - **Teardown with data in place:** non-empty buckets, image repositories with images, log groups and
@@ -398,9 +398,10 @@ how to destroy.
 - **FR-024**: The per-service databases and users MUST be created by the deployment, before the
   services first start, without a manual step.
 - **FR-025**: The DynamoDB tables MUST match the local table definitions in
-  `infra/local/dynamodb/tables.json` (names, keys, indexes, time-to-live attributes): `tracking-streaks`,
-  `challenge-progress`, `insight-user-daily`, `insight-team-daily` and `notification-reminders`, with
-  low provisioned capacity whose sum stays within the free tier.
+  `infra/local/dynamodb/tables.json` (names, keys, indexes, billing mode, time-to-live attributes):
+  `tracking-streaks`, `challenge-progress`, `insight-user-daily`, `insight-team-daily` and
+  `notification-reminders`, billed on demand (D33), so bursts aren't throttled and a demo day costs
+  under a cent.
 
 **Eventing** (section 4.3, D22, D28)
 
@@ -447,8 +448,9 @@ how to destroy.
 - **FR-040**: The notification worker MUST write notification entries to the `/teampulse/notifications`
   log group (D27), which no service or Lambda role can read.
 - **FR-041**: The deployment MUST create the alarms of section 6 (ALB p95 latency, API failures,
-  authentication failures, notification queue depth, dead-letter queue not empty, Lambda errors,
-  service restarts), staying within the free tier's 10 alarms, and one dashboard showing all of them.
+  authentication failures, notification queue depth, dead-letter queue not empty (one alarm per
+  dead-letter queue), Lambda errors, service restarts), staying within the free tier's 10 alarms, and
+  one dashboard showing all of them.
 - **FR-042**: Logs in the cloud MUST carry the correlation ID and trace ID, so one request can be
   followed across services, the bus and the consumers.
 
@@ -514,7 +516,8 @@ how to destroy.
   addresses, connections to the database from outside) succeed.
 - **SC-006**: 0 secret values are found by a secret scan of the repository, the published images and
   the produced templates.
-- **SC-007**: Each of the 7 alarms changes state within 10 minutes of its condition being provoked.
+- **SC-007**: Each of the 10 alarms (7 kinds) changes state within 10 minutes of its condition being
+  provoked.
 - **SC-008**: After the documented teardown, 0 billable TeamPulse resources remain in the account, as
   listed by project tag and by resource kind.
 - **SC-009**: Running the assignment variant 24 hours costs no more than $4 (section 9.3 estimate), so a
