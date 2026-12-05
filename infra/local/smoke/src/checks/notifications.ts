@@ -131,7 +131,12 @@ register('notifications', async (ctx) => {
   await ctx.step('the schedule runs for that day: one reminder, for the member with open habits, listing exactly them', async () => {
     firstRun = await runSchedule(SCHEDULE, day, correlation('run-1'));
     expectEqual(firstRun.scheduledAt, `${day}T17:00:00Z`, 'scheduledAt');
-    const [entry, ...more] = await waitForEntries({ userId: open.userId, kind: 'reminder', about: day }, 1, { what: 'the reminder' });
+    // A run reminds every member of the stack with open habits that day, earlier smoke runs'
+    // members included, so it gets the reminder run's own limit (SC-002), not 15 s.
+    const [entry, ...more] = await waitForEntries({ userId: open.userId, kind: 'reminder', about: day }, 1, {
+      timeoutMs: 60_000,
+      what: 'the reminder',
+    });
     expect(entry !== undefined && more.length === 0, `expected one reminder, got ${more.length + 1}`);
     expectEqual(entry.notificationId, `reminder:${open.userId}:${day}`, 'notificationId');
     expectEqual(entry.eventId, firstRun.eventId, 'eventId');

@@ -51,8 +51,10 @@ public sealed class DeliveryClaims
     #region Public methods
 
     /// <summary>
-    /// Claims a notification: succeeds when no claim exists or the pending one's lease ran out. A
-    /// reminder's claim expires 10 days after its day; other claims are kept.
+    /// Claims a notification: succeeds when no claim exists, the pending one's lease ran out, or the
+    /// pending one is this call's own (a write that landed after the store's timeout, retried with the
+    /// same token by <see cref="ClaimWrites"/>). A reminder's claim expires 10 days after its day;
+    /// other claims are kept.
     /// </summary>
     /// <param name="notificationId">The notification's identity.</param>
     /// <param name="reminderDay">The reminder's day, or null for any other kind.</param>
@@ -78,34 +80,41 @@ public sealed class DeliveryClaims
             update += ", expiresAt = :expires";
         }
 
-        try
+        return await ClaimWrites.RetryAsync(async _ =>
         {
-            await _store.WriteAsync(
-                (client, cancel) => client.UpdateItemAsync(
-                    new UpdateItemRequest
-                    {
-                        TableName = _store.TableName,
-                        Key = Key(notificationId),
-                        UpdateExpression = update,
-                        ConditionExpression = "attribute_not_exists(pk) OR (#state = :pending AND #lease < :now)",
-                        ExpressionAttributeNames = Names,
-                        ExpressionAttributeValues = values,
-                        ReturnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.ALL_OLD,
-                    },
-                    cancel),
-                cancellationToken);
-            return new ClaimAttempt(ClaimStatus.Claimed, token);
-        }
-        catch (ConditionalCheckFailedException failed)
-        {
-            var old = failed.Item is { Count: > 0 } item ? item : await ReadAsync(notificationId, cancellationToken);
-            return StoreValues.Text(old, "state") == "delivered"
-                ? new ClaimAttempt(ClaimStatus.AlreadyDelivered, null)
-                : new ClaimAttempt(ClaimStatus.Held, null);
-        }
+            try
+            {
+                await _store.WriteAsync(
+                    (client, cancel) => client.UpdateItemAsync(
+                        new UpdateItemRequest
+                        {
+                            TableName = _store.TableName,
+                            Key = Key(notificationId),
+                            UpdateExpression = update,
+                            ConditionExpression = "attribute_not_exists(pk) OR (#state = :pending AND (#lease < :now OR #token = :token))",
+                            ExpressionAttributeNames = Names,
+                            ExpressionAttributeValues = values,
+                            ReturnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.ALL_OLD,
+                        },
+                        cancel),
+                    cancellationToken);
+                return new ClaimAttempt(ClaimStatus.Claimed, token);
+            }
+            catch (ConditionalCheckFailedException failed)
+            {
+                var old = failed.Item is { Count: > 0 } item ? item : await ReadAsync(notificationId, cancellationToken);
+                return StoreValues.Text(old, "state") == "delivered"
+                    ? new ClaimAttempt(ClaimStatus.AlreadyDelivered, null)
+                    : new ClaimAttempt(ClaimStatus.Held, null);
+            }
+        });
     }
 
-    /// <summary>Marks the claim delivered, if this copy still holds it.</summary>
+    /// <summary>
+    /// Marks the claim delivered, if this copy still holds it. A confirm the store didn't answer in
+    /// time is retried; a retry that finds the claim delivered with no token left counts as confirmed,
+    /// because the earlier attempt landed.
+    /// </summary>
     /// <param name="notificationId">The notification's identity.</param>
     /// <param name="token">The token <see cref="ClaimAsync"/> returned.</param>
     /// <param name="cancellationToken">The caller's token.</param>
@@ -115,32 +124,41 @@ public sealed class DeliveryClaims
     {
         ArgumentException.ThrowIfNullOrEmpty(notificationId);
         ArgumentException.ThrowIfNullOrEmpty(token);
-        try
+        return await ClaimWrites.RetryAsync(async attempt =>
         {
-            await _store.WriteAsync(
-                (client, cancel) => client.UpdateItemAsync(
-                    new UpdateItemRequest
-                    {
-                        TableName = _store.TableName,
-                        Key = Key(notificationId),
-                        UpdateExpression = "SET #state = :delivered, deliveredAt = :now REMOVE #token, #lease",
-                        ConditionExpression = "#token = :token",
-                        ExpressionAttributeNames = Names,
-                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+            try
+            {
+                await _store.WriteAsync(
+                    (client, cancel) => client.UpdateItemAsync(
+                        new UpdateItemRequest
                         {
-                            [":delivered"] = StoreValues.S("delivered"),
-                            [":now"] = StoreValues.S(StoreValues.Time(_time.GetUtcNow())),
-                            [":token"] = StoreValues.S(token),
+                            TableName = _store.TableName,
+                            Key = Key(notificationId),
+                            UpdateExpression = "SET #state = :delivered, deliveredAt = :now REMOVE #token, #lease",
+                            ConditionExpression = "#token = :token",
+                            ExpressionAttributeNames = Names,
+                            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                            {
+                                [":delivered"] = StoreValues.S("delivered"),
+                                [":now"] = StoreValues.S(StoreValues.Time(_time.GetUtcNow())),
+                                [":token"] = StoreValues.S(token),
+                            },
                         },
-                    },
-                    cancel),
-                cancellationToken);
-            return true;
-        }
-        catch (ConditionalCheckFailedException)
-        {
-            return false;
-        }
+                        cancel),
+                    cancellationToken);
+                return true;
+            }
+            catch (ConditionalCheckFailedException) when (attempt > 1)
+            {
+                // An earlier attempt may have landed: then the claim is delivered with no token left.
+                var item = await ReadAsync(notificationId, cancellationToken);
+                return StoreValues.Text(item, "state") == "delivered" && StoreValues.Text(item, "claimToken") is null;
+            }
+            catch (ConditionalCheckFailedException)
+            {
+                return false;
+            }
+        });
     }
 
     /// <summary>Deletes the claim after a sink failure, if this copy still holds it, so a retry can deliver.</summary>
@@ -153,25 +171,31 @@ public sealed class DeliveryClaims
     {
         ArgumentException.ThrowIfNullOrEmpty(notificationId);
         ArgumentException.ThrowIfNullOrEmpty(token);
-        try
+        await ClaimWrites.RetryAsync(async _ =>
         {
-            await _store.WriteAsync(
-                (client, cancel) => client.DeleteItemAsync(
-                    new DeleteItemRequest
-                    {
-                        TableName = _store.TableName,
-                        Key = Key(notificationId),
-                        ConditionExpression = "#token = :token",
-                        ExpressionAttributeNames = new Dictionary<string, string> { ["#token"] = "claimToken" },
-                        ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":token"] = StoreValues.S(token) },
-                    },
-                    cancel),
-                cancellationToken);
-        }
-        catch (ConditionalCheckFailedException)
-        {
-            // Another copy took the claim over after the lease: it is theirs to finish.
-        }
+            try
+            {
+                await _store.WriteAsync(
+                    (client, cancel) => client.DeleteItemAsync(
+                        new DeleteItemRequest
+                        {
+                            TableName = _store.TableName,
+                            Key = Key(notificationId),
+                            ConditionExpression = "#token = :token",
+                            ExpressionAttributeNames = new Dictionary<string, string> { ["#token"] = "claimToken" },
+                            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":token"] = StoreValues.S(token) },
+                        },
+                        cancel),
+                    cancellationToken);
+            }
+            catch (ConditionalCheckFailedException)
+            {
+                // Another copy took the claim over after the lease, or an earlier attempt's delete
+                // landed: either way nothing is left for this copy to release.
+            }
+
+            return true;
+        });
     }
 
     /// <summary>Reads a claim with a consistent read, or null when there is none.</summary>

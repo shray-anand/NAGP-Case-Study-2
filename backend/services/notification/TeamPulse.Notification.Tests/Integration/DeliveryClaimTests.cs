@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using TeamPulse.BuildingBlocks.DynamoDb;
 using TeamPulse.Notification.Delivery;
 using TeamPulse.Notification.Events;
 using TeamPulse.Notification.Messaging;
@@ -152,6 +154,42 @@ public sealed class DeliveryClaimTests(NotificationWorkerFactory factory) : ICla
         Assert.False((await Claim(badge))!.ContainsKey("expiresAt"));
     }
 
+    /// <summary>
+    /// Research R7: a claim write that lands after the store's timeout is retried with the same
+    /// token, which the claim then recognises as its own, so the notification is delivered at once
+    /// instead of waiting out its own lease.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task A_claim_that_lands_but_times_out_is_kept_by_its_retry()
+    {
+        var entry = Badge();
+        using var store = FlakyStore(1);
+        var deliverer = Deliverer(store);
+
+        Assert.Equal(DeliveryResult.Delivered, await deliverer.DeliverAsync(entry, TestContext.Current.CancellationToken));
+
+        Assert.Single(factory.Sink.WithId(entry.NotificationId));
+        Assert.Equal("delivered", (await Claim(entry))!["state"].S);
+        Assert.Single(factory.Logs.WithEvent("notification_delivered"), l => (string?)l["notificationId"] == entry.NotificationId);
+    }
+
+    /// <summary>Research R7: a confirm that lands after the store's timeout is retried and counts as confirmed, not lost.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task A_confirm_that_lands_but_times_out_counts_as_confirmed()
+    {
+        var entry = Badge();
+        using var store = FlakyStore(2);
+
+        Assert.Equal(DeliveryResult.Delivered, await Deliverer(store).DeliverAsync(entry, TestContext.Current.CancellationToken));
+
+        Assert.Single(factory.Sink.WithId(entry.NotificationId));
+        Assert.Equal("delivered", (await Claim(entry))!["state"].S);
+        Assert.Single(factory.Logs.WithEvent("notification_delivered"), l => (string?)l["notificationId"] == entry.NotificationId);
+        Assert.DoesNotContain(factory.Logs.WithEvent("delivery_claim_lost"), l => (string?)l["notificationId"] == entry.NotificationId);
+    }
+
     #endregion
 
     #region Private methods
@@ -162,6 +200,17 @@ public sealed class DeliveryClaimTests(NotificationWorkerFactory factory) : ICla
     /// <summary>A causing event.</summary>
     private static EventMessage Cause() => new(
         EventCatalog.ChallengeSource, "BadgeAwarded", Guid.NewGuid(), 1, DateTimeOffset.UtcNow, "claim-test", null, new object());
+
+    /// <summary>The worker's store over a client whose given <c>UpdateItem</c> calls land and then time out.</summary>
+    private DynamoStore<NotificationStoreMarker> FlakyStore(params int[] timedOutUpdates)
+    {
+        var real = factory.Get<DynamoStore<NotificationStoreMarker>>();
+        return new DynamoStore<NotificationStoreMarker>(LandedThenTimedOutClient.Create(real.Client, timedOutUpdates), real.Options, real.SectionName);
+    }
+
+    /// <summary>A deliverer over the given store, the recording sink and the test clock.</summary>
+    private NotificationDeliverer Deliverer(DynamoStore<NotificationStoreMarker> store) => new(
+        new DeliveryClaims(store, factory.Clock), new MilestoneRecords(store, factory.Clock), factory.Sink, factory.Get<ILoggerFactory>());
 
     /// <summary>The claim item of an entry, or null.</summary>
     private Task<Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>?> Claim(NotificationEntry entry) =>

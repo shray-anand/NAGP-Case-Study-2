@@ -388,9 +388,9 @@ listing those habits, whatever order the habit events arrived in, however often 
   `habit-completed-to-notification` and `activity-logged-to-notification` to
   `contracts/events/routing.json` (`data-model.md` §12), and update the dispatcher's tests that
   count or list the real file's rules.
-- [ ] T035 [US1] Rebuild and check on the stack: `docker compose up -d --build --wait`; the
+- [X] T035 [US1] Rebuild and check on the stack: `docker compose up -d --build --wait`; the
   dispatcher logs 9 rules and the armed schedule; `smoke dispatcher` and `smoke all` pass.
-- [ ] T036 [US1] Reminder steps in `smoke/checks/notifications.ts` (new; FR-031), after T032 to
+- [X] T036 [US1] Reminder steps in `smoke/checks/notifications.ts` (new; FR-031), after T032 to
   T035: three fresh members with habits created through the Habit API; for a day two days ahead,
   seed `ActivityLogged` for some habits on the bus (done and missed), archive one habit and complete
   another through the API, then `runSchedule` for that day with a `smoke-notifications-…`
@@ -445,7 +445,7 @@ message per badge, never repeated.
 - [X] T043 [US2] Route the milestone inputs, after T042: add `streak-updated-to-notification` and
   `badge-awarded-to-notification` to `contracts/events/routing.json` (`data-model.md` §12), and
   update the dispatcher's rule-count tests.
-- [ ] T044 [US2] Milestone steps in `smoke/checks/notifications.ts`, after T043 and T036:
+- [X] T044 [US2] Milestone steps in `smoke/checks/notifications.ts`, after T043 and T036:
   - a fresh member logs a first done day through Tracking; within 10 s one `badge-awarded` entry
     with `first-step` and the request's correlation ID;
   - seed the two days before today as done on the bus for the same habit (`smoke/bus-seed.ts`); with
@@ -490,7 +490,7 @@ each recorded participant, once.
 - [X] T049 [US3] Route the challenge inputs, after T048: add `challenge-joined-to-notification` and
   `challenge-progress-updated-to-notification` to `contracts/events/routing.json`
   (`data-model.md` §12), and update the dispatcher's rule-count tests.
-- [ ] T050 [US3] Challenge steps in `smoke/checks/notifications.ts`, after T049: teams "Smoke
+- [X] T050 [US3] Challenge steps in `smoke/checks/notifications.ts`, after T049: teams "Smoke
   Notifications A" (three new members per run) and "Smoke Notifications B" (two), created once like
   the `challenges` check's; the administrator creates a challenge for today with target 1; all
   five join and log a done day of its activity type. Assert: five `challenge-joined` entries; each
@@ -536,7 +536,7 @@ and a poison message is set aside at once without stopping the rest.
     value (`data-model.md` §10).
   - `Worker/Program.cs`: no endpoint but `/health`.
   - Never-retry failures keep a single path, through `DeadLetterSender` (T009).
-- [ ] T055 [US4] Operator steps in `smoke/checks/notifications.ts`, after T050 and T054:
+- [X] T055 [US4] Operator steps in `smoke/checks/notifications.ts`, after T050 and T054:
   - publish a `HabitCreated` with invalid `data`, then a valid event; within 60 s the invalid one is
     in `/_local/dead-letters?queue=notification` with `errorCode` `InvalidEvent` and a message
     naming the property, and the valid one's entry still arrives within 10 s (SC-006);
@@ -583,7 +583,7 @@ and a poison message is set aside at once without stopping the rest.
 - [X] T060 [P] Re-read `docs/architecture/system-design.md` D26 to D29 and sections 3, 4.3, 5, 6,
   9.1, 9.2 and 10 against what was built. Fix any drift there, in this feature's
   [contracts/](contracts/) or in the repository's root `contracts/`, before finishing.
-- [ ] T061 Measure the worker's and the dispatcher's memory under `notifications-load`, and raise a
+- [X] T061 Measure the worker's and the dispatcher's memory under `notifications-load`, and raise a
   Compose limit above `192M` only if needed. Check that `.github/workflows/ci.yml` runs the
   Notification container tests (ElasticMQ included). Record both in research.md R19.
 - [ ] T062 Run every check and record the results in research.md R19 (SC-003 to SC-006):

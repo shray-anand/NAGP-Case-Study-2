@@ -69,10 +69,15 @@ Makes each exact notification (`reminder`, `badge-awarded`, `challenge-joined`) 
 
 | Step | Operation | Condition | On condition failure |
 |---|---|---|---|
-| Claim | `UpdateItem SET state = pending, claimToken, leaseUntil, claimedAt` | `attribute_not_exists(pk) OR (state = :pending AND leaseUntil < :now)` | Old `state = delivered`: duplicate, stop. Old `pending` with a live lease: retryable failure |
+| Claim | `UpdateItem SET state = pending, claimToken, leaseUntil, claimedAt` | `attribute_not_exists(pk) OR (state = :pending AND (leaseUntil < :now OR claimToken = :token))` | Old `state = delivered`: duplicate, stop. Old `pending` with a live lease and another token: retryable failure |
 | Write | The sink writes the entry (section 8) | | Release (below), retryable failure |
 | Confirm | `UpdateItem SET state = delivered, deliveredAt REMOVE claimToken, leaseUntil` | `claimToken = :token` | Log `delivery_claim_lost`; the other copy may write again |
 | Release | `DeleteItem` | `claimToken = :token` | Ignored |
+
+A claim, confirm or release write that the store doesn't answer in time may still have landed. It
+is retried with the same token, three attempts in all (research R7): the claim's `claimToken =
+:token` branch accepts this claim's own landed write, and a confirm retry that finds the claim
+`delivered` with no token left counts as confirmed. Milestone records (section 5) do the same.
 
 ## 5. Milestone record (`MilestoneRecord`, `pk = MILESTONE#streak#<habitId>` or `MILESTONE#team#<challengeId>#<teamId>`, `sk = MILESTONE`)
 
@@ -90,7 +95,8 @@ FR-018). Every milestone at or below `highest` counts as announced.
 **Claiming milestone `m`:** `UpdateItem SET previous = if_not_exists(highest, 0), highest = :m,
 pending = :m, claimToken, leaseUntil` with condition `attribute_not_exists(highest) OR highest < :m`.
 On failure, when the old item has `pending = :m`, a takeover is tried: `SET claimToken, leaseUntil`
-with condition `pending = :m AND leaseUntil < :now`, which keeps `previous`; if that fails too, the
+with condition `pending = :m AND (leaseUntil < :now OR claimToken = :token)`, which keeps
+`previous` (the token branch is this claim's own retried write, section 4); if that fails too, the
 live lease is retryable. Anything else means `m` is already announced or superseded, and nothing is
 delivered. **Confirming:** `REMOVE pending, claimToken, leaseUntil, previous` with condition
 `claimToken = :token`. **Releasing** after a sink failure: `SET highest = previous REMOVE pending,

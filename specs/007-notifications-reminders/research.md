@@ -200,8 +200,12 @@ The rule from slice 2 still applies: a pin must be a stable release at least two
 
   For the three exact kinds, the worker runs a **claim protocol** on the delivery claim item:
   1. **Claim:** `UpdateItem SET state = pending, claimToken = <new UUID>, leaseUntil = now + 30 s`
-     with condition `attribute_not_exists(pk) OR (state = pending AND leaseUntil < :now)`, and
-     `ReturnValuesOnConditionCheckFailure = ALL_OLD`.
+     with condition `attribute_not_exists(pk) OR (state = pending AND (leaseUntil < :now OR
+     claimToken = :token))`, and `ReturnValuesOnConditionCheckFailure = ALL_OLD`. A claim write the
+     store doesn't answer in time may still have landed, so it is retried (three attempts in all)
+     with the same token: the `claimToken = :token` branch lets the retry find its own claim instead
+     of being held out by its own lease. The token is a fresh UUID per claim, so no other copy can
+     match it.
      - **Condition failed, `state = delivered`:** a duplicate. Nothing more; outcome `duplicate`.
      - **Condition failed, `state = pending` with a live lease:** another copy is delivering it
        now. A retryable failure: if that copy fails, this message comes back after the lease and
@@ -209,8 +213,10 @@ The rule from slice 2 still applies: a pin must be a stable release at least two
   2. **Write** the entry to the sink (R9). On failure, release the claim (`DeleteItem` with
      condition `claimToken = :token`, best effort) and fail retryably.
   3. **Confirm:** `UpdateItem SET state = delivered, deliveredAt REMOVE leaseUntil, claimToken`
-     with condition `claimToken = :token`. If the condition fails (the lease ran out and another copy
-     reclaimed it), log `delivery_claim_lost`: that copy may write a second entry. This, and a crash
+     with condition `claimToken = :token`, retried like the claim; a retry that finds the claim
+     delivered with no token left counts as confirmed (the earlier attempt landed). If the condition
+     fails (the lease ran out and another copy reclaimed it), log `delivery_claim_lost`: that copy
+     may write a second entry. This, and a crash
      between steps 2 and 3, are the only ways a duplicate appears; nothing is ever lost (FR-009).
 
   The lease (30 s) is shorter than the queue's visibility timeout (60 s), so a message abandoned by
@@ -243,7 +249,8 @@ The rule from slice 2 still applies: a pin must be a stable release at least two
     milestone announced or being announced, plus `pending`, `claimToken` and `leaseUntil` while a
     delivery is in progress. Claiming milestone `m`: `SET highest = :m, pending = :m, claimToken,
     leaseUntil` with condition `attribute_not_exists(highest) OR highest < :m OR (pending = :m AND
-    leaseUntil < :now)`. Every milestone at or below `highest` counts as announced, so a jump
+    (leaseUntil < :now OR claimToken = :token))`, the token branch for this claim's own write retried
+    after a timeout, as in R7. Every milestone at or below `highest` counts as announced, so a jump
     announces only the highest one and the skipped ones never come later (spec US2 scenario 2, US3
     scenario 4). A condition failure with `pending = :m` and a live lease is retryable, as in R7;
     otherwise the event is a duplicate or stale. Confirming removes `pending`, `claimToken` and
@@ -563,11 +570,50 @@ Recorded while building the slice; each finding names the task that found it.
   project, so the Notification container tests (DynamoDB Local and ElasticMQ through Testcontainers)
   run on the GitHub runner's Docker, and `docker compose run --rm smoke` (`all`) includes
   `notifications`.
-- **A busy local DynamoDB (T035, T036):** with a second Compose stack running smoke checks on the
-  same WSL host, DynamoDB Local answered some writes after the worker's 5 s timeout. A claim written
-  server-side then looks like `store_unavailable` to the worker, and the next copy finds it held
-  until its 30 s lease expires (`claim_held`), after which the takeover delivers it once; the logs
-  show exactly that, and no duplicate entry. The challenge processor, timing out at 10 s under the
-  same load, republished `BadgeAwarded`, and the copies were absorbed as `duplicate`. The
-  `notifications` smoke check now waits up to 60 s for the setup events, so one lost claim's lease
-  fits.
+- **A busy local DynamoDB (T035, T036):** DynamoDB Local answers some writes after the worker's
+  5 s timeout whenever the challenge processor writes at the same time, even on a quiet host. A
+  claim written server-side then looked like `store_unavailable` to the worker, and its own retry
+  found the claim held until the 30 s lease expired (`claim_held`): delivered once, but about 40 s
+  late, which failed the `notifications` smoke check's 15 s join wait. The claim, confirm and
+  release writes are now retried with the same token (R7, `Store/ClaimWrites`), and the claim
+  conditions accept their own token, so a landed write is recognised at once. Exactly once is
+  unchanged: every claim has a fresh token. `DeliveryClaimTests` and `MilestoneRecordTests` cover
+  it with a client whose chosen `UpdateItem` calls land and then time out. The challenge
+  processor, timing out under the same load, republished `BadgeAwarded`, and the copies were
+  absorbed as `duplicate`. The `notifications` smoke check waits up to 60 s for its setup events.
+- **The SDK's own timeout (T057):** `AmazonDynamoDBConfig.Timeout` is set to the store's timeout,
+  and when it fires before the store's own cancellation the SDK throws `System.TimeoutException`
+  (checked against a listener that never answers), which `DynamoStoreFailure.Classify` didn't know:
+  the worker logged `unexpected` instead of `store_unavailable`, and Tracking's and Challenge's
+  reads would have answered 500 instead of 503. It is now kind `timeout`.
+- **Stack results (T035 to T057, 2026-12-04, with the claim retry):** the dispatcher loads 13
+  routing rules (5 Lambda, 8 queue) and arms `reminder-due-daily`; `smoke notifications` passed all
+  14 steps and `smoke all` all 105 checks. `smoke notifications-load` on a freshly reset stack
+  missed SC-001 (p95 join 20 s, badge 25 s, streak 14 s) with the worker spending its time on
+  DynamoDB Local timeouts, but slice 6's `challenges-load` missed its own 5 s budget the same way
+  on the same stack (p95 20 s) with a host load average of 9 to 12 from two full stacks: the
+  latency checks need a quiet host and are still open.
+- **Checks (T062, 2026-12-05):**
+  - `dotnet build`: no warnings. `dotnet test`: 944 tests, one failure (run one test project at
+    a time, because the host was short of memory). Tracking's
+    `An_unreachable_store_is_503_within_the_timeout` returned a correct 503 of kind `timeout` in
+    1.2 s. Its stopwatch also covered starting a new test host, though, which took 6 to 10 s on
+    this host. The test now starts the host before starting its stopwatch, and passes.
+  - `npm run build` and `npm run lint` are clean. `npm test` passes all 646 tests (ui-components
+    119, web 244, lambda-shared 26, streak-processor 40, challenge-processor 87, event-dispatcher
+    130).
+  - The stack, with notification, tracking and challenge rebuilt for the classifier fix:
+    `smoke all` passed 104 of 105 checks, and `smoke notifications` passed all 14 steps right after.
+  - The failed check was the first reminder step, which waited 15 s. That run was the first for its
+    date on a stack holding every earlier smoke run's members, so it reminded 49 members and took
+    16.2 s on a cold DynamoDB Local. The step now gets the reminder run's own limit, 60 s (SC-002).
+  - Rerunning `smoke all` with that change, and `smoke notifications-load` on a reset stack, was
+    stopped for low host memory before it started. Both are still open.
+- **Memory (T061):** under `notifications-load` the worker peaked at 61.5 MiB and the dispatcher at
+  59.2 MiB (DynamoDB Local 187 MiB), well under their 192 MiB limits: no change.
+- **Seen on the stack, outside this slice:** Tracking's first `PUT` of a day entry on a fresh
+  container took over 10 s (its first call to the Habit service, which answered in 79 ms, waited
+  about 6.5 s for a connection), so the `notifications` smoke check's first badge step timed out
+  once on a cold stack and passed on the warm one. Ten members of one team creating habits at once
+  made the Habit service answer 500 twice: Postgres serialization failures (40001) outlasted its
+  retries.

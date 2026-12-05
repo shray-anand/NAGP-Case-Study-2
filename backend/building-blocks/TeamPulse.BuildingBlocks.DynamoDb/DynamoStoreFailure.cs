@@ -47,6 +47,10 @@ public static class DynamoStoreFailure
             OperationCanceledException when callerToken.IsCancellationRequested => null,
             ConditionalCheckFailedException or TransactionCanceledException => null,
             OperationCanceledException => Timeout,
+
+            // The SDK's own timeout (AmazonDynamoDBConfig.Timeout, set to the same value as the
+            // store's) throws TimeoutException, not a cancellation, when it fires first.
+            TimeoutException => Timeout,
             ResourceNotFoundException => MissingTable,
             HttpRequestException or SocketException => Unreachable,
             AmazonServiceException { InnerException: HttpRequestException or SocketException } => Unreachable,

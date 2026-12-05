@@ -70,7 +70,9 @@ public sealed class MilestoneRecords
 
     /// <summary>
     /// Claims milestone <paramref name="milestone"/>: succeeds when nothing at or above it was
-    /// announced, or when a copy that was delivering exactly it let its lease run out.
+    /// announced, when a copy that was delivering exactly it let its lease run out, or when the
+    /// pending claim is this call's own (a write that landed after the store's timeout, retried with
+    /// the same token by <see cref="ClaimWrites"/>).
     /// </summary>
     /// <param name="key">The record's partition key (<see cref="StreakKey"/> or <see cref="TeamKey"/>).</param>
     /// <param name="milestone">The milestone reached.</param>
@@ -82,42 +84,46 @@ public sealed class MilestoneRecords
         ArgumentException.ThrowIfNullOrEmpty(key);
         var now = _time.GetUtcNow();
         var token = Guid.NewGuid().ToString("D");
-        var claimed = await TryUpdateAsync(
-            key,
-            "SET #previous = if_not_exists(#highest, :none), #highest = :m, #pending = :m, #token = :token, #lease = :lease",
-            "attribute_not_exists(#highest) OR #highest < :m",
-            milestone,
-            token,
-            now,
-            cancellationToken);
-        if (claimed is null)
+        return await ClaimWrites.RetryAsync(async _ =>
         {
-            return new ClaimAttempt(ClaimStatus.Claimed, token);
-        }
+            var claimed = await TryUpdateAsync(
+                key,
+                "SET #previous = if_not_exists(#highest, :none), #highest = :m, #pending = :m, #token = :token, #lease = :lease",
+                "attribute_not_exists(#highest) OR #highest < :m",
+                milestone,
+                token,
+                now,
+                cancellationToken);
+            if (claimed is null)
+            {
+                return new ClaimAttempt(ClaimStatus.Claimed, token);
+            }
 
-        // Another copy claimed exactly this milestone. Take it over once its lease has run out,
-        // keeping the previous highest it recorded for a release.
-        if (!IsPending(claimed, milestone))
-        {
-            return new ClaimAttempt(ClaimStatus.AlreadyDelivered, null);
-        }
+            // A copy claimed exactly this milestone: this call's own earlier attempt, whose write
+            // landed after the timeout, or another copy, taken over once its lease has run out. Both
+            // keep the previous highest it recorded for a release.
+            if (!IsPending(claimed, milestone))
+            {
+                return new ClaimAttempt(ClaimStatus.AlreadyDelivered, null);
+            }
 
-        var retaken = await TryUpdateAsync(
-            key,
-            "SET #token = :token, #lease = :lease",
-            "#pending = :m AND #lease < :now",
-            milestone,
-            token,
-            now,
-            cancellationToken);
-        if (retaken is null)
-        {
-            return new ClaimAttempt(ClaimStatus.Claimed, token);
-        }
+            var retaken = await TryUpdateAsync(
+                key,
+                "SET #token = :token, #lease = :lease",
+                "#pending = :m AND (#lease < :now OR #token = :token)",
+                milestone,
+                token,
+                now,
+                cancellationToken);
+            if (retaken is null)
+            {
+                return new ClaimAttempt(ClaimStatus.Claimed, token);
+            }
 
-        return IsPending(retaken, milestone)
-            ? new ClaimAttempt(ClaimStatus.Held, null)
-            : new ClaimAttempt(ClaimStatus.AlreadyDelivered, null);
+            return IsPending(retaken, milestone)
+                ? new ClaimAttempt(ClaimStatus.Held, null)
+                : new ClaimAttempt(ClaimStatus.AlreadyDelivered, null);
+        });
     }
 
     /// <summary>Ends the delivery, if this copy still holds the claim: the milestone stays announced.</summary>
@@ -206,33 +212,45 @@ public sealed class MilestoneRecords
         }
     }
 
-    /// <summary>Confirms or releases, conditioned on the claim token.</summary>
+    /// <summary>
+    /// Confirms or releases, conditioned on the claim token, retrying a write the store didn't answer
+    /// in time. A retry that finds no pending claim and no token left counts as done: the earlier
+    /// attempt landed.
+    /// </summary>
     private async Task<bool> EndAsync(string key, string token, string update, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
         ArgumentException.ThrowIfNullOrEmpty(token);
-        try
+        return await ClaimWrites.RetryAsync(async attempt =>
         {
-            await _store.WriteAsync(
-                (client, cancel) => client.UpdateItemAsync(
-                    new UpdateItemRequest
-                    {
-                        TableName = _store.TableName,
-                        Key = StoreValues.Key(key, SortKey),
-                        UpdateExpression = update,
-                        ConditionExpression = "#token = :token",
-                        ExpressionAttributeNames = Used(Names, update + " #token"),
-                        ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":token"] = StoreValues.S(token) },
-                    },
-                    cancel),
-                cancellationToken);
-            return true;
-        }
-        catch (ConditionalCheckFailedException)
-        {
-            // Another copy took the claim over after the lease: it is theirs to finish.
-            return false;
-        }
+            try
+            {
+                await _store.WriteAsync(
+                    (client, cancel) => client.UpdateItemAsync(
+                        new UpdateItemRequest
+                        {
+                            TableName = _store.TableName,
+                            Key = StoreValues.Key(key, SortKey),
+                            UpdateExpression = update,
+                            ConditionExpression = "#token = :token",
+                            ExpressionAttributeNames = Used(Names, update + " #token"),
+                            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":token"] = StoreValues.S(token) },
+                        },
+                        cancel),
+                    cancellationToken);
+                return true;
+            }
+            catch (ConditionalCheckFailedException) when (attempt > 1)
+            {
+                var item = await ReadAsync(key, cancellationToken);
+                return item is not null && !item.ContainsKey("pending") && !item.ContainsKey("claimToken");
+            }
+            catch (ConditionalCheckFailedException)
+            {
+                // Another copy took the claim over after the lease: it is theirs to finish.
+                return false;
+            }
+        });
     }
 
     /// <summary>Only the placeholders an expression uses: DynamoDB rejects unused ones.</summary>

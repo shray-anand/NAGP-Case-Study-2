@@ -1,3 +1,4 @@
+using TeamPulse.BuildingBlocks.DynamoDb;
 using TeamPulse.Notification.Store;
 
 namespace TeamPulse.Notification.Tests.Integration;
@@ -129,6 +130,56 @@ public sealed class MilestoneRecordTests(NotificationWorkerFactory factory) : IC
         {
             factory.Sink.WriteDelay = TimeSpan.Zero;
         }
+    }
+
+    /// <summary>
+    /// Research R8: a claim that lands after the store's timeout is retried with the same token and
+    /// kept, with the previous highest it recorded, instead of being held by its own lease.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task A_claim_that_lands_but_times_out_is_kept_by_its_retry()
+    {
+        var key = MilestoneRecords.StreakKey(Guid.NewGuid());
+        var cancel = TestContext.Current.CancellationToken;
+        using var store = FlakyStore(1);
+
+        var claim = await new MilestoneRecords(store, factory.Clock).ClaimAsync(key, 7, cancel);
+
+        Assert.Equal(ClaimStatus.Claimed, claim.Status);
+        var item = await factory.Get<MilestoneRecords>().ReadAsync(key, cancel);
+        Assert.Equal(claim.Token, item!["claimToken"].S);
+        Assert.Equal("0", item["previous"].N);
+        Assert.True(await factory.Get<MilestoneRecords>().ConfirmAsync(key, claim.Token!, cancel));
+    }
+
+    /// <summary>Research R8: a confirm that lands after the store's timeout is retried and counts as confirmed.</summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact]
+    public async Task A_confirm_that_lands_but_times_out_counts_as_confirmed()
+    {
+        var key = MilestoneRecords.TeamKey(Guid.NewGuid(), Guid.NewGuid());
+        var cancel = TestContext.Current.CancellationToken;
+        using var store = FlakyStore(2);
+        var records = new MilestoneRecords(store, factory.Clock);
+
+        var claim = await records.ClaimAsync(key, 25, cancel);
+
+        Assert.True(await records.ConfirmAsync(key, claim.Token!, cancel));
+        var item = await records.ReadAsync(key, cancel);
+        Assert.Equal("25", item!["highest"].N);
+        Assert.False(item.ContainsKey("pending"));
+    }
+
+    #endregion
+
+    #region Private methods
+
+    /// <summary>The worker's store over a client whose given <c>UpdateItem</c> calls land and then time out.</summary>
+    private DynamoStore<NotificationStoreMarker> FlakyStore(params int[] timedOutUpdates)
+    {
+        var real = factory.Get<DynamoStore<NotificationStoreMarker>>();
+        return new DynamoStore<NotificationStoreMarker>(LandedThenTimedOutClient.Create(real.Client, timedOutUpdates), real.Options, real.SectionName);
     }
 
     #endregion
