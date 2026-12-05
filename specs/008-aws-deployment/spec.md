@@ -52,6 +52,14 @@ verified.
 - **Evaluator:** a grader who reads the repository, the deployment guide and the screenshots, and
   watches the demo recording. They never need an AWS account.
 
+## Clarifications
+
+### Session 2026-12-05
+
+- Q: How should each microservice's cloud setup be split into code? → A: Each microservice gets its own folder of AWS setup, with each AWS piece it uses in its own file (container and configuration, permissions, load balancer route, scaling, and its Lambda where it owns one). The shared infrastructure is split the same way, one AWS service per file (network, data, events, edge, monitoring).
+- Q: How should the CDK code explain itself to someone reading it? → A: A concise doc comment on every file, exported class, function and setting, saying what it sets up and why, with the requirement or decision it implements (for example FR-011, D13); short inline comments only on non-obvious AWS settings. Comments stay brief: one or two lines, no restating the code.
+- Q: What should each service's setup code receive from the shared infrastructure? → A: Only the specific resources it uses, through a small typed list of dependencies per service (for example Event Tracking: the bus, `tracking-streaks`, its database secret); never whole shared stacks. Each service's setup can be built and tested on its own.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Deploy the whole system and use it over HTTPS (Priority: P1)
@@ -467,6 +475,26 @@ how to destroy.
   public address. It MUST cover, at least, sign-in, the walkthrough's steps, the arrival of the
   streak, challenge progress and analytics after a log, the manager refusal from Story 3, and the
   rejection of a direct call to the load balancer.
+
+**Code organization** (clarified 2026-12-05)
+
+- **FR-050**: The cloud definition MUST give each of the six microservices its own folder, holding
+  one file per AWS piece the service uses: its container and configuration, its permissions, its
+  load balancer route (for the five public services), its scaling, and its Lambda where the service
+  owns one (Event Tracking, Challenge, Insight). A file for one service MUST NOT define another
+  service's resources.
+- **FR-051**: The shared infrastructure MUST be split the same way, one AWS service per file, grouped
+  by area: network (VPC, security groups, network ACLs, endpoints), data (database, tables, secrets),
+  events (bus, rules, schedules, queues), edge (load balancer, CDN, bucket) and monitoring (log
+  groups, alarms, dashboard).
+- **FR-052**: Every file, exported class, function and setting in the cloud definition MUST carry a
+  concise doc comment (one or two lines) saying what it sets up and why, citing the requirement or
+  decision it implements (for example FR-011, D13). Non-obvious AWS settings MUST carry a short
+  inline comment. Comments MUST NOT restate what the code already says.
+- **FR-053**: Each microservice's and Lambda's setup MUST declare a small, typed list of the shared
+  resources it uses (for example the bus, its own tables, its own secrets) and receive only those,
+  never whole shared stacks, so that it can't reach or grant itself access to another service's
+  resources. Each service's setup MUST be buildable on its own in a test with stand-in resources.
 
 **Documentation** (submission deliverables)
 

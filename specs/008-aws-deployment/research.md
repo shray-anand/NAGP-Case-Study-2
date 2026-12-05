@@ -581,3 +581,78 @@ add an entry to the system design's decision log (section 12) in this phase.
 - **Rationale and alternatives:** see R3 and R9. Scaling every service to zero between sessions was
   considered and rejected: the ALB, RDS and public addresses cost most, and they keep running; the
   policy remains destroy after use.
+
+## R18. Code organization: one folder per service, one AWS service per file (FR-050 to FR-053)
+
+- **Decision** (from the 2026-12-05 clarifications):
+  - **Folders:**
+    - `src/services/<service>/` holds everything one microservice gets in AWS, one file per AWS
+      piece.
+    - `src/platform/<area>/` holds the shared infrastructure, one AWS service per file, in five
+      areas: network, data, events, edge, monitoring. Two small areas, `registry` and `compute`,
+      hold the repositories and the cluster.
+    - `src/building-blocks/` holds the service-agnostic constructs the services are made from.
+    - `src/stacks/` only composes: each stack creates the platform pieces or service folders it
+      deploys, and passes values between them.
+  - **SOLID, concretely:**
+    - **Single responsibility:**
+      - A file sets up one AWS piece. For example, `services/tracking/permissions.ts` holds
+        Event Tracking's task and execution roles and nothing else.
+      - A stack holds no resource logic.
+    - **Open/closed:**
+      - The building blocks (`FargateService`, `LoadBalancerRoute`, `ServiceScaling`,
+        `ConsumerFunction`) take everything service-specific as properties and never change for
+        a new service.
+      - Adding a service is a new folder plus one line in `services-stack.ts`.
+    - **Liskov substitution:** every service class implements `TeamPulseService` (its ECS
+      service, log group and, for the five public ones, its target group). `Monitoring` and the
+      alarms treat all six the same way.
+    - **Interface segregation:**
+      - Each service folder has a `dependencies.ts` with a typed interface listing exactly the
+        shared resources it uses (data model section 13). Event Tracking's lists the bus,
+        `tracking-streaks`, its database secret, the database endpoint, the public key and the
+        runtime and route basics; nothing else.
+      - Two shared interfaces carry the common parts: `ServiceRuntime` (cluster, app subnets,
+        `svc-sg`, the public-address flag, the image tag) and `PublicApiRoute` (the listener and
+        the origin header secret).
+    - **Dependency inversion:**
+      - Service folders and building blocks depend on CDK interfaces (`IEventBus`, `ITable`,
+        `ISecret`, `IRepository`, `IQueue`, `ICluster`), never on stack classes.
+      - Only `bin/teampulse.ts` and the stacks know which concrete resource fills which
+        dependency.
+  - **Lambdas** live with the service that owns them (D9): `services/tracking/streak-processor.ts`,
+    `services/challenge/challenge-processor.ts`, `services/insight/analytics-aggregator.ts`. Each
+    declares its own dependencies interface and is built on `ConsumerFunction`. They are still
+    deployed in the `Eventing` stack (D30), which instantiates them; the rules file
+    (`platform/events/routing-rules.ts`) receives a function-by-name map, so it doesn't import any
+    service.
+  - **Comments (FR-052):**
+    - Every file starts with a one- or two-line comment saying what it sets up and the requirement
+      or decision it implements.
+    - Every exported class, interface, function and property has a TSDoc comment of one or two
+      lines.
+    - Inline comments appear only on non-obvious AWS settings, for example `// D3: CloudFront's
+      ranges only` on the `alb-sg` rule, or `// NACLs are stateless: return traffic` on the
+      ephemeral rule.
+    - `test/doc-comments.test.ts` uses the TypeScript compiler API (TypeScript 6 is already in the
+      root workspace) to fail on a source file without a header comment, or an exported
+      declaration without a TSDoc comment. Reviews enforce brevity, as for C#.
+  - **Tests per service (FR-053):** `test/services/<service>.test.ts` builds one service in an
+    otherwise empty test stack, with stand-in resources (`Table.fromTableName`,
+    `EventBus.fromEventBusName`, `Secret.fromSecretNameV2`, a test VPC and cluster). It asserts
+    that service's environment, secrets, permissions, route and scaling. The whole-app tests stay
+    for cross-cutting checks: IAM wildcards, secrets in templates, tags, removal policies, the
+    routing and schedule equality.
+- **Rationale:**
+  - The owner asked for explanatory CDK that follows SOLID, with each service's setup separate.
+  - A per-service folder makes each service's AWS footprint readable in one place, which also
+    serves the demo walkthrough.
+  - Narrow dependency interfaces make the least-privilege boundary (Principle II, Story 3) visible
+    in the type system: a service file can't grant itself a table it wasn't given.
+- **Alternatives considered:**
+  - **The earlier plan's single generic construct driven by a catalogue table:** less code, but a
+    service's setup is split between the table and the generic code, which the owner rejected.
+  - **One stack per service:** six more stacks, cross-stack exports between them, and slower
+    deployments, for no gain in readability over folders.
+  - **Lambdas in a separate `consumers/` folder:** hides which service owns which function, which
+    D9 makes a rule.

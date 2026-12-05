@@ -23,7 +23,7 @@ for evaluators is `docs/deployment/aws.md`, written in this slice.
 | # | Run | Expect | Covers |
 |---|---|---|---|
 | A1 | `npm run build && npm run lint` | `tsc` passes for `@teampulse/aws` | – |
-| A2 | `npm test -w @teampulse/aws` | every assertion test passes: network (both variants), edge, data, eventing, IAM, secrets, monitoring, tags and removal policies, the bootstrap script against Postgres twice, the reminder message | FR-043, SC-011 |
+| A2 | `npm test -w @teampulse/aws` | every assertion test passes: each service and Lambda built alone (`test/services/`), the platform areas (`test/platform/`), the whole-app checks (IAM, secrets, tags, removal policies, routing parity, both variants), the doc-comment check, the bootstrap script against Postgres twice, the reminder message | FR-043, FR-050 to FR-053, SC-011 |
 | A3 | `npm run synth -w @teampulse/aws` and `npm run synth -w @teampulse/aws -- -c egress=nat-gateway` | both succeed; the three Lambdas bundle | FR-006, FR-044, Story 6 #1–#2 |
 | A4 | `npm run synth -w @teampulse/aws -- -c egress=private` | fails, naming `public` and `nat-gateway` | Story 6 #3 |
 | A5 | `grep -rE "BEGIN (RSA )?PRIVATE KEY\|\"SecretString\"" infra/aws/cdk.out` | no match | FR-032, SC-006 |

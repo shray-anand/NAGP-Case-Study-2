@@ -226,3 +226,32 @@ Every resource has `RemovalPolicy.DESTROY`. Additionally:
 - secrets go into their recovery window (not billed);
 - `destroy` deletes the provider functions' implicit `/aws/lambda/TeamPulse-*` log groups;
 - `leftovers` lists anything remaining (research R13).
+
+## 13. Service dependencies (FR-053, research R18)
+
+Each service folder's `dependencies.ts` declares exactly these; the stacks fill them and nothing
+else reaches the service. All types are CDK interfaces (`ITable`, `ISecret` and so on).
+
+**Shared parts:**
+- **`ServiceRuntime`**, given to all six: the cluster, the app subnets, `svc-sg`, the
+  public-address flag (from `egress`), the image tag, and the service's own repository.
+- **`PublicApiRoute`**, given to the five public services: the ALB listener and the origin header
+  secret.
+
+| Service | Its own dependencies beyond the shared parts |
+|---|---|
+| Identity | `PublicApiRoute`; database endpoint; `identity` database secret; signing key secret; initial administrator secret; public signing key |
+| Habit | `PublicApiRoute`; database endpoint; `habit` database secret; public signing key; bus `teampulse`; Service Connect namespace |
+| Event Tracking | `PublicApiRoute`; database endpoint; `tracking` database secret; public signing key; bus; table `tracking-streaks`; Service Connect namespace |
+| Challenge | `PublicApiRoute`; database endpoint; `challenge` database secret; public signing key; bus; table `challenge-progress` |
+| Insight | `PublicApiRoute`; public signing key; tables `insight-user-daily`, `insight-team-daily` |
+| Notification | queue `notification`; queue `notification-dlq`; table `notification-reminders` (it creates its own log group `/teampulse/notifications`) |
+
+| Lambda (in its service's folder) | Dependencies |
+|---|---|
+| `streak-processor` (tracking) | bus; table `tracking-streaks` (it creates its own dead-letter queue and log group) |
+| `challenge-processor` (challenge) | bus; table `challenge-progress` |
+| `analytics-aggregator` (insight) | tables `insight-user-daily`, `insight-team-daily` (no bus: it publishes nothing) |
+
+Every service class exposes the same `TeamPulseService` shape to the monitoring stack: its ECS
+service, its log group, and its target group when it has one.

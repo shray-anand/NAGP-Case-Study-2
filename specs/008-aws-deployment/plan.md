@@ -22,6 +22,7 @@ again. The services, Lambdas and worker don't change; only their configuration d
 | **Least privilege** | Execution and task roles per service and one role per Lambda, exactly section 9.2's table, checked by a test (R11) |
 | **Observability** | 7-day log groups, the dedicated notification group, metric filters, the task-stop rule, ten alarms (the free tier's limit), one dashboard and a saved correlation query (R12) |
 | **Verification** | Assertion tests and two-variant synthesis in CI with no credentials; `npm run verify` runs a new named-only smoke check, `cloud`, against the deployment; `npm run reminders` triggers a reminder run (R14, R15) |
+| **Code organization** | One folder per microservice with one file per AWS piece, the shared infrastructure one AWS service per file, building blocks shared by all, a typed dependency list per service, concise comments with requirement and decision references, stacks that only compose (FR-050 to FR-053, R18) |
 | **Documentation** | `docs/deployment/aws.md`, a screenshot checklist, a README section, the updated diagram and CLAUDE.md (R16) |
 
 ## Technical Context
@@ -47,6 +48,8 @@ the static build. No schema or item format changes.
   variants (network, edge, data, eventing, IAM, secrets, monitoring, tags, removal policies); the
   bootstrap script against a Postgres 18.6 container run twice; the reminder message against the
   scheduled rule's transformer (R14).
+- **Per service (FR-053):** each service and Lambda built alone in a test stack with stand-in
+  resources; a doc-comment check over every source file (FR-052, R18).
 - **CI:** the existing Node job runs lint and tests; one step synthesizes both variants (proves the
   Lambdas bundle). No credentials.
 - **Smoke:** the named-only `cloud` check, run by `npm run verify` against a deployment
@@ -122,6 +125,9 @@ Complexity Tracking.
   - **Section 9.3:** cost adjusted.
   - **Section 6:** the alarm table shows the ten alarms.
   - **Section 10:** the `infra/aws/` layout and `docs/deployment/`.
+- **Code organization (re-check after the 2026-12-05 clarifications, R18):** per-service folders
+  and typed dependency lists make Principle II's ownership and Principle VI's least privilege
+  visible in the code: a service's files receive only its own tables, secrets and queues.
 - **Spec:** aligned in this phase:
   - FR-025 says on demand;
   - the free-tier edge case is about on-demand cost;
@@ -143,38 +149,62 @@ specs/008-aws-deployment/
 │   ├── deployer-interface.md
 │   └── cloud-verification.md
 ├── checklists/requirements.md
-└── tasks.md              # Phase 2 (/speckit-tasks)
+├── tasks.md              # Phase 2 (/speckit-tasks)
+└── validation.md         # implementation: Part B results per quickstart row (no IDs, URLs or secrets)
 ```
 
 ### Source Code (repository root)
 
-The tree shows only what this slice adds or changes.
+The tree shows only what this slice adds or changes. The CDK code follows research R18 (FR-050 to
+FR-053): one folder per microservice, one file per AWS piece, one AWS service per shared file, narrow
+dependency interfaces, and stacks that only compose.
 
 ```text
 infra/aws/                                # NEW workspace @teampulse/aws
-├── package.json                          # aws-cdk-lib, constructs, aws-cdk, esbuild, SDK clients;
-│                                         # scripts synth, deploy, destroy, leftovers, verify, reminders, test, lint
+├── package.json                          # pins of R1; scripts synth, deploy, destroy, leftovers, verify, reminders, test, lint
 ├── tsconfig.json
 ├── cdk.json                              # "app": "node bin/teampulse.ts"; output cdk.out (git-ignored)
-├── bin/teampulse.ts                      # the app: settings, the seven stacks, tags
+├── bin/teampulse.ts                      # composition root: settings, the seven stacks in D30 order, the tag
 ├── src/
-│   ├── settings.ts                       # context values and their validation (data model 1)
-│   ├── shared-files.ts                   # reads routing.json, schedules.json, tables.json, elasticmq.conf values
-│   ├── names.ts                          # fixed names, tags, service catalogue (data model 3, 6)
-│   ├── stacks/
-│   │   ├── registry-stack.ts
-│   │   ├── network-stack.ts
-│   │   ├── data-stack.ts
-│   │   ├── eventing-stack.ts
-│   │   ├── services-stack.ts
-│   │   ├── frontend-stack.ts
-│   │   └── monitoring-stack.ts
-│   ├── constructs/
-│   │   ├── teampulse-service.ts          # one ECS service: task definition, roles, logs, scaling, target group
-│   │   ├── consumer-function.ts          # one Lambda: bundling, async config, DLQ, log group
-│   │   ├── database-bootstrap.ts         # db-bootstrap task + Provider custom resource
-│   │   ├── signing-key-pair.ts           # custom resource around the signing-key secret
-│   │   └── cloudfront-prefix-list.ts     # deploy-time prefix-list lookup
+│   ├── config/
+│   │   ├── settings.ts                   # context values and their validation (data model 1)
+│   │   ├── shared-files.ts               # reads routing.json, schedules.json, tables.json; queue values
+│   │   └── names.ts                      # fixed names and the project tag (data model 3)
+│   ├── building-blocks/                  # service-agnostic constructs (open/closed)
+│   │   ├── fargate-service.ts            # task definition + Fargate service: ARM64, health check, awslogs, circuit breaker
+│   │   ├── load-balancer-route.ts        # target group + listener rule with the origin-header condition
+│   │   ├── service-scaling.ts            # 1–2 tasks on CPU, optionally requests per target
+│   │   ├── consumer-function.ts          # NodejsFunction bundling, async invoke, DLQ, log group
+│   │   └── teampulse-service.ts          # the TeamPulseService interface every service implements
+│   ├── services/                         # one folder per microservice (FR-050)
+│   │   ├── service-runtime.ts            # ServiceRuntime and PublicApiRoute (data model 13)
+│   │   ├── identity/
+│   │   │   ├── identity-service.ts       # composes the files below
+│   │   │   ├── dependencies.ts           # IdentityDependencies (data model 13)
+│   │   │   ├── container.ts              # image, environment, secrets (data model 6.1, 6.2)
+│   │   │   ├── permissions.ts            # execution and task roles (data model 8)
+│   │   │   ├── routing.ts                # /api/identity/* route
+│   │   │   └── scaling.ts
+│   │   ├── habit/                        # the same six files; container.ts adds the Service Connect server
+│   │   ├── tracking/                     # the same six; Service Connect client; + streak-processor.ts
+│   │   ├── challenge/                    # the same six; + challenge-processor.ts
+│   │   ├── insight/                      # the same six; + analytics-aggregator.ts
+│   │   └── notification/                 # notification-service.ts, dependencies.ts, container.ts,
+│   │                                     # permissions.ts, scaling.ts, notification-log.ts (no route)
+│   ├── platform/                         # shared infrastructure, one AWS service per file (FR-051)
+│   │   ├── network/                      # vpc.ts, security-groups.ts, network-acls.ts,
+│   │   │                                 # gateway-endpoints.ts, cloudfront-prefix-list.ts
+│   │   ├── data/                         # database.ts, database-bootstrap.ts, dynamodb-tables.ts,
+│   │   │                                 # secrets.ts, signing-key-pair.ts
+│   │   ├── events/                       # event-bus.ts, routing-rules.ts, schedules.ts, queues.ts
+│   │   ├── edge/                         # load-balancer.ts, static-site-bucket.ts, cloudfront.ts, spa-rewrite.js
+│   │   ├── monitoring/                   # metric-filters.ts, task-stop-events.ts, alarms.ts,
+│   │   │                                 # dashboard.ts, correlation-query.ts
+│   │   ├── registry/repositories.ts
+│   │   └── compute/cluster.ts            # cluster + Service Connect namespace
+│   ├── stacks/                           # composition only, no resource logic (D30)
+│   │   ├── registry-stack.ts, network-stack.ts, data-stack.ts, eventing-stack.ts,
+│   │   └── services-stack.ts, frontend-stack.ts, monitoring-stack.ts
 │   └── handlers/                         # custom-resource Lambda code (outside the VPC)
 │       ├── database-bootstrap.ts         # onEvent (RunTask), isComplete (DescribeTasks)
 │       └── signing-key-pair.ts
@@ -184,10 +214,19 @@ infra/aws/                                # NEW workspace @teampulse/aws
 │   ├── images.ts                         # buildx build and push, tag existence checks
 │   └── aws.ts                            # credential and bootstrap checks, stack outputs
 └── test/
-    ├── network.test.ts, edge.test.ts, data.test.ts, eventing.test.ts, services.test.ts,
-    ├── iam.test.ts, secrets.test.ts, monitoring.test.ts, hygiene.test.ts, settings.test.ts,
+    ├── services/                         # one per service and Lambda, built alone with stand-ins (FR-053)
+    │   ├── identity.test.ts, habit.test.ts, tracking.test.ts, challenge.test.ts,
+    │   ├── insight.test.ts, notification.test.ts
+    │   └── consumers.test.ts
+    ├── platform/                         # network.test.ts, data.test.ts, events.test.ts, edge.test.ts,
+    │                                     # monitoring.test.ts, spa-rewrite.test.ts
+    ├── app/                              # whole-app checks: iam.test.ts, secrets.test.ts, hygiene.test.ts,
+    │                                     # routing-parity.test.ts, variants.test.ts
+    ├── settings.test.ts, shared-files.test.ts
+    ├── doc-comments.test.ts              # header and TSDoc comments present (FR-052)
     ├── db-bootstrap.test.ts              # Postgres 18.6 container, run twice
     ├── reminder-message.test.ts
+    ├── helpers.ts                        # synthesize the app; a stand-in stack for one service
     └── fixtures/frontend-build/200.html
 
 backend/services/*/Dockerfile             # SDK stage: FROM --platform=$BUILDPLATFORM (R3)
@@ -208,18 +247,25 @@ docs/deployment/screenshots/README.md     # NEW: the screenshot checklist
 docs/architecture/system-design.md        # D6 revised, D30–D34, sections 6, 9.2, 9.3, 10 (Phase 1, done)
 docs/architecture/aws-architecture.drawio # two public route tables, stack boundaries
 README.md                                 # Cloud deployment section
-CLAUDE.md                                 # slice 9 status, commands, versions
+CLAUDE.md                                 # slice 9 status, commands, versions, the CDK code conventions
 ```
 
 **Structure Decision**: the CDK app is the `infra/aws/` workspace that system design section 10
-reserved for it.
-- **Stacks** follow D30. Reusable pieces that appear six or three times (a service, a consumer) are
-  constructs, so each stack reads as a list of what it holds.
+reserved for it, organized by research R18.
+- **Where to look:**
+  - What a microservice gets in AWS: `src/services/<service>/`.
+  - What everyone shares: `src/platform/<area>/`.
+  - What is deployed together: `src/stacks/`.
+- **Deployment units vs code organization:** stacks are the units (D30); folders are the code. The
+  `Services` stack instantiates the six service classes; the `Eventing` stack instantiates the three
+  Lambda classes from their services' folders.
 - **The shared files** (`contracts/events/routing.json`, `schedules.json`,
-  `infra/local/dynamodb/tables.json`) are read in one module, `shared-files.ts`, as the dispatcher
-  reads them.
-- **The cloud check** lives with the other smoke checks, so every API client exists once.
-- **The scripts that need AWS APIs** live in the CDK workspace.
+  `infra/local/dynamodb/tables.json`) are read in one module, `config/shared-files.ts`, as the
+  dispatcher reads them.
+- **The cloud check** lives with the other smoke checks, so every API client exists once. The
+  scripts that need AWS APIs live in the CDK workspace.
+- **Conventions for CLAUDE.md:** the folder rules, the dependency interfaces and the comment rule of
+  R18 are added to CLAUDE.md as "CDK conventions", next to the C# conventions.
 
 ## Complexity Tracking
 
@@ -234,3 +280,4 @@ constitution's quality gates require.
 | Deploy-time prefix-list lookup (R4) | `alb-sg` must admit only CloudFront in any region, with credential-free synthesis (FR-044) | A synthesis-time lookup needs credentials in CI; a hard-coded ID is wrong in other regions |
 | The `cloud` smoke check and `verify` script (R15) | FR-045 and the spec's stories need proof against a real deployment | Manual clicking can't repeat the 10 s and 30 s timings or the probes reliably across two deploy cycles (SC-010) |
 | A leftovers report (R13) | SC-008: prove the account is empty after teardown | `cdk destroy` alone misses the provider functions' log groups and anything created outside the stacks |
+| Per-service folders, building blocks and dependency interfaces (R18) | FR-050 to FR-053: the owner asked for explanatory CDK following SOLID, with each service's AWS setup separate | One generic construct driven by a catalogue table is less code, but it splits each service's setup between the table and the generic code, which the owner rejected in clarification |
