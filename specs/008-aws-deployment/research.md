@@ -465,8 +465,9 @@ add an entry to the system design's decision log (section 12) in this phase.
     `autoDeleteObjects` on the bucket. A test fails on any `Retain` or `Snapshot` deletion policy.
   - **Leftovers** (`npm run leftovers -w @teampulse/aws`, also the last step of `destroy`): lists
     resources tagged `project=teampulse` through the Resource Groups Tagging API, plus the kinds that
-    can escape a tag: load balancers, NAT gateways, public IPv4 addresses, RDS instances and
-    snapshots, ECR repositories, S3 buckets with the stack prefix, and log groups under `/teampulse/`
+    can escape a tag: load balancers, NAT gateways, public IPv4 addresses, RDS instances, RDS
+    snapshots that are TeamPulse's (tagged, or from a `teampulse-*` instance, so another project's
+    snapshots in the account don't count), ECR repositories, S3 buckets with the stack prefix, and log groups under `/teampulse/`
     or `/aws/lambda/TeamPulse-`. It exits non-zero if any exists (SC-008). The CDK bootstrap stack
     (`CDKToolkit`) is reported separately as account preparation, not as a leftover.
 - **Rationale:** tag-based listing is the only cheap way to prove an empty account, and the provider

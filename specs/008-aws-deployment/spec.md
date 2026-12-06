@@ -560,8 +560,8 @@ its earlier numbers)
 ## Assumptions
 
 - **One account, one region, one deployment.** The deployer uses one AWS account they control, in
-  `us-east-1` (the region section 9.3 prices) unless they choose another in the setting the guide
-  names. Only one TeamPulse deployment per account and region is supported.
+  `ap-south-1` (the deployer's nearest region; section 9.3 prices `us-east-1`, within a few percent)
+  unless they choose another in the setting the guide names. Only one TeamPulse deployment per account and region is supported.
 - **Deployment from the deployer's machine.** Images are built and published, and the definition
   deployed, from the deployer's own machine with Docker, Node.js and AWS credentials. Continuous
   integration only builds, tests and produces the definition; it never holds AWS credentials or

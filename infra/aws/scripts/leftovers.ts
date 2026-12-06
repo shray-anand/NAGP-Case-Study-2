@@ -1,14 +1,24 @@
 // `npm run leftovers -w @teampulse/aws` (R13, SC-008, FR-007): everything TeamPulse may have left in the
 // region, by tag and by the kinds that can escape a tag. Exit 1 if anything but CDKToolkit is listed.
+// RDS snapshots count only when they are TeamPulse's, so other projects' snapshots don't block a teardown.
 import { CloudWatchLogsClient, paginateDescribeLogGroups } from '@aws-sdk/client-cloudwatch-logs';
 import { DescribeAddressesCommand, DescribeNatGatewaysCommand, EC2Client } from '@aws-sdk/client-ec2';
 import { DescribeRepositoriesCommand, ECRClient } from '@aws-sdk/client-ecr';
 import { DescribeLoadBalancersCommand, ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
-import { DescribeDBInstancesCommand, DescribeDBSnapshotsCommand, RDSClient } from '@aws-sdk/client-rds';
+import { DescribeDBInstancesCommand, DescribeDBSnapshotsCommand, RDSClient, type DBSnapshot } from '@aws-sdk/client-rds';
 import { GetResourcesCommand, ResourceGroupsTaggingAPIClient } from '@aws-sdk/client-resource-groups-tagging-api';
 import { ListBucketsCommand, S3Client } from '@aws-sdk/client-s3';
 import { PROJECT_TAG } from '../src/config/names.ts';
 import { checkPrerequisites, main, stackExists } from './aws.ts';
+
+/** The prefix CloudFormation gives the database's generated identifier (stack `TeamPulse-Data`, lower-cased). */
+const INSTANCE_PREFIX = 'teampulse-';
+
+/** Whether a snapshot is TeamPulse's: tagged `project=teampulse`, or taken from a `teampulse-*` instance. */
+export function isTeamPulseSnapshot(snapshot: Pick<DBSnapshot, 'DBInstanceIdentifier' | 'TagList'>): boolean {
+  const tagged = (snapshot.TagList ?? []).some((tag) => tag.Key === PROJECT_TAG.key && tag.Value === PROJECT_TAG.value);
+  return tagged || (snapshot.DBInstanceIdentifier ?? '').toLowerCase().startsWith(INSTANCE_PREFIX);
+}
 
 /** Every leftover found, one line each (kind and identifier). */
 export async function findLeftovers(): Promise<string[]> {
@@ -40,7 +50,9 @@ export async function findLeftovers(): Promise<string[]> {
     found.add(`RDS instance ${db.DBInstanceIdentifier}`);
   }
   for (const snapshot of (await rds.send(new DescribeDBSnapshotsCommand({}))).DBSnapshots ?? []) {
-    found.add(`RDS snapshot ${snapshot.DBSnapshotIdentifier}`);
+    if (isTeamPulseSnapshot(snapshot)) {
+      found.add(`RDS snapshot ${snapshot.DBSnapshotIdentifier}`);
+    }
   }
   for (const repository of (await new ECRClient({}).send(new DescribeRepositoriesCommand({}))).repositories ?? []) {
     if (repository.repositoryName?.startsWith('teampulse/')) {

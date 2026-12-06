@@ -14,7 +14,8 @@ Every command runs from the repository root unless it says otherwise.
 ## Prerequisites
 
 - An AWS account and a region, with credentials in the shell: `AWS_PROFILE` (or the `AWS_*`
-  variables) and `AWS_REGION`. The examples use `us-east-1`.
+  variables) and `AWS_REGION`. The examples use `ap-south-1` (Mumbai), the region TeamPulse was
+  deployed to; any region with PostgreSQL 18.6, Fargate on ARM64 and `nodejs26.x` works.
 - AWS CLI v2. `aws sts get-caller-identity` must succeed.
 - Docker with `buildx`, running. The images are built for `linux/arm64`. The SDK stage of each
   Dockerfile runs on the build machine's own platform (`--platform=$BUILDPLATFORM`), so an x86
@@ -184,12 +185,15 @@ npm run leftovers -w @teampulse/aws
 ```
 
 It lists resources tagged `project=teampulse`, plus every load balancer, NAT gateway, public IPv4
-address, RDS instance or snapshot, `teampulse/*` repository, `teampulse-*` bucket and `/teampulse/*`
-or `/aws/lambda/TeamPulse-*` log group in the region.
+address, RDS instance, `teampulse/*` repository, `teampulse-*` bucket and `/teampulse/*` or
+`/aws/lambda/TeamPulse-*` log group in the region. RDS snapshots count only when they are
+TeamPulse's (tagged `project=teampulse` or taken from a `teampulse-*` instance), so another
+project's snapshots in the same account don't make it fail.
 
 ## Cost
 
-Approximate us-east-1 prices (system design section 9.3):
+Approximate prices (system design section 9.3, which quotes us-east-1; ap-south-1 is within a few
+percent):
 
 | Resource | Approx. cost |
 |---|---|

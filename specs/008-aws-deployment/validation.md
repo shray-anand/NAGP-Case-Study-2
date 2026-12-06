@@ -36,6 +36,10 @@ to SC-010:
 - the cost check;
 - the `leftovers` result after `destroy`.
 
+Region: `ap-south-1` (Mumbai). Checked first: PostgreSQL 18.6 and `db.t4g.micro` are offered, the
+Fargate On-Demand vCPU quota is 8, and `CDKToolkit` is bootstrapped (version 34).
+
 | # | Result | Notes |
 |---|---|---|
-| B1–B19 | – | – |
+| B1 | pass | 2026-12-06: `leftovers` exits 0 with only `CDKToolkit`. The first run listed another project's manual MySQL snapshot and exited 1, so `leftovers` now counts only TeamPulse's RDS snapshots (tagged `project=teampulse` or taken from a `teampulse-*` instance; covered in `test/scripts.test.ts`) |
+| B2–B19 | – | – |

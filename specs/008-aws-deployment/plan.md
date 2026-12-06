@@ -57,7 +57,7 @@ the static build. No schema or item format changes.
   ([contracts/cloud-verification.md](contracts/cloud-verification.md)).
 - **Local regression:** `docker compose up --build` and `smoke all` after the Dockerfile change.
 
-**Target Platform**: one AWS account and region (default `us-east-1`); ECS Fargate (ARM64), Lambda
+**Target Platform**: one AWS account and region (deployed in `ap-south-1`); ECS Fargate (ARM64), Lambda
 (ARM64), RDS, DynamoDB, EventBridge, SQS, S3, CloudFront, Secrets Manager, CloudWatch.
 
 **Project Type**: an infrastructure-as-code workspace with deployment scripts, inside the existing

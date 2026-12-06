@@ -14,7 +14,7 @@ for evaluators is `docs/deployment/aws.md`, written in this slice.
 - Docker. For Part A, only for the bootstrap script test (`testcontainers`); on this machine set
   `DOCKER_HOST` as CLAUDE.md describes. For Part B, Docker with `buildx`.
 - Part B only:
-  - AWS CLI v2 with credentials for one account, and a region (`us-east-1` unless chosen otherwise).
+  - AWS CLI v2 with credentials for one account, and a region (`ap-south-1`, the deployed region, unless chosen otherwise).
   - The account prepared once with `npx cdk bootstrap` (from `infra/aws/`), with the limits that
     `docs/deployment/aws.md` lists.
 
