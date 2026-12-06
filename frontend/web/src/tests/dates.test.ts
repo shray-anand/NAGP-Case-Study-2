@@ -1,19 +1,18 @@
 // Calendar days and the app-side logging window (specs/003-habits-activity-logging research R12).
 import { describe, expect, it } from 'vitest';
-import { addDays, dayLabel, isIsoDate, localToday, loggableDays, toIsoDate } from '#lib/dates.ts';
+import { addDays, dayLabel, isIsoDate, localToday, loggableDays, toIsoDate } from '#lib/core/dates.ts';
 
-/** An ISO timestamp for a local wall-clock time, so the tests hold in any time zone. */
-const local = (year: number, month: number, day: number, hour = 12, minute = 0) =>
-  new Date(year, month - 1, day, hour, minute).toISOString();
+/** An ISO timestamp for a local wall-clock time (`YYYY-MM-DDTHH:mm`), so the tests hold in any time zone. */
+const local = (wallClock: string): string => new Date(wallClock).toISOString();
 
 describe('localToday', () => {
   it('is the local calendar date, just after and just before midnight', () => {
-    expect(localToday(new Date(2026, 10, 28, 0, 1))).toBe('2026-11-28');
-    expect(localToday(new Date(2026, 10, 28, 23, 59))).toBe('2026-11-28');
+    expect(localToday(new Date('2026-11-28T00:01'))).toBe('2026-11-28');
+    expect(localToday(new Date('2026-11-28T23:59'))).toBe('2026-11-28');
   });
 
   it('pads months and days', () => {
-    expect(toIsoDate(new Date(2027, 0, 5, 9))).toBe('2027-01-05');
+    expect(toIsoDate(new Date('2027-01-05T09:00'))).toBe('2027-01-05');
   });
 });
 
@@ -37,7 +36,7 @@ describe('isIsoDate', () => {
 
 describe('loggableDays', () => {
   it('offers today and the 7 days before, oldest first, for an older habit', () => {
-    expect(loggableDays(local(2026, 10, 1), '2026-11-28')).toEqual([
+    expect(loggableDays(local('2026-10-01T12:00'), '2026-11-28')).toEqual([
       '2026-11-21',
       '2026-11-22',
       '2026-11-23',
@@ -50,11 +49,11 @@ describe('loggableDays', () => {
   });
 
   it('offers only today for a habit created today', () => {
-    expect(loggableDays(local(2026, 11, 28, 0, 5), '2026-11-28')).toEqual(['2026-11-28']);
+    expect(loggableDays(local('2026-11-28T00:05'), '2026-11-28')).toEqual(['2026-11-28']);
   });
 
   it('starts at the local creation date, even when created just before midnight', () => {
-    expect(loggableDays(local(2026, 11, 25, 23, 59), '2026-11-28')).toEqual([
+    expect(loggableDays(local('2026-11-25T23:59'), '2026-11-28')).toEqual([
       '2026-11-25',
       '2026-11-26',
       '2026-11-27',
@@ -63,13 +62,13 @@ describe('loggableDays', () => {
   });
 
   it('crosses a month end', () => {
-    const days = loggableDays(local(2026, 1, 1), '2026-12-03');
+    const days = loggableDays(local('2026-01-01T12:00'), '2026-12-03');
     expect(days[0]).toBe('2026-11-26');
     expect(days.at(-1)).toBe('2026-12-03');
   });
 
   it('crosses a year end', () => {
-    const days = loggableDays(local(2026, 12, 30, 8), '2027-01-02');
+    const days = loggableDays(local('2026-12-30T08:00'), '2027-01-02');
     expect(days).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
   });
 });

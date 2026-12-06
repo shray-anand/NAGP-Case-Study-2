@@ -1,17 +1,11 @@
 // tp-habit-card behaviour (specs/003-habits-activity-logging contracts/ui-components.md).
 import { describe, expect, h, it, render } from '@stencil/vitest';
+import { SPEC_TEXT } from '../../tests/constants';
+import type { HabitCardSpecProps } from '../../tests/types';
 
-interface CardProps {
-  heading?: string;
-  activityType?: string;
-  visibility?: 'private' | 'team-shared';
-  status?: 'active' | 'completed' | 'archived';
-  href?: string;
-}
-
-async function card(props: CardProps, children: unknown[] = []) {
+async function card(props: HabitCardSpecProps, children: unknown[] = []): Promise<HTMLElement> {
   const { root } = await render(
-    <tp-habit-card heading="Drink water" activityType="Hydration" {...props}>
+    <tp-habit-card heading={SPEC_TEXT.habitName} activityType={SPEC_TEXT.hydration} {...props}>
       {children}
     </tp-habit-card>,
   );
@@ -78,7 +72,10 @@ describe('tp-habit-card meta', () => {
 
 describe('tp-habit-card slots', () => {
   it('has a default slot for actions and a description slot', async () => {
-    const el = await card({}, [<button type="button">Done</button>, <p slot="description">Eight glasses</p>]);
+    const el = await card({}, [
+      <button type="button">{SPEC_TEXT.done}</button>,
+      <p slot="description">{SPEC_TEXT.description}</p>,
+    ]);
     const slots = [...shadow(el).querySelectorAll('slot')];
     expect(slots.map((s) => s.getAttribute('name'))).toEqual(['streak', 'description', null]);
     expect(el.querySelector('button')?.textContent).toBe('Done');
@@ -101,7 +98,7 @@ describe('tp-habit-card slots', () => {
   });
 
   it('collapses the streak slot when it is empty', async () => {
-    const el = await card({}, [<p slot="description">Eight glasses</p>]);
+    const el = await card({}, [<p slot="description">{SPEC_TEXT.description}</p>]);
     expect(shadow(el).querySelector('.streak')!.hasAttribute('hidden')).toBe(true);
   });
 });

@@ -1,0 +1,146 @@
+/*
+ * Element defaults and the shared layout classes (FR-025, specs/009-ui-makeover-standards R8).
+ * The app imports this once, after tokens.css; page <style> blocks keep only their own layout.
+ * Every value is a token (rule 7).
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--tp-color-surface);
+  color: var(--tp-color-text);
+  font-family: var(--tp-font-family-base);
+  font-size: var(--tp-font-size-md);
+  font-weight: var(--tp-font-weight-regular);
+  line-height: var(--tp-font-line-height-base);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: var(--tp-font-line-height-tight);
+  font-weight: var(--tp-font-weight-bold);
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--tp-font-size-display);
+}
+
+h2 {
+  font-size: var(--tp-font-size-xl);
+}
+
+h3 {
+  font-size: var(--tp-font-size-lg);
+}
+
+p {
+  margin: 0;
+  max-inline-size: var(--tp-measure);
+}
+
+a {
+  color: var(--tp-color-primary);
+  text-underline-offset: var(--tp-space-1);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+select,
+textarea {
+  min-block-size: var(--tp-size-ribbon-day);
+  padding: var(--tp-space-2) var(--tp-space-3);
+  border: var(--tp-size-hairline) solid var(--tp-color-text-muted);
+  border-radius: var(--tp-radius-md);
+  background: var(--tp-color-surface-raised);
+}
+
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--tp-color-danger);
+}
+
+/* One visible focus ring for every interactive element (FR-017). */
+:focus-visible {
+  outline: var(--tp-size-focus-ring) solid var(--tp-color-focus);
+  outline-offset: var(--tp-size-focus-ring);
+}
+
+/* Streaks, counts and figures line up (FR-003). */
+.tp-numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Text only screen readers hear. */
+.tp-visually-hidden {
+  position: absolute;
+  inline-size: var(--tp-size-hairline);
+  block-size: var(--tp-size-hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The page column: centred, padded, never wider than the page maximum. */
+.tp-page {
+  inline-size: 100%;
+  max-inline-size: var(--tp-size-page-max);
+  margin-inline: auto;
+  padding: var(--tp-space-8) var(--tp-space-4) var(--tp-space-16);
+}
+
+/* Children one under another, with the gap set by --tp-stack-gap. */
+.tp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-stack-gap, var(--tp-space-6));
+}
+
+/* Children side by side, wrapping when there is no room. */
+.tp-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tp-cluster-gap, var(--tp-space-3));
+}
+
+/* Prose width: under 80 characters a line (FR-004). */
+.tp-measure {
+  max-inline-size: var(--tp-measure);
+}
+
+@media (min-width: 40rem) {
+  .tp-page {
+    padding-inline: var(--tp-space-8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: var(--tp-motion-duration-short) !important;
+    transition-duration: var(--tp-motion-duration-short) !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,10 @@
+# Generated and built files (clarification 2).
+**/src/lib/api/generated/
+**/src/components.d.ts
+**/.svelte-kit/
+**/.stencil/
+**/dist/
+**/www/
+**/build/
+**/loader/
+**/node_modules/

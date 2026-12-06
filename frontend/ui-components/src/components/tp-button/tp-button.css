@@ -1,0 +1,67 @@
+/* tp-button: the slotted native control's look in each variant and size (FR-014). Tokens only. */
+:host {
+  display: inline-flex;
+}
+
+::slotted(button),
+::slotted(a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tp-space-2);
+  min-block-size: var(--tp-size-ribbon-day);
+  padding: var(--tp-space-2) var(--tp-space-5);
+  border: var(--tp-size-hairline) solid var(--tp-color-primary);
+  border-radius: var(--tp-radius-md);
+  background: transparent;
+  color: var(--tp-color-primary);
+  font: inherit;
+  font-weight: var(--tp-font-weight-medium);
+  line-height: var(--tp-font-line-height-tight);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--tp-motion-duration-short) var(--tp-motion-easing),
+    color var(--tp-motion-duration-short) var(--tp-motion-easing);
+}
+
+:host([variant='primary']) ::slotted(button),
+:host([variant='primary']) ::slotted(a) {
+  background: var(--tp-color-primary);
+  color: var(--tp-color-on-primary);
+}
+
+:host([variant='quiet']) ::slotted(button),
+:host([variant='quiet']) ::slotted(a) {
+  border-color: transparent;
+  padding-inline: var(--tp-space-2);
+  text-decoration: underline;
+  text-underline-offset: var(--tp-space-1);
+}
+
+:host([variant='danger']) ::slotted(button),
+:host([variant='danger']) ::slotted(a) {
+  border-color: var(--tp-color-danger);
+  color: var(--tp-color-danger);
+}
+
+:host([size='sm']) ::slotted(button),
+:host([size='sm']) ::slotted(a) {
+  min-block-size: var(--tp-space-8);
+  padding: var(--tp-space-1) var(--tp-space-3);
+  font-size: var(--tp-font-size-sm);
+}
+
+::slotted(button:disabled),
+::slotted(button[aria-disabled='true']) {
+  border-color: var(--tp-color-border);
+  background: transparent;
+  color: var(--tp-color-text-muted);
+  cursor: not-allowed;
+}
+
+::slotted(button:focus-visible),
+::slotted(a:focus-visible) {
+  outline: var(--tp-size-focus-ring) solid var(--tp-color-focus);
+  outline-offset: var(--tp-size-focus-ring);
+}

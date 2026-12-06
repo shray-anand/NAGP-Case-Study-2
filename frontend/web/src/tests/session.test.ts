@@ -1,7 +1,10 @@
 // The session module (data-model.md section 9 AppSession, research R11).
 import { beforeEach, describe, expect, it } from 'vitest';
-import { STORAGE_KEY, Session, decodeClaims } from '#lib/session.svelte.ts';
+import { STORAGE_KEY } from '#lib/session/constants.ts';
+import { Session } from '#lib/session/session.svelte.ts';
+import { decodeClaims } from '#lib/session/claims.ts';
 import { account, inMinutes, makeToken, sessionResponse } from './support';
+import { SESSION_MINUTES } from './constants.ts';
 
 describe('session', () => {
   beforeEach(() => sessionStorage.clear());
@@ -87,10 +90,11 @@ describe('session', () => {
   it('is no longer valid once the expiry passes', () => {
     let now = Date.now();
     const s = new Session(sessionStorage, () => now);
-    s.signIn(sessionResponse({}, new Date(now + 1000).toISOString()));
+    const validForMs = 1000;
+    s.signIn(sessionResponse({}, new Date(now + validForMs).toISOString()));
     expect(s.isValid).toBe(true);
 
-    now += 2000;
+    now += validForMs * 2;
 
     expect(s.isValid).toBe(false);
   });
@@ -118,7 +122,9 @@ describe('session', () => {
   it('rejects a token it cannot read', () => {
     const s = new Session(sessionStorage);
 
-    expect(() => s.signIn({ accessToken: 'garbage', tokenType: 'Bearer', expiresAt: inMinutes(60) })).toThrow();
+    expect(() =>
+      s.signIn({ accessToken: 'garbage', tokenType: 'Bearer', expiresAt: inMinutes(SESSION_MINUTES) }),
+    ).toThrow();
     expect(decodeClaims(makeToken({ role: 'boss' }))).toBeNull();
   });
 });

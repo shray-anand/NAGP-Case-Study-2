@@ -3,13 +3,22 @@ import { describe, expect, h, it, render } from '@stencil/vitest';
 
 async function badge(props: { name?: string; description?: string; earnedOn?: string }) {
   const { root } = await render(
-    <tp-badge name={props.name ?? 'First step'} description={props.description ?? 'Mark any habit as done.'} earnedOn={props.earnedOn} />,
+    <tp-badge
+      name={props.name ?? 'First step'}
+      description={props.description ?? 'Mark any habit as done.'}
+      earnedOn={props.earnedOn}
+    />,
   );
   return (root as HTMLElement).shadowRoot!;
 }
 
 const formatted = (date: string) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 
 describe('tp-badge', () => {
   it('shows an earned badge with its date in the browser locale', async () => {

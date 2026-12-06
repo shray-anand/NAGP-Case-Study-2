@@ -1,21 +1,11 @@
-import { Component, Host, Prop, h } from '@stencil/core';
+// tp-status-badge (FR-013, specs/003 contracts/ui-components.md): a day's or a habit's status in
+// words, on its status colours. Tag, properties and part unchanged; only the styles are new.
+import { Component, Host, Prop, h, type VNode } from '@stencil/core';
+import { FALLBACK_STATUS } from './constants';
+import { statusBadgeMessages } from './messages';
+import type { BadgeStatus } from './types';
 
-export type BadgeStatus = 'done' | 'missed' | 'unlogged' | 'active' | 'completed' | 'archived';
-
-/** The default text per status. The text is always shown, so colour is never the only signal. */
-const LABELS: Record<BadgeStatus, string> = {
-  done: 'Done',
-  missed: 'Missed',
-  unlogged: 'Not logged',
-  active: 'Active',
-  completed: 'Completed',
-  archived: 'Archived',
-};
-
-/**
- * A status pill for an activity day or a habit (specs/003-habits-activity-logging
- * contracts/ui-components.md). Colours come from the --tp-color-status-* tokens.
- */
+/** A status label for an activity day or a habit. Colours come from the --tp-color-status-* tokens. */
 @Component({
   tag: 'tp-status-badge',
   styleUrl: 'tp-status-badge.css',
@@ -28,18 +18,20 @@ export class TpStatusBadge {
   /** Replaces the visible text, for example "Done today". */
   @Prop() label?: string;
 
-  private known(): BadgeStatus {
-    return Object.hasOwn(LABELS, this.status) ? this.status : 'unlogged';
-  }
-
-  render() {
+  /** Renders the status's text in its colours. */
+  render(): VNode {
     const status = this.known();
     return (
       <Host>
         <span class={`badge ${status}`} part="badge" data-status={status}>
-          {this.label || LABELS[status]}
+          {this.label || statusBadgeMessages[status]}
         </span>
       </Host>
     );
+  }
+
+  /** The status, or the fallback when it isn't one of the six. */
+  private known(): BadgeStatus {
+    return Object.hasOwn(statusBadgeMessages, this.status) ? this.status : FALLBACK_STATUS;
   }
 }

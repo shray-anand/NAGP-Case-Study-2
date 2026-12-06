@@ -1,3 +1,5 @@
+// The app's build and test settings: SvelteKit with the static adapter, and Vitest's two projects
+// (page tests with the scoped library components registered, and the registration test).
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { svelteTesting } from '@testing-library/svelte/vite';
@@ -20,9 +22,30 @@ export default defineConfig({
   ],
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.ts'],
     // Worker threads start much faster than forked processes. Under load (for example with
     // the Compose stack running) forked workers timed out on startup on Windows.
     pool: 'threads',
+    projects: [
+      {
+        // Page and module tests, with the component library registered (research R2).
+        extends: true,
+        test: {
+          name: 'app',
+          include: ['src/**/*.test.ts'],
+          exclude: ['src/tests/components-registered.test.ts'],
+          // The testing library's cleanup is listed again: a project's setupFiles replace the root's.
+          setupFiles: ['@testing-library/svelte/vitest', './src/tests/setup.ts'],
+        },
+      },
+      {
+        // The init hook's own registration, checked from a clean registry.
+        extends: true,
+        test: {
+          name: 'registration',
+          include: ['src/tests/components-registered.test.ts'],
+          setupFiles: ['@testing-library/svelte/vitest'],
+        },
+      },
+    ],
   },
 });

@@ -1,146 +1,84 @@
+<!--
+  Registration (FR-008; specs/002 US3): email, display name, a new password and the team, each with
+  its hint and 400 message. RegisterForm holds the fields, the team list and the request.
+-->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { ApiProblem, GENERIC_ERROR, identityApi } from '#lib/api/client.ts';
-  import ErrorSummary from '#lib/components/ErrorSummary.svelte';
-  import FormField from '#lib/components/FormField.svelte';
-  import { session } from '#lib/session.svelte.ts';
-  import { allTeams, type TeamRef } from '#lib/teams.ts';
+  import { authMessages as m } from '#lib/messages/auth.ts';
+  import { commonMessages } from '#lib/messages/common.ts';
+  import { RegisterForm } from '#lib/pages/register-form.svelte.ts';
 
-  const labels = { email: 'Email address', displayName: 'Display name', password: 'Password', teamId: 'Team' };
+  const form = new RegisterForm();
+  onMount(() => void form.loadTeams());
+  const loading = $derived(form.teams.state === 'loading');
 
-  let email = $state('');
-  let displayName = $state('');
-  let password = $state('');
-  let teamId = $state('');
-  let teams = $state<TeamRef[] | null>(null);
-  let fieldErrors = $state<Record<string, string[]>>({});
-  let message = $state<string | null>(null);
-  let submitting = $state(false);
-
-  onMount(async () => {
-    try {
-      teams = await allTeams();
-    } catch (error) {
-      teams = [];
-      message = error instanceof ApiProblem ? error.displayMessage : GENERIC_ERROR;
-    }
-  });
-
-  async function submit(event: SubmitEvent) {
+  async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (submitting) {
-      return;
-    }
-    submitting = true;
-    fieldErrors = {};
-    message = null;
-    try {
-      session.signIn(await identityApi.register({ email, displayName, password, teamId }));
-      session.setProfile(await identityApi.me());
+    if (await form.submit()) {
       await goto('/', { replace: true });
-    } catch (error) {
-      if (error instanceof ApiProblem && error.status === 400) {
-        fieldErrors = error.fieldErrors;
-      } else {
-        session.signOut();
-        message = error instanceof ApiProblem ? error.displayMessage : GENERIC_ERROR;
-      }
-    } finally {
-      submitting = false;
     }
   }
 </script>
 
 <svelte:head>
-  <title>Register · TeamPulse</title>
+  <title>{commonMessages.pageTitle(m.registerTitle)}</title>
 </svelte:head>
 
-<section class="panel">
-  <h1>Register</h1>
-  <p class="intro">Join your team on TeamPulse. You start as an employee; an administrator can change your role later.</p>
-  <ErrorSummary errors={fieldErrors} {labels} {message} />
+<div class="tp-stack auth">
+  <tp-page-header heading={m.registerTitle} lead={m.registerIntro}></tp-page-header>
   <form onsubmit={submit} novalidate>
-    <FormField id="email" label={labels.email} type="email" autocomplete="email" bind:value={email} errors={fieldErrors.email} required />
-    <FormField
-      id="displayName"
-      label={labels.displayName}
-      autocomplete="name"
-      hint="How your name appears to others. 1 to 100 characters."
-      bind:value={displayName}
-      errors={fieldErrors.displayName}
-      required
-    />
-    <FormField
-      id="password"
-      label={labels.password}
-      type="password"
-      autocomplete="new-password"
-      hint="12 to 128 characters. A few unrelated words make a strong password."
-      bind:value={password}
-      errors={fieldErrors.password}
-      required
-    />
-    <FormField id="teamId" label={labels.teamId} hint="Your team. Ask an administrator if it isn't listed." errors={fieldErrors.teamId}>
-      {#snippet control({ id, describedBy, invalid })}
-        <select {id} name={id} bind:value={teamId} aria-describedby={describedBy} aria-invalid={invalid} required disabled={teams === null}>
-          <option value="">{teams === null ? 'Loading teams…' : 'Choose a team'}</option>
-          {#each teams ?? [] as team (team.id)}
+    <tp-form-layout message={form.message} errors={form.errors}>
+      <tp-form-field label={m.labels.email} controlId="email" error={form.errorOf('email')} required>
+        <input id="email" type="email" autocomplete="email" bind:value={form.email} required />
+      </tp-form-field>
+      <tp-form-field
+        label={m.labels.displayName}
+        controlId="displayName"
+        hint={m.displayNameHint}
+        error={form.errorOf('displayName')}
+        required
+      >
+        <input id="displayName" autocomplete="name" bind:value={form.displayName} required />
+      </tp-form-field>
+      <tp-form-field
+        label={m.labels.password}
+        controlId="password"
+        hint={m.passwordHint}
+        error={form.errorOf('password')}
+        required
+      >
+        <input id="password" type="password" autocomplete="new-password" bind:value={form.password} required />
+      </tp-form-field>
+      <tp-form-field
+        label={m.labels.teamId}
+        controlId="teamId"
+        hint={m.teamHint}
+        error={form.errorOf('teamId')}
+        required
+      >
+        <select id="teamId" name="teamId" bind:value={form.teamId} required disabled={loading}>
+          <option value="">{loading ? m.loadingTeams : m.chooseTeam}</option>
+          {#each form.teams.value ?? [] as team (team.id)}
             <option value={team.id}>{team.name}</option>
           {/each}
         </select>
-      {/snippet}
-    </FormField>
-    <button type="submit" disabled={submitting}>{submitting ? 'Registering…' : 'Register'}</button>
+      </tp-form-field>
+      <tp-button slot="actions" variant="primary">
+        <button type="submit" disabled={form.submitting}>{form.submitting ? m.registering : m.register}</button>
+      </tp-button>
+    </tp-form-layout>
   </form>
-  <p class="alternative">Already registered? <a href="/signin">Sign in</a></p>
-</section>
+  <p>{m.alreadyRegistered} <a href="/signin">{m.signInLink}</a></p>
+</div>
 
 <style>
-  .panel {
+  .auth {
     max-inline-size: 32rem;
-    margin: 0 auto;
-    padding: var(--tp-space-8);
-    background: var(--tp-color-surface-raised);
-    border: 1px solid var(--tp-color-border);
-    border-radius: var(--tp-radius-md);
-    box-shadow: var(--tp-elevation-1);
+    margin-inline: auto;
   }
 
-  h1 {
-    margin: 0 0 var(--tp-space-2);
-    font-size: var(--tp-font-size-xl);
-  }
-
-  .intro {
-    margin: 0 0 var(--tp-space-6);
-    color: var(--tp-color-text-muted);
-  }
-
-  button {
-    inline-size: 100%;
-    padding: var(--tp-space-3) var(--tp-space-4);
-    border: none;
-    border-radius: var(--tp-radius-sm);
-    background: var(--tp-color-primary);
-    color: var(--tp-color-on-primary);
-    font: inherit;
-    font-weight: var(--tp-font-weight-bold);
-    cursor: pointer;
-  }
-
-  button:disabled {
-    cursor: progress;
-    opacity: 0.7;
-  }
-
-  .alternative {
-    margin: var(--tp-space-6) 0 0;
-    color: var(--tp-color-text-muted);
-  }
-
-  .alternative a {
-    color: var(--tp-color-primary);
-    font-weight: var(--tp-font-weight-bold);
+  p {
+    margin: 0;
   }
 </style>

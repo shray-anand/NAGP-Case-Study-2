@@ -1,6 +1,6 @@
 // tp-status-badge behaviour (specs/003-habits-activity-logging contracts/ui-components.md).
 import { describe, expect, h, it, render } from '@stencil/vitest';
-import type { BadgeStatus } from './tp-status-badge';
+import type { BadgeStatus } from './types';
 
 async function badge(props: { status: string; label?: string }) {
   // Unknown statuses are passed on purpose, to check the fallback.

@@ -1,0 +1,48 @@
+/* tp-form-layout: the summary, the fields and the actions, one under another (FR-014). */
+:host {
+  display: grid;
+  gap: var(--tp-space-6);
+  max-inline-size: var(--tp-measure);
+}
+
+:host([columns='2']) {
+  max-inline-size: none;
+}
+
+.summary {
+  padding: var(--tp-space-4);
+  border-inline-start: var(--tp-space-1) solid var(--tp-color-danger);
+  background: var(--tp-color-surface-raised);
+}
+
+.message,
+.title {
+  margin: 0;
+  font-weight: var(--tp-font-weight-bold);
+}
+
+ul {
+  margin: var(--tp-space-2) 0 0;
+  padding-inline-start: var(--tp-space-5);
+}
+
+a {
+  color: var(--tp-color-danger);
+}
+
+.fields {
+  display: grid;
+  gap: var(--tp-space-5);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tp-space-3);
+}
+
+@media (min-width: 40rem) {
+  :host([columns='2']) .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

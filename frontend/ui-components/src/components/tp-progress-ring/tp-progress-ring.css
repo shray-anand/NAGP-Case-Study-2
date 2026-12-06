@@ -1,4 +1,5 @@
-/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+/* tp-progress-ring: a Pine arc on a pale track, the percentage in tabular numerals (FR-013).
+   Tokens only. */
 :host {
   display: inline-block;
   --tp-ring-diameter: var(--tp-size-ring-md);
@@ -39,7 +40,7 @@ circle {
 
 .arc {
   stroke: var(--tp-color-primary);
-  transition: stroke-dashoffset 200ms ease-out;
+  transition: stroke-dashoffset var(--tp-motion-duration-medium) var(--tp-motion-easing);
 }
 
 .value {
@@ -50,12 +51,7 @@ circle {
   color: var(--tp-color-text);
   font-family: var(--tp-font-family-base);
   font-size: var(--tp-ring-font-size);
+  font-variant-numeric: tabular-nums;
   font-weight: var(--tp-font-weight-bold);
-  line-height: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .arc {
-    transition: none;
-  }
+  line-height: var(--tp-font-line-height-tight);
 }

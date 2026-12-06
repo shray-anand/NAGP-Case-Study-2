@@ -1,8 +1,9 @@
 // tp-progress-ring behaviour and accessibility (contracts/ui-components.md).
 import { describe, expect, h, it, render } from '@stencil/vitest';
+import { SPEC_TEXT } from '../../tests/constants';
 
 async function ring(props: { value?: number; label?: string; size?: 'sm' | 'md' | 'lg' }) {
-  const { root } = await render(<tp-progress-ring label="Weekly goal" {...props} />);
+  const { root } = await render(<tp-progress-ring label={SPEC_TEXT.goal} {...props} />);
   return root as HTMLElement;
 }
 
@@ -10,13 +11,13 @@ const shadow = (el: HTMLElement) => el.shadowRoot!;
 
 describe('tp-progress-ring value', () => {
   it.each([
-    [35, '35'],
-    [0, '0'],
-    [100, '100'],
-    [150, '100'],
-    [-20, '0'],
-    [42.6, '43'],
-  ])('value %s gives aria-valuenow %s', async (value, expected) => {
+    { value: 35, expected: '35' },
+    { value: 0, expected: '0' },
+    { value: 100, expected: '100' },
+    { value: 150, expected: '100' },
+    { value: -20, expected: '0' },
+    { value: 42.6, expected: '43' },
+  ])('value $value gives aria-valuenow $expected', async ({ value, expected }) => {
     const el = await ring({ value });
     expect(el.getAttribute('aria-valuenow')).toBe(expected);
     expect(shadow(el).querySelector('.value')?.textContent).toBe(`${expected}%`);

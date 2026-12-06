@@ -1,4 +1,5 @@
-// The team's shared habits: read-only cards, URL filters and the empty state (specs/003 US5).
+// The team's shared habits: read-only cards, URL filters and the empty state (specs/003 US5), each
+// with an axe check.
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +11,8 @@ vi.mock('$app/navigation', () => ({ goto }));
 vi.mock('$app/state', () => ({ page }));
 
 import TeamPage from '../routes/(app)/habits/team/+page.svelte';
-import { session } from '#lib/session.svelte.ts';
+import { session } from '#lib/session/session.svelte.ts';
+import { expectNoSeriousViolations } from './a11y.ts';
 import { pageOf, sessionResponse, stubRoutes } from './support';
 
 describe('team habits page', () => {
@@ -24,7 +26,11 @@ describe('team habits page', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('shows teammates habits as read-only cards with no link and no controls', async () => {
-    stubRoutes(['/api/habits/team', () => pageOf([{ id: 't1', name: 'Lunchtime walk', description: null, activityType: 'exercise', status: 'active' }])]);
+    stubRoutes([
+      '/api/habits/team',
+      () =>
+        pageOf([{ id: 't1', name: 'Lunchtime walk', description: null, activityType: 'exercise', status: 'active' }]),
+    ]);
 
     const { container } = render(TeamPage);
 
@@ -33,6 +39,7 @@ describe('team habits page', () => {
     expect(card.getAttribute('href')).toBeNull();
     expect(card.getAttribute('heading')).toBe('Lunchtime walk');
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    await expectNoSeriousViolations(container);
   });
 
   it('restores q, type and page from the URL and writes changes back', async () => {
@@ -44,14 +51,17 @@ describe('team habits page', () => {
 
     await fireEvent.change(screen.getByLabelText('Activity type'), { target: { value: 'sleep' } });
 
-    await waitFor(() => expect(goto).toHaveBeenCalledWith('/habits/team?q=run&type=sleep', { replace: true, reset: false }));
+    await waitFor(() =>
+      expect(goto).toHaveBeenCalledWith('/habits/team?q=run&type=sleep', { replace: true, reset: false }),
+    );
   });
 
   it('explains when teammates share nothing', async () => {
     stubRoutes(['/api/habits/team', () => pageOf([], 0)]);
 
-    render(TeamPage);
+    const { container } = render(TeamPage);
 
-    await waitFor(() => expect(screen.getByText("Your teammates haven't shared any habits with the team yet.")).toBeTruthy());
+    expect(await screen.findByText("Your teammates haven't shared any habits with the team yet.")).toBeTruthy();
+    await expectNoSeriousViolations(container);
   });
 });

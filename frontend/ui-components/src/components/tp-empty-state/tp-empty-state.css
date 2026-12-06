@@ -1,0 +1,19 @@
+/* tp-empty-state: the message and the next step on a ruled panel (FR-007). Tokens only. */
+:host {
+  display: grid;
+  justify-items: start;
+  gap: var(--tp-space-4);
+  padding: var(--tp-space-6);
+  border: var(--tp-size-hairline) dashed var(--tp-color-border);
+  border-radius: var(--tp-radius-md);
+}
+
+.message {
+  margin: 0;
+  max-inline-size: var(--tp-measure);
+  color: var(--tp-color-text-muted);
+}
+
+.action:empty {
+  display: none;
+}

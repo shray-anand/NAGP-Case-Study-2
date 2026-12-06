@@ -1,6 +1,8 @@
 // Svelte template typings for the library's elements (research R13). Svelte apps reference this
-// file with: /// <reference types="@teampulse/ui-components/svelte" />
+// file with: /// <reference types="@teampulse/ui-components/svelte" />. The page building blocks'
+// typings are in svelte-elements-page.d.ts.
 import type { HTMLAttributes } from 'svelte/elements';
+import type {} from './svelte-elements-page';
 
 declare module 'svelte/elements' {
   export interface SvelteHTMLElements {

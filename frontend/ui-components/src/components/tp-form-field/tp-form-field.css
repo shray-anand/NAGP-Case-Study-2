@@ -1,0 +1,33 @@
+/* tp-form-field: label, hint, control and error, one under another (FR-014). Tokens only. */
+:host {
+  display: grid;
+  gap: var(--tp-space-1);
+}
+
+.label {
+  font-weight: var(--tp-font-weight-medium);
+}
+
+.required {
+  margin-inline-start: var(--tp-space-2);
+  color: var(--tp-color-text-muted);
+  font-size: var(--tp-font-size-sm);
+  font-weight: var(--tp-font-weight-regular);
+}
+
+.hint {
+  margin: 0;
+  color: var(--tp-color-text-muted);
+  font-size: var(--tp-font-size-sm);
+}
+
+.control {
+  display: grid;
+}
+
+.error {
+  margin: 0;
+  color: var(--tp-color-danger);
+  font-size: var(--tp-font-size-sm);
+  font-weight: var(--tp-font-weight-medium);
+}

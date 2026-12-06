@@ -7,28 +7,9 @@
     <link rel="stylesheet" href="/tokens.css" />
     <script type="module" src="/build/teampulse.esm.js"></script>
     <script nomodule src="/build/teampulse.js"></script>
+    <link rel="stylesheet" href="/foundation.css" />
     <style>
-      body {
-        margin: 0;
-        padding: var(--tp-space-8);
-        background: var(--tp-color-surface);
-        color: var(--tp-color-text);
-        font-family: var(--tp-font-family-base);
-        font-size: var(--tp-font-size-md);
-        line-height: var(--tp-font-line-height-base);
-      }
-      h1 {
-        font-size: var(--tp-font-size-xl);
-        margin: 0 0 var(--tp-space-2);
-      }
-      h2 {
-        font-size: var(--tp-font-size-lg);
-        margin: var(--tp-space-8) 0 var(--tp-space-4);
-      }
-      p {
-        color: var(--tp-color-text-muted);
-        margin: 0;
-      }
+      /* The preview's own layout; everything else comes from foundation.css. */
       .row {
         display: flex;
         flex-wrap: wrap;
@@ -36,9 +17,17 @@
         gap: var(--tp-space-6);
         padding: var(--tp-space-6);
         background: var(--tp-color-surface-raised);
-        border: 1px solid var(--tp-color-border);
+        border: var(--tp-size-hairline) solid var(--tp-color-border);
         border-radius: var(--tp-radius-md);
-        box-shadow: var(--tp-elevation-1);
+      }
+      .row > * {
+        flex: 1 1 var(--tp-size-ring-lg);
+      }
+      .row.inline > * {
+        flex: 0 0 auto;
+      }
+      .charts > * {
+        flex-basis: 100%;
       }
       figure {
         display: grid;
@@ -46,227 +35,396 @@
         gap: var(--tp-space-2);
         margin: 0;
       }
-      .cards {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-        align-items: start;
-      }
-      .charts {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr));
-        align-items: start;
-      }
-      figcaption {
+      figcaption,
+      .note {
         color: var(--tp-color-text-muted);
         font-size: var(--tp-font-size-sm);
       }
     </style>
   </head>
   <body>
-    <h1>TeamPulse components</h1>
-    <p>Every component with sample inputs. Styles come only from the design tokens in tokens.css.</p>
+    <main class="tp-page tp-stack">
+      <h1>TeamPulse components</h1>
+      <p>
+        Every component in every state, with sample inputs. Styles come only from the design tokens in tokens.css and
+        the shared layout in foundation.css.
+      </p>
 
-    <h2>tp-progress-ring</h2>
-    <div class="row" id="rings"></div>
+      <h2>tp-progress-ring</h2>
+      <div class="row inline" id="rings"></div>
 
-    <h2>tp-status-badge</h2>
-    <div class="row" id="badges"></div>
+      <h2>tp-status-badge</h2>
+      <div class="row inline" id="badges"></div>
 
-    <h2>tp-habit-card</h2>
-    <div class="row cards" id="cards"></div>
+      <h2>tp-habit-card</h2>
+      <div class="row cards" id="cards"></div>
 
-    <h2>tp-streak</h2>
-    <div class="row" id="streaks"></div>
+      <h2>tp-streak</h2>
+      <div class="row inline" id="streaks"></div>
 
-    <h2>tp-leaderboard</h2>
-    <div class="row cards" id="leaderboards"></div>
+      <h2>tp-leaderboard</h2>
+      <div class="row cards" id="leaderboards"></div>
 
-    <h2>tp-progress-card</h2>
-    <div class="row cards" id="progress-cards"></div>
+      <h2>tp-progress-card</h2>
+      <div class="row cards" id="progress-cards"></div>
 
-    <h2>tp-badge</h2>
-    <div class="row cards" id="badge-collection"></div>
+      <h2>tp-badge</h2>
+      <div class="row cards" id="badge-collection"></div>
 
-    <h2>tp-trend-chart</h2>
-    <div class="row charts" id="trend-charts"></div>
+      <h2>tp-trend-chart</h2>
+      <div class="row charts" id="trend-charts"></div>
 
-    <script type="module">
-      // Values 0, 35, 100 and an out-of-range 150 (shown clamped to 100), in all three sizes.
-      const rows = document.getElementById('rings');
-      for (const size of ['sm', 'md', 'lg']) {
-        for (const value of [0, 35, 100, 150]) {
-          const figure = document.createElement('figure');
-          const ring = document.createElement('tp-progress-ring');
-          ring.value = value;
-          ring.size = size;
-          ring.label = `Sample progress ${value}`;
-          const caption = document.createElement('figcaption');
-          caption.textContent = `${size}, value ${value}`;
-          figure.append(ring, caption);
-          rows.append(figure);
-        }
-      }
+      <h2>tp-button</h2>
+      <div class="row inline" id="buttons"></div>
 
-      // Every badge status, an unknown status (shown as "Not logged") and a custom label.
-      const badges = document.getElementById('badges');
-      for (const [status, label] of [
-        ['done'], ['missed'], ['unlogged'], ['active'], ['completed'], ['archived'], ['unknown-value'], ['done', 'Done today'],
-      ]) {
-        const badge = document.createElement('tp-status-badge');
-        badge.status = status;
-        if (label) {
-          badge.label = label;
-        }
-        badges.append(badge);
-      }
+      <h2>tp-page-header</h2>
+      <div class="row" id="page-headers"></div>
 
-      // A card per habit status, private and shared, with a description and the dashboard's actions.
-      const cards = document.getElementById('cards');
-      const samples = [
-        ['Drink 8 glasses of water', 'Hydration', 'private', 'active', '#water'],
-        ['Lunchtime walk', 'Exercise', 'team-shared', 'completed', '#walk'],
-        ['Evening stretch <b>not bold</b>', 'Mindfulness', 'team-shared', 'archived', undefined],
-      ];
-      for (const [heading, activityType, visibility, status, href] of samples) {
-        const card = document.createElement('tp-habit-card');
-        Object.assign(card, { heading, activityType, visibility, status });
-        if (href) {
-          card.href = href;
-        }
-        // The active card fills the streak slot; the others show that an empty slot collapses.
-        if (status === 'active') {
-          const streak = document.createElement('tp-streak');
-          Object.assign(streak, { slot: 'streak', current: 3, longest: 12 });
-          card.append(streak);
-        }
-        const description = document.createElement('span');
-        description.slot = 'description';
-        description.textContent = 'A sample description in the description slot.';
-        card.append(description);
-        if (status === 'active') {
-          for (const text of ['Done', 'Missed']) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = text;
-            card.append(button);
+      <h2>tp-section</h2>
+      <div class="row" id="sections"></div>
+
+      <h2>tp-empty-state</h2>
+      <div class="row" id="empty-states"></div>
+
+      <h2>tp-form-field and tp-form-layout</h2>
+      <div class="row" id="forms"></div>
+
+      <h2>tp-confirm-dialog</h2>
+      <div class="row inline" id="dialogs"></div>
+
+      <h2>tp-week-ribbon</h2>
+      <div class="row" id="ribbons"></div>
+
+      <script type="module">
+          // Values 0, 35, 100 and an out-of-range 150 (shown clamped to 100), in all three sizes.
+          const rows = document.getElementById('rings');
+          for (const size of ['sm', 'md', 'lg']) {
+            for (const value of [0, 35, 100, 150]) {
+              const figure = document.createElement('figure');
+              const ring = document.createElement('tp-progress-ring');
+              ring.value = value;
+              ring.size = size;
+              ring.label = `Sample progress ${value}`;
+              const caption = document.createElement('figcaption');
+              caption.textContent = `${size}, value ${value}`;
+              figure.append(ring, caption);
+              rows.append(figure);
+            }
           }
-        }
-        cards.append(card);
-      }
 
-      // Every state of tp-streak, the singular "day", and out-of-range inputs (shown as 0).
-      const streaks = document.getElementById('streaks');
-      for (const [caption, props] of [
-        ['ready, no streak yet', { current: 0, longest: 0 }],
-        ['ready, 1 day', { current: 1, longest: 1 }],
-        ['ready, 3 of best 12', { current: 3, longest: 12 }],
-        ['ready, current 0, best 5', { current: 0, longest: 5 }],
-        ['ready, -2 and 1.5 (shown as 0)', { current: -2, longest: 1.5 }],
-        ['loading', { state: 'loading' }],
-        ['unavailable', { state: 'unavailable' }],
-      ]) {
-        const figure = document.createElement('figure');
-        const streak = document.createElement('tp-streak');
-        Object.assign(streak, props);
-        const label = document.createElement('figcaption');
-        label.textContent = caption;
-        figure.append(streak, label);
-        streaks.append(figure);
-      }
+          // Every badge status, an unknown status (shown as "Not logged") and a custom label.
+          const badges = document.getElementById('badges');
+          for (const [status, label] of [
+            ['done'],
+            ['missed'],
+            ['unlogged'],
+            ['active'],
+            ['completed'],
+            ['archived'],
+            ['unknown-value'],
+            ['done', 'Done today'],
+          ]) {
+            const badge = document.createElement('tp-status-badge');
+            badge.status = status;
+            if (label) {
+              badge.label = label;
+            }
+            badges.append(badge);
+          }
 
-      // tp-leaderboard: ranked, tied, unranked and own-team rows, then each results line and state.
-      const leaderboards = document.getElementById('leaderboards');
-      const standings = [
-        { teamId: 't1', teamName: 'Platform Engineering', ranked: true, rank: 1, percentComplete: 50, score: 9, participants: 6 },
-        { teamId: 't2', teamName: 'Finance', ranked: true, rank: 1, percentComplete: 50, score: 6, participants: 4 },
-        { teamId: 't3', teamName: 'People <b>Ops</b>', ranked: true, rank: 3, percentComplete: 16, score: 1, participants: 3 },
-        { teamId: 't4', teamName: 'Design', ranked: false, rank: null, percentComplete: null, score: null, participants: null },
-      ];
-      for (const props of [
-        { rows: standings, ownTeamId: 't3', results: 'live' },
-        { rows: standings, ownTeamId: 't4', results: 'provisional', finalOn: '2027-01-10' },
-        { rows: standings, results: 'final', caption: 'January Move' },
-        { rows: [], results: 'notStarted' },
-        { state: 'loading' },
-        { state: 'unavailable' },
-      ]) {
-        const board = document.createElement('tp-leaderboard');
-        Object.assign(board, props);
-        leaderboards.append(board);
-      }
+          // A card per habit status, private and shared, with a description and the dashboard's actions.
+          const cards = document.getElementById('cards');
+          const samples = [
+            ['Drink 8 glasses of water', 'Hydration', 'private', 'active', '#water'],
+            ['Lunchtime walk', 'Exercise', 'team-shared', 'completed', '#walk'],
+            ['Evening stretch <b>not bold</b>', 'Mindfulness', 'team-shared', 'archived', undefined],
+          ];
+          for (const [heading, activityType, visibility, status, href] of samples) {
+            const card = document.createElement('tp-habit-card');
+            Object.assign(card, { heading, activityType, visibility, status });
+            if (href) {
+              card.href = href;
+            }
+            // The active card fills the streak slot; the others show that an empty slot collapses.
+            if (status === 'active') {
+              const streak = document.createElement('tp-streak');
+              Object.assign(streak, { slot: 'streak', current: 3, longest: 12 });
+              card.append(streak);
+            }
+            const description = document.createElement('span');
+            description.slot = 'description';
+            description.textContent = 'A sample description in the description slot.';
+            card.append(description);
+            if (status === 'active') {
+              for (const text of ['Done', 'Missed']) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = text;
+                card.append(button);
+              }
+            }
+            cards.append(card);
+          }
 
-      // tp-progress-card: own progress, a team line, a link, and the loading and unavailable states.
-      const progressCards = document.getElementById('progress-cards');
-      for (const props of [
-        { heading: 'January Move', value: 50, valueText: '1 of 2 days', detail: 'Your team: rank 2, 16%', href: '#move' },
-        { heading: 'Your team', value: 16, valueText: '16% complete', detail: 'Rank 3 of 4' },
-        { heading: 'Hydration week', value: 100, valueText: '7 of 7 days', detail: 'Target reached' },
-        { heading: 'Sleep month', state: 'loading' },
-        { heading: 'Sleep month', state: 'unavailable' },
-      ]) {
-        const card = document.createElement('tp-progress-card');
-        Object.assign(card, props);
-        progressCards.append(card);
-      }
+          // Every state of tp-streak, the singular "day", and out-of-range inputs (shown as 0).
+          const streaks = document.getElementById('streaks');
+          for (const [caption, props] of [
+            ['ready, no streak yet', { current: 0, longest: 0 }],
+            ['ready, 1 day', { current: 1, longest: 1 }],
+            ['ready, 3 of best 12', { current: 3, longest: 12 }],
+            ['ready, current 0, best 5', { current: 0, longest: 5 }],
+            ['ready, -2 and 1.5 (shown as 0)', { current: -2, longest: 1.5 }],
+            ['loading', { state: 'loading' }],
+            ['unavailable', { state: 'unavailable' }],
+          ]) {
+            const figure = document.createElement('figure');
+            const streak = document.createElement('tp-streak');
+            Object.assign(streak, props);
+            const label = document.createElement('figcaption');
+            label.textContent = caption;
+            figure.append(streak, label);
+            streaks.append(figure);
+          }
 
-      // tp-badge: an earned badge and a locked one.
-      const badgeCollection = document.getElementById('badge-collection');
-      for (const props of [
-        { name: 'First step', description: 'Mark any habit as done for the first time.', earnedOn: '2026-12-03' },
-        { name: 'One week strong', description: 'Keep a habit going for 7 days in a row.' },
-      ]) {
-        const badge = document.createElement('tp-badge');
-        Object.assign(badge, props);
-        badgeCollection.append(badge);
-      }
+          // tp-leaderboard: ranked, tied, unranked and own-team rows, then each results line and state.
+          const leaderboards = document.getElementById('leaderboards');
+          const standings = [
+            {
+              teamId: 't1',
+              teamName: 'Platform Engineering',
+              ranked: true,
+              rank: 1,
+              percentComplete: 50,
+              score: 9,
+              participants: 6,
+            },
+            { teamId: 't2', teamName: 'Finance', ranked: true, rank: 1, percentComplete: 50, score: 6, participants: 4 },
+            {
+              teamId: 't3',
+              teamName: 'People <b>Ops</b>',
+              ranked: true,
+              rank: 3,
+              percentComplete: 16,
+              score: 1,
+              participants: 3,
+            },
+            {
+              teamId: 't4',
+              teamName: 'Design',
+              ranked: false,
+              rank: null,
+              percentComplete: null,
+              score: null,
+              participants: null,
+            },
+          ];
+          for (const props of [
+            { rows: standings, ownTeamId: 't3', results: 'live' },
+            { rows: standings, ownTeamId: 't4', results: 'provisional', finalOn: '2027-01-10' },
+            { rows: standings, results: 'final', caption: 'January Move' },
+            { rows: [], results: 'notStarted' },
+            { state: 'loading' },
+            { state: 'unavailable' },
+          ]) {
+            const board = document.createElement('tp-leaderboard');
+            Object.assign(board, props);
+            leaderboards.append(board);
+          }
 
-      // tp-trend-chart: five series over 30 days, one with gaps (no entries) and withheld points,
-      // a bar chart in percent, a streak chart in days, and each state.
-      const trendCharts = document.getElementById('trend-charts');
-      const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 2, 1 + i)).toISOString().slice(0, 10));
-      const wave = (base, swing, phase) => days.map((date, i) => ({ date, value: Math.round(base + swing * Math.sin(i / 4 + phase)) }));
-      const fiveTypes = [
-        { id: 'exercise', label: 'Exercise', colorIndex: 1, points: wave(70, 20, 0) },
-        { id: 'hydration', label: 'Hydration', colorIndex: 2, points: wave(55, 25, 1.2) },
-        {
-          id: 'sleep',
-          label: 'Sleep',
-          colorIndex: 3,
-          points: wave(40, 15, 2.4).map((point, i) =>
-            i === 6 || i === 7 || i === 18 ? { ...point, value: null } : i >= 11 && i <= 13 ? { ...point, value: null, withheld: true } : point,
-          ),
-        },
-        { id: 'mindfulness', label: 'Mindfulness', colorIndex: 4, points: wave(25, 12, 3.6) },
-        { id: 'nutrition', label: 'Nutrition', colorIndex: 5, points: wave(85, 10, 4.8) },
-      ];
-      const week = days.slice(-7);
-      const weekly = (values, withheldAt) =>
-        week.map((date, i) => (i === withheldAt ? { date, value: null, withheld: true } : { date, value: values[i] }));
-      for (const props of [
-        { caption: 'Completion rate by activity type, last 30 days', series: fiveTypes, max: 100, unit: '%' },
-        {
-          caption: 'Team completion rate, last 7 days',
-          kind: 'bar',
-          max: 100,
-          unit: '%',
-          series: [
-            { id: 'exercise', label: 'Exercise', colorIndex: 1, points: weekly([60, 72, 0, 80, 55, 90, 67], -1) },
-            { id: 'sleep', label: 'Sleep', colorIndex: 3, points: weekly([40, null, 45, 50, 38, 61, 44], 4) },
-          ],
-        },
-        {
-          caption: 'Longest streak, last 7 days',
-          unit: 'days',
-          series: [{ id: 'streak', label: 'Streak', colorIndex: 2, points: weekly([1, 2, 3, null, 1, 2, 3], -1) }],
-        },
-        { caption: 'Completion rate, loading', state: 'loading' },
-        { caption: 'Completion rate, empty', state: 'empty', emptyText: 'Log a habit to see your trend here.' },
-        { caption: 'Completion rate, unavailable', state: 'unavailable' },
-      ]) {
-        const trend = document.createElement('tp-trend-chart');
-        Object.assign(trend, props);
-        trendCharts.append(trend);
-      }
-    </script>
+          // tp-progress-card: own progress, a team line, a link, and the loading and unavailable states.
+          const progressCards = document.getElementById('progress-cards');
+          for (const props of [
+            {
+              heading: 'January Move',
+              value: 50,
+              valueText: '1 of 2 days',
+              detail: 'Your team: rank 2, 16%',
+              href: '#move',
+            },
+            { heading: 'Your team', value: 16, valueText: '16% complete', detail: 'Rank 3 of 4' },
+            { heading: 'Hydration week', value: 100, valueText: '7 of 7 days', detail: 'Target reached' },
+            { heading: 'Sleep month', state: 'loading' },
+            { heading: 'Sleep month', state: 'unavailable' },
+          ]) {
+            const card = document.createElement('tp-progress-card');
+            Object.assign(card, props);
+            progressCards.append(card);
+          }
+
+          // tp-badge: an earned badge and a locked one.
+          const badgeCollection = document.getElementById('badge-collection');
+          for (const props of [
+            { name: 'First step', description: 'Mark any habit as done for the first time.', earnedOn: '2026-12-03' },
+            { name: 'One week strong', description: 'Keep a habit going for 7 days in a row.' },
+          ]) {
+            const badge = document.createElement('tp-badge');
+            Object.assign(badge, props);
+            badgeCollection.append(badge);
+          }
+
+          // tp-trend-chart: five series over 30 days, one with gaps (no entries) and withheld points,
+          // a bar chart in percent, a streak chart in days, and each state.
+          const trendCharts = document.getElementById('trend-charts');
+          const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 2, 1 + i)).toISOString().slice(0, 10));
+          const wave = (base, swing, phase) =>
+            days.map((date, i) => ({ date, value: Math.round(base + swing * Math.sin(i / 4 + phase)) }));
+          const fiveTypes = [
+            { id: 'exercise', label: 'Exercise', colorIndex: 1, points: wave(70, 20, 0) },
+            { id: 'hydration', label: 'Hydration', colorIndex: 2, points: wave(55, 25, 1.2) },
+            {
+              id: 'sleep',
+              label: 'Sleep',
+              colorIndex: 3,
+              points: wave(40, 15, 2.4).map((point, i) =>
+                i === 6 || i === 7 || i === 18
+                  ? { ...point, value: null }
+                  : i >= 11 && i <= 13
+                    ? { ...point, value: null, withheld: true }
+                    : point,
+              ),
+            },
+            { id: 'mindfulness', label: 'Mindfulness', colorIndex: 4, points: wave(25, 12, 3.6) },
+            { id: 'nutrition', label: 'Nutrition', colorIndex: 5, points: wave(85, 10, 4.8) },
+          ];
+          const week = days.slice(-7);
+          const weekly = (values, withheldAt) =>
+            week.map((date, i) => (i === withheldAt ? { date, value: null, withheld: true } : { date, value: values[i] }));
+          for (const props of [
+            { caption: 'Completion rate by activity type, last 30 days', series: fiveTypes, max: 100, unit: '%' },
+            {
+              caption: 'Team completion rate, last 7 days',
+              kind: 'bar',
+              max: 100,
+              unit: '%',
+              series: [
+                { id: 'exercise', label: 'Exercise', colorIndex: 1, points: weekly([60, 72, 0, 80, 55, 90, 67], -1) },
+                { id: 'sleep', label: 'Sleep', colorIndex: 3, points: weekly([40, null, 45, 50, 38, 61, 44], 4) },
+              ],
+            },
+            {
+              caption: 'Longest streak, last 7 days',
+              unit: 'days',
+              series: [{ id: 'streak', label: 'Streak', colorIndex: 2, points: weekly([1, 2, 3, null, 1, 2, 3], -1) }],
+            },
+            { caption: 'Completion rate, loading', state: 'loading' },
+            { caption: 'Completion rate, empty', state: 'empty', emptyText: 'Log a habit to see your trend here.' },
+            { caption: 'Completion rate, unavailable', state: 'unavailable' },
+          ]) {
+            const trend = document.createElement('tp-trend-chart');
+            Object.assign(trend, props);
+            trendCharts.append(trend);
+          }
+
+        <script type="module">
+          // The eight page components (specs/009-ui-makeover-standards contracts/ui-components.md).
+          const el = (tag, props = {}, children = []) => {
+            const node = document.createElement(tag);
+            for (const [key, value] of Object.entries(props)) {
+              if (key === 'slot' || key.startsWith('aria-') || key === 'id' || key === 'class') {
+                node.setAttribute(key, value);
+              } else {
+                node[key] = value;
+              }
+            }
+            node.append(...children);
+            return node;
+          };
+          const button = (text, props = {}) => el('button', { type: 'button', ...props }, [text]);
+
+          // Every variant in both sizes, a disabled button and a link.
+          const buttons = document.getElementById('buttons');
+          for (const size of ['md', 'sm']) {
+            for (const variant of ['primary', 'secondary', 'quiet', 'danger']) {
+              buttons.append(el('tp-button', { variant, size }, [button(`${variant}, ${size}`)]));
+            }
+          }
+          buttons.append(el('tp-button', { variant: 'primary' }, [button('Disabled', { disabled: true })]));
+          buttons.append(el('tp-button', {}, [el('a', { href: '#buttons' }, ['A link'])]));
+
+          // With a lead and an action, and with the title alone.
+          const headers = document.getElementById('page-headers');
+          headers.append(
+            el('tp-page-header', { heading: 'Your habits', lead: 'Mark each day as done or missed.' }, [
+              el('tp-button', { slot: 'actions', variant: 'primary' }, [el('a', { href: '#page-headers' }, ['New habit'])]),
+            ]),
+            el('tp-page-header', { heading: 'Administration' }),
+          );
+
+          // The four states, the unavailable one with Retry.
+          const sections = document.getElementById('sections');
+          sections.append(
+            el('tp-section', { heading: 'Loading', state: 'loading', loadingText: 'Loading habits…' }),
+            el('tp-section', { heading: 'Unavailable', state: 'unavailable', unavailableText: 'Habits temporarily unavailable', canRetry: true }),
+            el('tp-section', { heading: 'Empty', state: 'empty' }, [
+              el('tp-empty-state', { slot: 'empty', message: 'No habits yet.' }),
+            ]),
+            el('tp-section', { heading: 'Ready', state: 'ready' }, [el('p', {}, ['The section\'s content.'])]),
+          );
+
+          // With and without the next step.
+          document.getElementById('empty-states').append(
+            el('tp-empty-state', { message: 'Nothing logged in this period yet.' }),
+            el('tp-empty-state', { message: 'No habits yet.' }, [
+              el('tp-button', { slot: 'action', variant: 'primary' }, [el('a', { href: '#empty-states' }, ['Create a habit'])]),
+            ]),
+          );
+
+          // A form with a hint, a required field and errors in the summary and under their fields.
+          const field = (label, id, props = {}, control = el('input', { id })) =>
+            el('tp-form-field', { label, controlId: id, ...props }, [control]);
+          const form = el('tp-form-layout', {
+            columns: 2,
+            message: 'Your changes were not saved.',
+            errors: [{ field: 'preview-name', label: 'Name', messages: ['Enter a name of up to 80 characters.'] }],
+          }, [
+            field('Name', 'preview-name', { required: true, error: 'Enter a name of up to 80 characters.' }),
+            field('Description', 'preview-description', { hint: 'Optional. Up to 500 characters.' }, el('textarea', { id: 'preview-description', rows: 3 })),
+            el('tp-button', { slot: 'actions', variant: 'primary' }, [button('Save changes')]),
+          ]);
+          document.getElementById('forms').append(el('form', { noValidate: true }, [form]));
+
+          // Both tones, each opened by a button.
+          const dialogs = document.getElementById('dialogs');
+          for (const [tone, heading, message, confirmLabel] of [
+            ['default', 'Mark this habit completed?', 'Completed habits keep their history and can no longer be logged.', 'Complete habit'],
+            ['danger', 'Archive this habit?', 'It disappears from your team\'s shared list.', 'Archive habit'],
+          ]) {
+            const dialog = el('tp-confirm-dialog', { tone, heading, message, confirmLabel });
+            dialogs.append(el('tp-button', { variant: tone === 'danger' ? 'danger' : 'secondary' }, [
+              button(`Open the ${tone} dialog`, { onclick: () => (dialog.open = true) }),
+            ]), dialog);
+          }
+
+          // A week ending today: a band of done days, a missed day, a pending day, an error, read-only.
+          const today = new Date();
+          const iso = (offset) => {
+            const day = new Date(today);
+            day.setDate(day.getDate() - offset);
+            return day.toISOString().slice(0, 10);
+          };
+          const statuses = ['missed', 'done', 'done', 'done', 'unlogged', 'done', 'unlogged'];
+          const bands = ['none', 'start', 'middle', 'end', 'none', 'none', 'none'];
+          const week = statuses.map((status, i) => ({
+            date: iso(6 - i),
+            status,
+            band: bands[i],
+            selectable: i > 0,
+            isToday: i === 6,
+          }));
+          const ribbons = document.getElementById('ribbons');
+          for (const [caption, props] of [
+            ['A band, a missed day and an unavailable day', {}],
+            ['Today selected, saving', { selectedDay: week[6].date, pendingDay: week[6].date }],
+            ['Not saved, with Retry', { selectedDay: week[4].date, message: 'Not saved. Check your connection and try again.', canRetry: true }],
+            ['Read-only', { readOnly: true }],
+          ]) {
+            const ribbon = el('tp-week-ribbon', { label: `Drink water, ${caption.toLowerCase()}`, days: week, ...props });
+            ribbon.addEventListener('tpLog', (event) => {
+              ribbon.days = ribbon.days.map((day) => (day.date === event.detail.day ? { ...day, status: event.detail.status } : day));
+            });
+            ribbons.append(el('figure', {}, [ribbon, el('figcaption', {}, [caption])]));
+          }
+      </script>
+    </main>
   </body>
 </html>

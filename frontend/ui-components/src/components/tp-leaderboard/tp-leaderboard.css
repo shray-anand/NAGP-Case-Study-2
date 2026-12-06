@@ -1,4 +1,5 @@
-/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+/* tp-leaderboard: an open table with hairline rules and tabular numerals; the viewer's team on its
+   own background, also written out (FR-013). Tokens only. */
 :host {
   display: block;
   color: var(--tp-color-text);
@@ -10,13 +11,10 @@
 table {
   inline-size: 100%;
   border-collapse: collapse;
-  background: var(--tp-color-surface);
-  border: 1px solid var(--tp-color-border);
-  border-radius: var(--tp-radius-md);
 }
 
 caption {
-  padding-block-end: var(--tp-space-2);
+  padding-block-end: var(--tp-space-3);
   text-align: start;
 }
 
@@ -24,10 +22,12 @@ caption {
   display: block;
   font-size: var(--tp-font-size-lg);
   font-weight: var(--tp-font-weight-bold);
+  line-height: var(--tp-font-line-height-tight);
 }
 
 .results {
   display: block;
+  margin-block-start: var(--tp-space-1);
   color: var(--tp-color-text-muted);
   font-size: var(--tp-font-size-sm);
 }
@@ -35,15 +35,16 @@ caption {
 th,
 td {
   padding: var(--tp-space-2) var(--tp-space-3);
-  border-block-end: 1px solid var(--tp-color-border);
+  border-block-end: var(--tp-size-hairline) solid var(--tp-color-border);
   text-align: start;
   vertical-align: top;
 }
 
 thead th {
+  border-block-end-color: var(--tp-color-text-muted);
   color: var(--tp-color-text-muted);
   font-size: var(--tp-font-size-sm);
-  font-weight: var(--tp-font-weight-bold);
+  font-weight: var(--tp-font-weight-medium);
 }
 
 tbody th {
@@ -52,6 +53,7 @@ tbody th {
 
 .rank {
   inline-size: 1%;
+  font-variant-numeric: tabular-nums;
   font-weight: var(--tp-font-weight-bold);
   white-space: nowrap;
 }
@@ -60,7 +62,7 @@ tbody th {
   overflow-wrap: anywhere;
 }
 
-/* The own team: a highlight plus the written words, so colour is never the only signal. */
+/* The own team: a background plus the written words, so colour is never the only signal. */
 tr.own {
   background: var(--tp-color-leaderboard-own-team);
 }
@@ -69,16 +71,16 @@ tr.own {
   display: block;
   color: var(--tp-color-text-muted);
   font-size: var(--tp-font-size-sm);
-  font-weight: var(--tp-font-weight-bold);
+  font-weight: var(--tp-font-weight-medium);
 }
 
 .figure {
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .suppressed {
   color: var(--tp-color-text-muted);
-  font-style: italic;
 }
 
 .message {

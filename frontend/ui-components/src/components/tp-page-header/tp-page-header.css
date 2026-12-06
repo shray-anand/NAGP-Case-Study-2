@@ -1,0 +1,30 @@
+/* tp-page-header: the title and lead, with the actions at the end of the row (FR-002). */
+:host {
+  display: block;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--tp-space-4) var(--tp-space-6);
+}
+
+.titles {
+  display: grid;
+  gap: var(--tp-space-2);
+}
+
+.lead {
+  margin: 0;
+  max-inline-size: var(--tp-measure);
+  color: var(--tp-color-text-muted);
+  font-size: var(--tp-font-size-lead);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tp-space-3);
+}

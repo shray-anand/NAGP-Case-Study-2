@@ -1,0 +1,147 @@
+/*
+ * tp-week-ribbon: seven day columns with their marks, the Marigold band behind runs of done days,
+ * and the action row (R3, FR-010). The band is decorative: the marks carry the status (R9).
+ */
+:host {
+  display: grid;
+  gap: var(--tp-space-3);
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.day {
+  display: grid;
+  justify-items: center;
+  gap: var(--tp-space-1);
+  min-block-size: var(--tp-size-ribbon-day);
+  padding: var(--tp-space-1) 0;
+  border: var(--tp-size-hairline) solid transparent;
+  border-radius: var(--tp-radius-md);
+  background: transparent;
+  color: var(--tp-color-text-muted);
+  font: inherit;
+  font-size: var(--tp-font-size-sm);
+  line-height: var(--tp-font-line-height-tight);
+  cursor: pointer;
+}
+
+.day[aria-disabled='true'] {
+  cursor: default;
+}
+
+.day[aria-checked='true'] {
+  border-color: var(--tp-color-primary);
+  background: var(--tp-color-surface-raised);
+  color: var(--tp-color-text);
+}
+
+.today .weekday,
+.today .date {
+  color: var(--tp-color-text);
+  font-weight: var(--tp-font-weight-bold);
+}
+
+/* The mark sits in the middle column; the band's three parts fill the row behind it. */
+.track {
+  display: grid;
+  grid-template-columns: 1fr var(--tp-size-ribbon-mark) 1fr;
+  align-items: center;
+  inline-size: 100%;
+}
+
+.band,
+.mark {
+  grid-row: 1;
+}
+
+.band {
+  block-size: var(--tp-size-ribbon-mark);
+  border-block: var(--tp-size-hairline) solid var(--tp-color-streak-band-edge);
+  background: var(--tp-color-streak-band);
+  opacity: 0;
+  transition: opacity var(--tp-motion-duration-medium) var(--tp-motion-easing);
+}
+
+.before {
+  grid-column: 1;
+}
+
+.under,
+.mark {
+  grid-column: 2;
+}
+
+.after {
+  grid-column: 3;
+}
+
+.band-start .under,
+.band-start .after,
+.band-middle .band,
+.band-end .before,
+.band-end .under {
+  opacity: 1;
+}
+
+.mark {
+  inline-size: var(--tp-size-ribbon-mark);
+  block-size: var(--tp-size-ribbon-mark);
+  overflow: visible;
+}
+
+.mark circle,
+.mark path {
+  fill: none;
+  stroke-width: var(--tp-size-focus-ring);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    fill var(--tp-motion-duration-medium) var(--tp-motion-easing),
+    stroke var(--tp-motion-duration-medium) var(--tp-motion-easing);
+}
+
+.mark-done circle {
+  fill: var(--tp-color-primary);
+}
+
+.mark-done path {
+  stroke: var(--tp-color-on-primary);
+}
+
+.mark-missed circle {
+  fill: var(--tp-color-surface-raised);
+  stroke: var(--tp-color-danger);
+}
+
+.mark-missed path {
+  stroke: var(--tp-color-danger);
+}
+
+.mark-unlogged circle {
+  fill: var(--tp-color-surface-raised);
+  stroke: var(--tp-color-text-muted);
+  stroke-width: var(--tp-size-hairline);
+  stroke-dasharray: var(--tp-space-1) var(--tp-size-focus-ring);
+}
+
+.mark-unavailable circle {
+  fill: var(--tp-color-text-muted);
+}
+
+.actions,
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tp-space-2);
+}
+
+.message p {
+  margin: 0;
+  color: var(--tp-color-danger);
+  font-size: var(--tp-font-size-sm);
+  font-weight: var(--tp-font-weight-bold);
+}
