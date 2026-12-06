@@ -4,6 +4,11 @@ Console screenshots of one TeamPulse deployment, taken before it is destroyed. S
 named below, in this folder. Before committing, blur the account ID, any ARN that contains it and
 the CloudFront domain.
 
+The screenshots are presented, with each component's key settings, in
+[cloud-deployment.md](../cloud-deployment.md). Files with a letter suffix (`03b`, `10b`, …) add a
+second view of the same component. `08-cloudfront.png` and `22-app.png` follow once AWS verifies
+the account for CloudFront.
+
 | File | Console page | What it must show |
 |---|---|---|
 | `01-vpc-subnets.png` | VPC → Subnets, filtered on `TeamPulse-Network` | the six subnets (`public`, `app`, `data` in two AZs), their ranges `10.0.0.0/24` to `10.0.5.0/24`, and "Auto-assign public IPv4" off on `app` and `data` |

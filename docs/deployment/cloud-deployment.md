@@ -29,7 +29,7 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 
 ### Route tables
 
-![Route tables](screenshots/02-route-tables.png)
+![Route tables: the app subnet's routes](screenshots/02-route-tables.png)
 
 - `public` and `app`: `0.0.0.0/0` to the Internet Gateway (assignment variant, no NAT cost, D13).
 - `data`: `local` only. No route out.
@@ -37,7 +37,9 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 
 ### Security groups
 
-![Security groups](screenshots/03-security-groups.png)
+![alb-sg inbound](screenshots/03-security-groups.png)
+![svc-sg inbound](screenshots/03b-security-group-svc.png)
+![db-sg inbound](screenshots/03c-security-group-db.png)
 
 | Group | Inbound |
 |---|---|
@@ -47,7 +49,8 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 
 ### Network ACLs
 
-![Network ACLs](screenshots/04-network-acls.png)
+![nacl-app inbound](screenshots/04-network-acls.png)
+![nacl-data inbound](screenshots/04b-network-acl-data.png)
 
 - `nacl-app`: 8080 only from the VPC's public and app ranges (`10.0.0.0/22`), denied from anywhere
   else; return traffic on 1024–65535.
@@ -66,7 +69,8 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 ![ALB rules](screenshots/06-alb-rules.png)
 
 - One HTTP:80 listener; five path rules (`/api/identity/*` … `/api/insights/*`), priorities 10–50.
-- Each rule also requires the secret `X-Origin-Verify` header that CloudFront adds.
+- Each rule also requires the secret `X-Origin-Verify` header that CloudFront adds (value hidden
+  in the screenshot).
 - Default action: fixed `403`.
 
 ### Target groups
@@ -89,9 +93,11 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 ### Auto scaling
 
 ![ECS scaling](screenshots/10-ecs-scaling.png)
+![ECS service configuration](screenshots/10b-ecs-service-config.png)
 
 - 1–2 tasks per service.
 - Target tracking: CPU 70%, and 600 requests per target per minute for the five ALB services.
+- Public IP on (assignment variant), 120 s health-check grace period for startup migrations.
 
 ### Container registry
 
@@ -129,6 +135,7 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 ### Lambda consumers
 
 ![Lambda configuration](screenshots/15-lambdas.png)
+![Lambda asynchronous invocation](screenshots/15b-lambda-async.png)
 
 - `streak-processor`, `challenge-processor`, `analytics-aggregator`.
 - `nodejs26.x`, arm64, 256 MB, 30 s, outside the VPC (D14).
