@@ -538,6 +538,8 @@ Registry, Network, Data, Eventing, Services, Frontend and Monitoring.
   troubleshooting.
 - [Network diagram](docs/architecture/aws-architecture.drawio): the three subnet tiers, routing,
   gateway endpoints, security groups and NACLs.
+- [Deployed configuration](docs/deployment/cloud-deployment.md): each AWS component with its console
+  screenshot and key settings.
 - [Screenshots](docs/deployment/screenshots/README.md) of a deployment in the AWS console.
 
 ```sh
