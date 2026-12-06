@@ -1,16 +1,17 @@
-/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+/* tp-status-badge: a quiet label on its status background, square-cornered like the rest of the
+   identity (FR-013). Tokens only. */
 :host {
   display: inline-block;
 }
 
 .badge {
   display: inline-block;
-  padding: var(--tp-space-1) var(--tp-space-3);
-  border-radius: var(--tp-radius-full);
+  padding: var(--tp-space-1) var(--tp-space-2);
+  border-radius: var(--tp-radius-sm);
   font-family: var(--tp-font-family-base);
   font-size: var(--tp-font-size-sm);
-  font-weight: var(--tp-font-weight-bold);
-  line-height: var(--tp-font-line-height-base);
+  font-weight: var(--tp-font-weight-medium);
+  line-height: var(--tp-font-line-height-tight);
   white-space: nowrap;
 }
 

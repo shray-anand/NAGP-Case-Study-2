@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto }));
 
-import { ApiProblem, GENERIC_ERROR, identityApi } from '#lib/api/client.ts';
-import { session } from '#lib/session.svelte.ts';
+import { ApiProblem } from '#lib/core/errors.ts';
+import { GENERIC_ERROR, HTTP_STATUS } from '#lib/core/constants.ts';
+import { identityApi } from '#lib/api/identity.ts';
+import { session } from '#lib/session/session.svelte.ts';
 import { account, call, json, problem, sessionResponse, stubFetch } from './support';
 
 describe('API client', () => {
@@ -38,7 +40,7 @@ describe('API client', () => {
 
   it('clears the session and goes to sign-in with returnTo on a 401 to a request that carried the token', async () => {
     session.signIn(sessionResponse({ role: 'admin' }));
-    stubFetch(problem(401));
+    stubFetch(problem(HTTP_STATUS.unauthorized));
 
     await expect(identityApi.adminListUsers({})).rejects.toBeInstanceOf(ApiProblem);
 
@@ -47,28 +49,32 @@ describe('API client', () => {
   });
 
   it('treats a 401 from sign-in as a failed sign-in, not an ended session', async () => {
-    stubFetch(problem(401, { detail: 'The email address or password is incorrect.' }));
+    stubFetch(problem(HTTP_STATUS.unauthorized, { detail: 'The email address or password is incorrect.' }));
 
     const error = await identityApi.signIn({ email: 'a@b.c', password: 'x' }).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ApiProblem);
-    expect((error as ApiProblem).status).toBe(401);
+    expect((error as ApiProblem).status).toBe(HTTP_STATUS.unauthorized);
     expect(goto).not.toHaveBeenCalled();
   });
 
   it('parses field errors and the correlation ID from a validation problem', async () => {
-    stubFetch(problem(400, { errors: { email: ['Enter a valid email address.'], password: ['Enter your password.'] } }));
+    stubFetch(
+      problem(HTTP_STATUS.badRequest, {
+        errors: { email: ['Enter a valid email address.'], password: ['Enter your password.'] },
+      }),
+    );
 
     const error = (await identityApi.signIn({ email: '', password: '' }).catch((e: unknown) => e)) as ApiProblem;
 
-    expect(error.status).toBe(400);
+    expect(error.status).toBe(HTTP_STATUS.badRequest);
     expect(error.fieldErrors).toEqual({ email: ['Enter a valid email address.'], password: ['Enter your password.'] });
     expect(error.correlationId).toBe('corr-123');
   });
 
   it('uses the detail of other problems', async () => {
     session.signIn(sessionResponse({ role: 'admin' }));
-    stubFetch(problem(409, { detail: 'A team with this name already exists.' }));
+    stubFetch(problem(HTTP_STATUS.conflict, { detail: 'A team with this name already exists.' }));
 
     const error = (await identityApi.adminCreateTeam({ name: 'x' }).catch((e: unknown) => e)) as ApiProblem;
 
@@ -76,7 +82,7 @@ describe('API client', () => {
   });
 
   it('gives a generic message with the correlation ID for server errors', async () => {
-    stubFetch(problem(500, { detail: 'internal details' }));
+    stubFetch(problem(HTTP_STATUS.serverError, { detail: 'internal details' }));
 
     const error = (await identityApi.listTeams().catch((e: unknown) => e)) as ApiProblem;
 
@@ -85,7 +91,10 @@ describe('API client', () => {
   });
 
   it('gives a generic message for network failures', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
+    );
 
     const error = (await identityApi.listTeams().catch((e: unknown) => e)) as ApiProblem;
 

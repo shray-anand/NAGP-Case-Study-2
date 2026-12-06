@@ -1,6 +1,6 @@
 // The links per role (contracts/web-routes.md, US1-8; specs/003 contracts/web-routes.md, FR-028).
 import { describe, expect, it } from 'vitest';
-import { linksFor } from '#lib/navigation.ts';
+import { linksFor } from '#lib/navigation/links.ts';
 
 const labels = (role: Parameters<typeof linksFor>[0]) => linksFor(role).map((link) => link.label);
 

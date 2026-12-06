@@ -1,65 +1,49 @@
+<!--
+  The member's badge collection (FR-008; specs/005 US4, FR-024): every badge, earned first, with
+  how many are earned. Badges are private to the member. BadgesState holds the load.
+-->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { challengeApi, type Badge } from '#lib/api/client.ts';
+  import { commonMessages } from '#lib/messages/common.ts';
+  import { challengeMessages as m } from '#lib/messages/challenges.ts';
+  import { BadgesState } from '#lib/pages/badges-state.svelte.ts';
 
-  // The member's badge collection (specs/005-challenges-leaderboards-badges US4, FR-024,
-  // data-model.md section 18): every badge, earned first, each group in catalog order. Only the
-  // caller's own badges: the service reads them by the token's sub.
-  let badges = $state<Badge[]>([]);
-  let badgesState = $state<'loading' | 'ready' | 'unavailable'>('loading');
-
-  const earned = $derived(badges.filter((badge) => badge.earnedOn !== null));
-  const ordered = $derived([...earned, ...badges.filter((badge) => badge.earnedOn === null)]);
-
-  onMount(async () => {
-    try {
-      badges = (await challengeApi.getBadges()).badges;
-      badgesState = 'ready';
-    } catch {
-      badgesState = 'unavailable';
-    }
-  });
+  const collection = new BadgesState();
+  onMount(() => void collection.load());
 </script>
 
 <svelte:head>
-  <title>Badges · Challenges · TeamPulse</title>
+  <title>{commonMessages.pageTitle(m.badgesPageTitle)}</title>
 </svelte:head>
 
-<p class="crumbs"><a href="/challenges">Challenges</a> / Badges</p>
-<h1>Your badges</h1>
+<div class="tp-stack">
+  <nav aria-label={m.heading}><a href="/challenges">{m.heading}</a></nav>
+  <tp-page-header heading={m.badgesTitle} lead={m.badgesPrivate}></tp-page-header>
 
-{#if badgesState === 'loading'}
-  <p>Loading badges…</p>
-{:else if badgesState === 'unavailable'}
-  <p class="muted">Badges temporarily unavailable</p>
-{:else}
-  <p class="summary">You have earned {earned.length} of {badges.length} badges. Badges are yours alone: nobody else can see them.</p>
-  <ul class="badges" aria-label="Badges">
-    {#each ordered as badge (badge.badgeId)}
-      <li>
-        <tp-badge name={badge.name} description={badge.description} earned-on={badge.earnedOn ?? undefined}></tp-badge>
-      </li>
-    {/each}
-  </ul>
-{/if}
+  <tp-section
+    heading={m.badges}
+    state={collection.badges.state}
+    loadingText={m.badgesLoading}
+    unavailableText={collection.badges.message ?? undefined}
+    canRetry
+    ontpRetry={() => void collection.load()}
+  >
+    <p class="summary">{m.badgesEarned(collection.earned.length, collection.ordered.length)}</p>
+    <ul class="badges" aria-label={m.badges}>
+      {#each collection.ordered as badge (badge.badgeId)}
+        <li>
+          <tp-badge name={badge.name} description={badge.description} earned-on={badge.earnedOn ?? undefined}
+          ></tp-badge>
+        </li>
+      {/each}
+    </ul>
+    <tp-empty-state slot="empty" message={m.noBadges}></tp-empty-state>
+  </tp-section>
+</div>
 
 <style>
-  .crumbs {
-    margin: 0 0 var(--tp-space-2);
-    color: var(--tp-color-text-muted);
-  }
-
-  .crumbs a {
-    color: var(--tp-color-primary);
-  }
-
-  h1 {
+  .summary {
     margin: 0 0 var(--tp-space-4);
-    font-size: var(--tp-font-size-xl);
-  }
-
-  .summary,
-  .muted {
     color: var(--tp-color-text-muted);
   }
 
@@ -67,7 +51,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
     gap: var(--tp-space-4);
-    margin: var(--tp-space-6) 0 0;
+    margin: 0;
     padding: 0;
     list-style: none;
   }

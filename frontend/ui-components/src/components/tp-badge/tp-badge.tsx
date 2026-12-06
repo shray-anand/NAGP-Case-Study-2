@@ -1,11 +1,11 @@
-import { Component, Host, Prop, h } from '@stencil/core';
+// tp-badge (FR-013, specs/005 contracts/ui-components.md): one badge in a member's collection,
+// earned with its date or not earned yet. Name and description are rendered as text.
+import { Component, Host, Prop, h, type VNode } from '@stencil/core';
 import { formatDate } from '../../utils/dates';
+import { badgeMessages as m } from './messages';
+import type { BadgeState } from './types';
 
-/**
- * One badge in a member's collection (specs/005-challenges-leaderboards-badges
- * contracts/ui-components.md): earned with its date, or not earned yet. The two states differ in
- * their words, not just their colours. Name and description are rendered as text.
- */
+/** A badge and whether the member has earned it. */
 @Component({
   tag: 'tp-badge',
   styleUrl: 'tp-badge.css',
@@ -21,16 +21,18 @@ export class TpBadge {
   /** `YYYY-MM-DD` when the member earned it; absent or empty when not earned yet. */
   @Prop() earnedOn?: string;
 
-  render() {
-    const earned = typeof this.earnedOn === 'string' && this.earnedOn !== '';
+  /** Renders the badge in its state. */
+  render(): VNode {
+    const earnedOn = typeof this.earnedOn === 'string' && this.earnedOn !== '' ? this.earnedOn : null;
+    const state: BadgeState = earnedOn ? 'earned' : 'locked';
     return (
       <Host>
-        <article class={`badge ${earned ? 'earned' : 'locked'}`} part="badge">
+        <article class={`badge ${state}`} part="badge">
           <h3 class="name" part="name">
             {this.name}
           </h3>
           <p class="status" part="status">
-            {earned ? `Earned ${formatDate(this.earnedOn as string)}` : 'Not earned yet'}
+            {earnedOn ? m.earnedOn(formatDate(earnedOn)) : m.notEarned}
           </p>
           <p class="description" part="description">
             {this.description}

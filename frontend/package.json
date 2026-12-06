@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Marks the shared frontend lint configuration (eslint.base.js, lint/) as ES modules.",
+  "type": "module"
+}

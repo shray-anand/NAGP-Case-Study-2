@@ -66,6 +66,13 @@ Slice 9 (AWS deployment, `specs/008-aws-deployment/`) is built as code; the clou
 - the Dockerfiles' SDK stage on `$BUILDPLATFORM`, and the app's `TEAMPULSE_VERSION` build setting (SvelteKit `version.name`)
 - `docs/deployment/aws.md` (the guide), `docs/deployment/screenshots/README.md` (the checklist) and the README's "Cloud deployment" section
 
+Slice 10 (UI makeover and frontend code standards, `specs/009-ui-makeover-standards/`) is built. The walkthrough screenshots are taken by hand from the AWS deployment (`docs/walkthrough/screenshots/README.md` is the checklist), then linked from the README. The browser review (quickstart §5) is also done by hand:
+- the design tokens (`tokens.css`, with the Schibsted Grotesk font files) and `foundation.css` (element defaults and the `tp-*` layout classes) in the library, the token contrast test, and the token scan extended to the library
+- eight new scoped library components: `tp-page-header`, `tp-section`, `tp-empty-state`, `tp-confirm-dialog`, `tp-button`, `tp-form-field`, `tp-form-layout` and `tp-week-ribbon` (one-tap logging of a habit's last 7 days). The existing eight are restyled, with their text in `messages.ts`, their types in `types.ts` and their constants in `constants.ts`
+- every page rebuilt on them (FR-008): a state class per route in `lib/pages/`, feature folders (`habits/`, `streaks/`, `challenges/`, `analytics/`, `admin/`), the text in `lib/messages/`, and `lib/core/` (`Area`, `toMessage`, `ReloadSchedule`, `FormState`, `Pager`, `AreaRetry`). `lib/components/`, `url-filters.ts`, `analytics.ts`, `activity-types.ts` and `teams.ts` are gone
+- ESLint (flat config: `frontend/eslint.base.js`, `frontend/lint/`, one `eslint.config.js` per workspace) and Prettier for both workspaces. `lint-rules.test.ts` in each workspace checks the rules, `no-duplicates.test.ts` checks SC-005, and every page test runs axe-core
+- the "Svelte and Stencil conventions" section below
+
 Keep the commands below accurate when they change.
 
 ## Commands
@@ -82,9 +89,10 @@ Keep the commands below accurate when they change.
 **Node workspaces** (run from the repository root):
 - `npm ci`.
 - `npm run build`: the library first, then the app. Run it before `lint` and `test`, because the app uses the library's build output.
-- `npm run lint`: `svelte-check` for the app, `tsc` for the rest.
+- `npm run lint`: ESLint and `prettier --check` in both frontend workspaces, then `svelte-check` for the app and `tsc` for the rest. Every rule is an error.
+- One file, from its workspace folder (`frontend/web` or `frontend/ui-components`): `npx eslint <file>` and `npx prettier --ignore-path ../.prettierignore --write <file>`. In zsh, pass a list of files as an array (`"${F[@]}"`): zsh doesn't split a variable into words.
 - The app's `build`, `lint` and `test` scripts run `generate` first: `openapi-typescript` writes `src/lib/api/generated/identity.d.ts` (git-ignored) from `contracts/openapi/identity.yaml`.
-- SvelteKit 3 has no `$lib` alias. The app imports its own modules through the package.json subpath import `#lib/*`, with explicit extensions: `#lib/session.svelte.ts`, `#lib/components/FormField.svelte`.
+- SvelteKit 3 has no `$lib` alias. The app imports its own modules through the package.json subpath import `#lib/*`, with explicit extensions: `#lib/session/session.svelte.ts`, `#lib/core/components/Pager.svelte`.
 - `npm test`. The streak and challenge processors' integration tests start DynamoDB Local with `testcontainers`, so `npm test` also needs Docker (`DOCKER_HOST=tcp://localhost:2375` on this machine, as for `dotnet test`).
 - One workspace: `npm test -w @teampulse/web`. The other workspaces are `@teampulse/ui-components`, `@teampulse/lambda-shared`, `@teampulse/streak-processor`, `@teampulse/challenge-processor`, `@teampulse/analytics-aggregator`, `@teampulse/event-dispatcher`, `@teampulse/smoke` and `@teampulse/aws`.
 - One test file: `npx vitest run src/tests/layout.test.ts` in `frontend/web/`, or `node --test test/routing.test.ts` in `infra/local/event-dispatcher/` (the same in `backend/lambdas/*`). The streak processor's property test takes `STREAK_PROPERTY_SEED` to rerun one seed, the challenge processor's `CHALLENGE_PROPERTY_SEED`, the analytics aggregator's `ANALYTICS_PROPERTY_SEED`. The challenge processor's property test takes a minute or two and the aggregator's about three: DynamoDB Local is the bottleneck.
@@ -160,6 +168,12 @@ Chosen stack (constitution v1.3.0). The versions were pinned in `specs/001-platf
   - `aws-cdk-lib` 2.278.0 and `constructs` 10.8.1; the CLI `aws-cdk` 2.1149.0 and `esbuild` 0.28.2 (Lambda bundling). The CDK app is TypeScript run by Node's type stripping, ESM, with named imports from the submodules; `cdk.json` holds the feature flags `cdk init` 2.278.0 writes, so tests read them from there.
   - `PostgresEngineVersion.of('18.6', '18')`: the library's constants stop at 18.3. `Runtime.NODEJS_26_X` exists; `nodejs24.x` is the recorded fallback.
   - The deployer's scripts use `@aws-sdk/client-*` 3.1169.0: CloudFormation, STS, Secrets Manager, ECS, EC2, ECR, SQS, CloudWatch Logs, the Resource Groups Tagging API, Elastic Load Balancing v2, RDS and S3 (the last three for `leftovers`). The smoke workspace adds `client-cloudwatch-logs` and `client-sqs` for the `cloud` check, which imports them only when it runs: the Compose smoke image has no `node_modules`.
+- **UI makeover slice additions** (`specs/009-ui-makeover-standards/research.md`, R1), development dependencies only:
+  - `eslint` 10.16.0, `@eslint/js` 10.0.1, `typescript-eslint` 8.74.0 (it supports TypeScript below 6.1, so 6.0.3 works) and `globals` 17.15.0, at the root.
+  - `eslint-plugin-svelte` 3.24.1 and `svelte-eslint-parser` 1.13.0 in the app.
+  - `prettier` 3.10.2 at the root, and `prettier-plugin-svelte` 4.2.0 in the app.
+  - `axe-core` 4.14.1 for the page tests' accessibility checks.
+  - `@fontsource-variable/schibsted-grotesk` 5.3.0 in the library, for the font files (OFL).
 - **Local infrastructure images:** nginx 1.30.8 (`-otel`), postgres 18.6, DynamoDB Local 3.3.2, ElasticMQ 1.7.1, OTel Collector contrib 0.165.0, Jaeger 2.23.0, Loki 3.7.9 and Grafana 13.3.1.
 
 The authoritative inputs are:
@@ -246,6 +260,55 @@ These apply to every file in `infra/aws/` (`specs/008-aws-deployment/research.md
 - Inline comments only on non-obvious AWS settings (`// D3: CloudFront's ranges only`). Never restate the code.
 
 **Code.** TypeScript run by Node's type stripping: erasable syntax only (no enums, no parameter properties), explicit `.ts` import extensions, CDK classes imported from submodule paths (`aws-cdk-lib/aws-ec2`), `aws-cdk-lib` itself only for core classes. Tests use `node --test` and `aws-cdk-lib/assertions`; a service's test builds it alone in `standInStack()` from `test/helpers.ts`.
+
+## Svelte and Stencil conventions
+
+These apply to `frontend/web` and `frontend/ui-components` (`specs/009-ui-makeover-standards/contracts/frontend-conventions.md`, FR-019). Every automatic rule is an error, and inline `eslint-disable` comments are refused.
+- Test files and tooling files (`vite.config.ts`, `stencil.config.ts`, the ESLint configs, `scripts/`, `lint/`) are exempt from the length limits only.
+- Generated files (`src/lib/api/generated/`, `components.d.ts`) are exempt from everything.
+
+**Files.**
+- A route page (`+page.svelte`, `+layout.svelte`, `+error.svelte`) only composes components and holds page-specific layout, in at most 150 lines. Every other source file has one responsibility and at most 200 lines.
+- Types, interfaces and enums live only in `types.ts` files. Hand-written `.d.ts` files (`svelte-elements.d.ts`, `app.d.ts`) are exempt.
+- Named constants (`SCREAMING_CASE`) live only in `constants.ts`. API paths, limits, polling intervals, and role and status names are named constants.
+- No magic numbers outside `constants.ts`, except -1, 0, 1 and 2.
+- Every module starts with a one- or two-line comment saying what it is for (`file-headers.test.ts`). Exported members have explicit types.
+
+**Text.**
+- User-facing text lives only in `src/lib/messages/` (app) or a component's `messages.ts` (library). These are frozen objects: keys in camelCase, values in sentence case, and a function for a value that needs data.
+- No literal text in markup or in `aria-label`, `placeholder`, `title`, `alt`, `label` or `heading` attributes.
+
+**Styles.**
+- Colours, sizes, spacing, radii, shadows, durations, easings and z-index come from the tokens in `ui-components/src/tokens/tokens.css`. That holds for stylesheets, inline `style` attributes and the library's SVG attributes alike.
+- Literals are allowed only in `tokens.css` and in `@media` conditions. No `text-transform: uppercase` and no gradients. `token-usage.test.ts` enforces all of this.
+- Shared layout classes (`tp-page`, `tp-stack`, `tp-cluster`, `tp-measure`, `tp-numeric`, `tp-visually-hidden`) are in `foundation.css`. A page's `<style>` holds only its own layout.
+
+**Code.**
+- Svelte 5 runes only: no `export let`, `$:` or `svelte/store`.
+- In `.svelte.ts` files, use no mutable `Map` or `Set`: a record or an array does the job (`svelte/prefer-svelte-reactivity`).
+- Fetching, polling and watching live in `lib/` modules or state classes, never in a `.svelte` file (no `fetch`, `setTimeout` or `setInterval` there).
+- Errors become text only through `toMessage(error)` (`toRowMessage` for a row's 400) in `lib/core/errors.ts`. Loading state goes only through `Area<T>` and `AreaState` in `lib/core/`. `no-duplicates.test.ts` checks both.
+- Reusable UI is a library component. The app keeps only route-specific components, in `lib/<feature>/components/`.
+- Library components: new ones are `scoped`, existing ones stay `shadow`. Every string is a property with a default in `messages.ts`.
+  - A module with `@Component` exports only the class. Its types go in `./types`, its constants in `./constants`.
+  - Shadow components can't use the foundation classes.
+- Formatting is Prettier's: `printWidth` 120, single quotes.
+
+**App layout** (`contracts/app-structure.md`). Everything under `frontend/web/src/lib/`:
+- `core/`: `Area`, `toMessage`, dates, the URL query helpers, `ReloadSchedule`, `FormState`, `Pager` and `AreaRetry`.
+- `api/`: one client per service, plus `http.ts`.
+- `session/` and `navigation/`.
+- `messages/`: `common`, `auth`, `habits`, `challenges`, `analytics` and `admin`.
+- One folder per feature (`habits/`, `streaks/`, `challenges/`, `analytics/`, `admin/`), each with its `filters.ts`, `constants.ts`, `types.ts` and `components/`.
+- `pages/`: one `<page>-state.svelte.ts` per route. A state class takes its inputs in the constructor, exposes `Area` fields and actions, and has `dispose()`.
+
+A route page creates its state class and composes components. On a list page, an `$effect` writes the filters to the URL with `goto(target, { replace: true, reset: false })`, then calls the state's load inside `untrack`.
+
+**Tests.**
+- Scoped library components render asynchronously in page tests. Use `findBy…`, `waitFor`, or a `press(name)` helper that waits for an enabled button.
+- A required field's label includes "required", so match it with a regex such as `/^Name/`.
+- Fake only the timeouts (`vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })`). Faking `requestAnimationFrame` stalls Stencil's render queue for the rest of the file.
+- Every page test runs `expectNoSeriousViolations` (axe) on its states.
 
 ## Spec-driven workflow (GitHub Spec Kit v1.4.3)
 

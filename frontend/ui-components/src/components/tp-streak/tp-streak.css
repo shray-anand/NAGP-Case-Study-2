@@ -1,4 +1,5 @@
-/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+/* tp-streak: the current streak in Marigold text with tabular numerals, the best beside it in muted
+   text (FR-013). Tokens only. */
 :host {
   display: block;
 }
@@ -6,11 +7,12 @@
 .streak {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--tp-space-1) var(--tp-space-2);
   color: var(--tp-color-streak-muted);
   font-family: var(--tp-font-family-base);
   font-size: var(--tp-font-size-sm);
+  font-variant-numeric: tabular-nums;
   line-height: var(--tp-font-line-height-base);
 }
 
@@ -23,28 +25,12 @@
   color: var(--tp-color-streak-muted);
 }
 
-/* The loading dot: decorative, so the text alone says what is happening. */
+/* The loading dot: decorative and still (FR-006), so the text alone says what is happening. */
 .dot {
   display: inline-block;
+  align-self: center;
   inline-size: var(--tp-space-2);
   block-size: var(--tp-space-2);
   border-radius: var(--tp-radius-full);
-  background: var(--tp-color-streak-muted);
-  animation: tp-streak-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes tp-streak-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.3;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dot {
-    animation: none;
-  }
+  background: var(--tp-color-streak-band-edge);
 }

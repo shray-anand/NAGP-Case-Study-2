@@ -1,35 +1,23 @@
+<!--
+  The error page (FR-007, FR-008): what happened and the way home, for a missing page or any other
+  failure.
+-->
 <script lang="ts">
   import { page } from '$app/state';
+  import { HTTP_STATUS } from '#lib/core/constants.ts';
+  import { commonMessages as m } from '#lib/messages/common.ts';
+
+  const notFound = $derived(page.status === HTTP_STATUS.notFound);
+  const title = $derived(notFound ? m.notFoundTitle : m.errorTitle);
 </script>
 
 <svelte:head>
-  <title>{page.status === 404 ? 'Page not found' : 'Something went wrong'} · TeamPulse</title>
+  <title>{m.pageTitle(title)}</title>
 </svelte:head>
 
-<section class="error">
-  {#if page.status === 404}
-    <h1>Page not found</h1>
-    <p>There is no page at this address. It may have moved, or the link may be wrong.</p>
-  {:else}
-    <h1>Something went wrong</h1>
-    <p>The page couldn't be loaded. Try again in a moment.</p>
-  {/if}
-  <a href="/">Go to the home page</a>
-</section>
-
-<style>
-  .error h1 {
-    margin: 0 0 var(--tp-space-2);
-    font-size: var(--tp-font-size-xl);
-  }
-
-  .error p {
-    margin: 0 0 var(--tp-space-6);
-    color: var(--tp-color-text-muted);
-  }
-
-  .error a {
-    color: var(--tp-color-primary);
-    font-weight: var(--tp-font-weight-bold);
-  }
-</style>
+<div class="tp-stack">
+  <tp-page-header heading={title}></tp-page-header>
+  <tp-empty-state message={notFound ? m.notFoundText : m.errorText}>
+    <a slot="action" href="/">{m.goHome}</a>
+  </tp-empty-state>
+</div>

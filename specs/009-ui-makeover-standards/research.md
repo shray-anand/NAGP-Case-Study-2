@@ -50,6 +50,16 @@ keyboard checks move into the library's spec tests. Either way, the number of be
 stays the same (SC-006); a check moved into a new library spec under the fallback is listed here
 with its old and new location, so the quickstart count can add it back.
 
+**Spike outcome (T002, 2026-12-05)**: the plan holds. A throwaway scoped component with a slotted
+native `<button>`, `{#if}` block and changing text rendered inside a Svelte page test in jsdom: Stencil
+moved the slotted nodes into the component's body, `getByRole` found the button, and Svelte's updates
+to the text, the attribute and the `{#if}` block all survived. One adjustment: `src/tests/setup.ts`
+registers only the scoped components (through their per-component `defineCustomElement`), not the
+whole library. Registering the eight shadow components made Svelte set their properties instead of
+attributes, which broke 80 existing checks that read them as contracts. The registration test runs
+in its own Vitest project without the setup file, so it still starts from an empty registry. No
+check moved to a library spec.
+
 **Alternatives**: shadow DOM with `formAssociated` and `ElementInternals` (autofill across a shadow
 root is still unreliable, and IDREFs still don't cross it); CSS classes instead of components (the
 spec asks for components, FR-014).
@@ -92,7 +102,7 @@ the wording is the app's (for example a section's unavailable text). Templates c
 ## R5. Fonts, type scale and the font file
 
 **Decision**:
-- The latin variable `woff2` (weights 400 to 700, about 35 KB) is copied from
+- The latin variable `woff2` (weights 400 to 900, 46.7 KB) is copied from
   `@fontsource-variable/schibsted-grotesk` to `dist/fonts/` by Stencil's `copy`.
 - `tokens.css` declares the `@font-face` with `font-display: swap`, plus a fallback face on local
   Arial with `size-adjust` so the swap doesn't shift the layout.
@@ -174,8 +184,13 @@ from spacing" means no white panels on the page. Measured ratios on Glacier:
 - band edge `#B06F0A`: 3.67
 - Marigold: 1.93, so the band is never the only cue
 
-Trend colour 3 darkens from `#289F9D` (2.87) to `#218A88` (3.72); the other four stay at 3.06 or
-more. Every value is in [contracts/design-tokens.md](contracts/design-tokens.md), and the
+Trend colour 3 changes from `#289F9D` (2.87 on Glacier) to `#4498A0` (3.01); the other four stay at
+3.06 or more. The first proposal, `#218A88` (3.72), failed the colour-vision check when T012 ran it:
+under simulated deuteranopia it came within 6.8 (OKLab ×100) of another series. No teal reaches 3:1
+on Glacier and also keeps the old palette's margins (23 with full colour vision, 12.9 under
+protanopia and deuteranopia); `#4498A0` gives 22.2, 13.3 and 12.2, the best of a search over every
+hue. The check's thresholds are therefore 22 and 12, and marker shapes and legend labels still tell
+the series apart. Every value is in [contracts/design-tokens.md](contracts/design-tokens.md), and the
 library's contrast test is the gate (FR-016). It also re-runs the colour-vision separation check for
 the changed trend colour.
 

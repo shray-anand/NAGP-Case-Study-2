@@ -31,7 +31,7 @@ are the plan's; `contrast.test.ts` is the gate and may move a value, never remov
 | `--tp-color-status-active` / `-text` | `#E0E8F5` / `#1F3F80` | status |
 | `--tp-color-status-completed` / `-text` | `#ECE6F7` / `#4B2A91` | status |
 | `--tp-color-status-archived` / `-text` | `#E6E8EB` / `#474B52` | status |
-| `--tp-color-trend-1` to `-5` | `#D56F2C`, `#2856DC`, `#218A88`, `#AE047C`, `#495B0D` | graphic; only `-3` changes (R9) |
+| `--tp-color-trend-1` to `-5` | `#D56F2C`, `#2856DC`, `#4498A0`, `#AE047C`, `#495B0D` | graphic; only `-3` changes (R9) |
 | `--tp-color-trend-grid`, `-axis-text`, `-withheld` | `#D9E1E8`, `#4B5671`, `#6B7480` | decorative, text, graphic |
 
 ## Type
@@ -53,6 +53,8 @@ are the plan's; `contrast.test.ts` is the gate and may move a value, never remov
 | `--tp-size-ring-*` | unchanged |
 | `--tp-size-ribbon-day` **new** / `-ribbon-mark` **new** | `44px` (touch target) / `20px` |
 | `--tp-size-page-max` **new** / `-nav-collapse` **new** | `72rem` / `40rem` (for reference; media queries repeat the literal, R7 exempts `@media`) |
+| `--tp-size-focus-ring` **new** / `-hairline` **new** | `2px` / `1px` (focus outline and offset; borders and dividers) |
+| `--tp-size-trend-line` **new** / `-trend-marker-outline` **new** | `2px` / `1.5px` (tp-trend-chart's series lines; the surface ring around its markers) |
 | `--tp-radius-sm` / `-md` / `-full` | `2px` / `6px` / `9999px` |
 | `--tp-elevation-1` / `-2` | dialog and menu only; Ink-tinted |
 | `--tp-motion-duration-short` / `-medium` **new** | `120ms` / `200ms`; both `0ms` under `prefers-reduced-motion: reduce` |
@@ -63,5 +65,6 @@ are the plan's; `contrast.test.ts` is the gate and may move a value, never remov
 
 Every text token on `surface` and `surface-raised` at 4.5:1; every graphic token and the focus ring
 at 3:1; each status text on its background at 4.5:1; `on-primary` on `primary`; text and muted on
-`leaderboard-own-team`; `streak-band-edge` on `surface` at 3:1. The trend colours keep the existing
-colour-vision separation check. `streak-band` and `border` are decorative and exempt.
+`leaderboard-own-team`; `streak-band-edge` on `surface` at 3:1. The trend colours keep a colour-vision
+separation check: every pair at least 22 apart in OKLab (×100) with full colour vision and 12 under
+simulated protanopia and deuteranopia (R9). `streak-band` and `border` are decorative and exempt.

@@ -4,9 +4,9 @@
 
 ```text
 lib/
-├── core/              errors.ts (toMessage), area.svelte.ts (AsyncArea), dates.ts, return-to.ts,
+├── core/              errors.ts (ApiProblem, toMessage), area.svelte.ts (Area, an AsyncArea), dates.ts, return-to.ts,
 │                      constants.ts, types.ts (AreaState)
-├── api/               http.ts (request, ApiProblem), constants.ts (paths), types.ts (schema aliases),
+├── api/               http.ts (request), constants.ts (paths), types.ts (schema aliases),
 │                      identity.ts, habit.ts, tracking.ts, challenge.ts, insight.ts
 ├── session/           session.svelte.ts, claims.ts, constants.ts, types.ts
 ├── navigation/        links.ts, constants.ts, types.ts

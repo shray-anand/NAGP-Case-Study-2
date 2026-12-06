@@ -1,16 +1,17 @@
 // tp-streak behaviour (specs/004-event-pipeline-streaks contracts/ui-components.md).
 import { describe, expect, h, it, render } from '@stencil/vitest';
-import type { StreakState } from './tp-streak';
+import type { StreakState } from './types';
 
 async function streak(props: { current?: number; longest?: number; state?: string }) {
   // Unknown states are passed on purpose, to check the fallback.
-  const { root } = await render(<tp-streak current={props.current} longest={props.longest} state={props.state as StreakState} />);
+  const { root } = await render(
+    <tp-streak current={props.current} longest={props.longest} state={props.state as StreakState} />,
+  );
   return (root as HTMLElement).shadowRoot!.querySelector('.streak') as HTMLElement;
 }
 
 /** The visible words, without the decorative separator. */
-const words = (el: HTMLElement) =>
-  [...el.querySelectorAll('.text, .best')].map((part) => part.textContent ?? '');
+const words = (el: HTMLElement) => [...el.querySelectorAll('.text, .best')].map((part) => part.textContent ?? '');
 
 describe('tp-streak rendering', () => {
   it('shows "No streak yet" when the longest streak is 0', async () => {
@@ -48,10 +49,10 @@ describe('tp-streak rendering', () => {
   });
 
   it.each([
-    [-3, -1],
-    [2.5, 0.5],
-    [Number.NaN, Number.NaN],
-  ])('renders current %d and longest %d as 0', async (current, longest) => {
+    { current: -3, longest: -1 },
+    { current: 2.5, longest: 0.5 },
+    { current: Number.NaN, longest: Number.NaN },
+  ])('renders current $current and longest $longest as 0', async ({ current, longest }) => {
     const el = await streak({ current, longest });
     expect(words(el)).toEqual(['No streak yet']);
   });

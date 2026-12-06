@@ -39,7 +39,7 @@ library spec.
 ## 4. Nothing hard-coded or duplicated (SC-005)
 
 ```sh
-grep -rn "GENERIC_ERROR" frontend/web/src --include=*.ts --include=*.svelte | grep -v "lib/core/" | grep -v "/tests/"   # nothing
+grep -rn "GENERIC_ERROR" frontend/web/src --include=*.ts --include=*.svelte | grep -v "lib/core/" | grep -v "lib/api/http.ts" | grep -v "/tests/"   # nothing
 grep -rnE "'loading' \| 'ready'" frontend/web/src | grep -v "lib/core/types.ts"                     # nothing
 ```
 

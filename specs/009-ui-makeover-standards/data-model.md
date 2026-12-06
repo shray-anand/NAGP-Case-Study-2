@@ -23,7 +23,11 @@ unit-tested, including a run that started before the window and a habit created 
 the visible behaviour is unchanged.
 
 `AsyncArea<T>`: `state`, `value: T | null`, `message: string | null`, and
-`run(load: () => Promise<T>, isEmpty?: (value: T) => boolean)`.
+`run(load: () => Promise<T>, isEmpty?: (value: T) => boolean, describe?: (error: unknown) => string)`.
+`describe` defaults to `toMessage`; analytics passes its own to show the forbidden text. `Area<T>`
+in `area.svelte.ts` implements it and adds `replace(value)`, for a value an action changed. Only the
+latest run's result is kept. `ApiProblem` lives beside `toMessage` in `core/errors.ts`, so every
+error-to-text rule is in one module (FR-024).
 
 ```text
 loading ──ok, isEmpty──▶ empty

@@ -1,7 +1,7 @@
 // The route guards (FR-031, research R11). They are a convenience: the services enforce access.
 import { isRedirect } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { session } from '#lib/session.svelte.ts';
+import { session } from '#lib/session/session.svelte.ts';
 import { load as appGuard } from '../routes/(app)/+layout';
 import { load as adminGuard } from '../routes/(app)/admin/+layout';
 import { load as publicGuard } from '../routes/(public)/+layout';

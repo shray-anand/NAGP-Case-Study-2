@@ -5,25 +5,33 @@
  * It contains typing information for all components that exist in this project.
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
-import { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/tp-habit-card";
-import { LeaderboardResults, LeaderboardRow, LeaderboardState } from "./components/tp-leaderboard/tp-leaderboard";
-import { ProgressCardState } from "./components/tp-progress-card/tp-progress-card";
-import { ProgressRingSize } from "./components/tp-progress-ring/tp-progress-ring";
-import { BadgeStatus } from "./components/tp-status-badge/tp-status-badge";
-import { StreakState } from "./components/tp-streak/tp-streak";
-import { TrendChartKind, TrendChartState, TrendSeries, TrendUnit } from "./components/tp-trend-chart/tp-trend-chart";
-export { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/tp-habit-card";
-export { LeaderboardResults, LeaderboardRow, LeaderboardState } from "./components/tp-leaderboard/tp-leaderboard";
-export { ProgressCardState } from "./components/tp-progress-card/tp-progress-card";
-export { ProgressRingSize } from "./components/tp-progress-ring/tp-progress-ring";
-export { BadgeStatus } from "./components/tp-status-badge/tp-status-badge";
-export { StreakState } from "./components/tp-streak/tp-streak";
-export { TrendChartKind, TrendChartState, TrendSeries, TrendUnit } from "./components/tp-trend-chart/tp-trend-chart";
+import { ButtonSize, ButtonVariant } from "./components/tp-button/types";
+import { DialogTone } from "./components/tp-confirm-dialog/types";
+import { FormColumns, FormError } from "./components/tp-form-layout/types";
+import { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/types";
+import { LeaderboardResults, LeaderboardRow, LeaderboardState } from "./components/tp-leaderboard/types";
+import { ProgressCardState } from "./components/tp-progress-card/types";
+import { ProgressRingSize } from "./components/tp-progress-ring/types";
+import { SectionLevel, SectionState } from "./components/tp-section/types";
+import { BadgeStatus } from "./components/tp-status-badge/types";
+import { StreakState } from "./components/tp-streak/types";
+import { TrendChartKind, TrendChartState, TrendSeries, TrendUnit } from "./components/tp-trend-chart/types";
+import { RibbonDay, RibbonLogDetail, RibbonSelectDetail, RibbonStatusLabels } from "./components/tp-week-ribbon/types";
+export { ButtonSize, ButtonVariant } from "./components/tp-button/types";
+export { DialogTone } from "./components/tp-confirm-dialog/types";
+export { FormColumns, FormError } from "./components/tp-form-layout/types";
+export { HabitCardStatus, HabitCardVisibility } from "./components/tp-habit-card/types";
+export { LeaderboardResults, LeaderboardRow, LeaderboardState } from "./components/tp-leaderboard/types";
+export { ProgressCardState } from "./components/tp-progress-card/types";
+export { ProgressRingSize } from "./components/tp-progress-ring/types";
+export { SectionLevel, SectionState } from "./components/tp-section/types";
+export { BadgeStatus } from "./components/tp-status-badge/types";
+export { StreakState } from "./components/tp-streak/types";
+export { TrendChartKind, TrendChartState, TrendSeries, TrendUnit } from "./components/tp-trend-chart/types";
+export { RibbonDay, RibbonLogDetail, RibbonSelectDetail, RibbonStatusLabels } from "./components/tp-week-ribbon/types";
 export namespace Components {
     /**
-     * One badge in a member's collection (specs/005-challenges-leaderboards-badges
-     * contracts/ui-components.md): earned with its date, or not earned yet. The two states differ in
-     * their words, not just their colours. Name and description are rendered as text.
+     * A badge and whether the member has earned it.
      */
     interface TpBadge {
         /**
@@ -40,10 +48,122 @@ export namespace Components {
         "name": string;
     }
     /**
-     * One habit: its name, activity type, visibility and status, with a slot for actions such as the
-     * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
-     * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
-     * description, takes a tp-streak and collapses when empty (specs/004-event-pipeline-streaks).
+     * One action, in one of four variants and two sizes.
+     */
+    interface TpButton {
+        /**
+          * `sm` for actions inside a row.
+          * @default 'md'
+         */
+        "size": ButtonSize;
+        /**
+          * How much the action stands out.
+          * @default 'secondary'
+         */
+        "variant": ButtonVariant;
+    }
+    /**
+     * A modal question with confirm and cancel.
+     */
+    interface TpConfirmDialog {
+        /**
+          * The cancel button's text.
+          * @default confirmDialogMessages.cancel
+         */
+        "cancelLabel": string;
+        /**
+          * The confirm button's text, naming the action.
+          * @default confirmDialogMessages.confirm
+         */
+        "confirmLabel": string;
+        /**
+          * The question, rendered as the dialog's `h2`.
+         */
+        "heading": string;
+        /**
+          * What happens on confirm.
+         */
+        "message": string;
+        /**
+          * Whether the dialog shows. The dialog sets it back to false when it closes.
+          * @default false
+         */
+        "open": boolean;
+        /**
+          * `danger` styles the confirm button as destructive.
+          * @default 'default'
+         */
+        "tone": DialogTone;
+    }
+    /**
+     * An empty area's message and next step.
+     */
+    interface TpEmptyState {
+        /**
+          * Why the area is empty, in one or two sentences.
+         */
+        "message": string;
+    }
+    /**
+     * A labelled control with its hint and error.
+     */
+    interface TpFormField {
+        /**
+          * The slotted control's `id`.
+         */
+        "controlId": string;
+        /**
+          * The field's error; linked to the control, which is then marked invalid.
+          * @default null
+         */
+        "error": string | null;
+        /**
+          * Help shown under the label; linked to the control.
+          * @default null
+         */
+        "hint": string | null;
+        /**
+          * The visible label, rendered as `<label for={controlId}>`.
+         */
+        "label": string;
+        /**
+          * Adds the visible "required" text.
+          * @default false
+         */
+        "required": boolean;
+        /**
+          * The text shown for a required field.
+          * @default formFieldMessages.required
+         */
+        "requiredText": string;
+    }
+    /**
+     * A form's fields, their summary of errors and the actions.
+     */
+    interface TpFormLayout {
+        /**
+          * One or two columns of fields.
+          * @default 1
+         */
+        "columns": FormColumns;
+        /**
+          * The fields' errors, each linked to its field. Set as a property.
+          * @default []
+         */
+        "errors": readonly FormError[];
+        /**
+          * A form-level message, such as a failed sign-in.
+          * @default null
+         */
+        "message": string | null;
+        /**
+          * The summary's heading before the list of field errors.
+          * @default formLayoutMessages.summaryTitle
+         */
+        "summaryTitle": string;
+    }
+    /**
+     * One habit, without a box: hierarchy comes from type and spacing.
      */
     interface TpHabitCard {
         /**
@@ -70,15 +190,12 @@ export namespace Components {
         "visibility": HabitCardVisibility;
     }
     /**
-     * A challenge's team standings as a table (specs/005-challenges-leaderboards-badges
-     * contracts/ui-components.md). It renders the rows it is given, in their order: the service ranks
-     * and suppresses, never this component. The viewer's team is marked with words and aria-current,
-     * so colour is never the only signal, and tied teams repeat their rank number.
+     * A challenge's standings.
      */
     interface TpLeaderboard {
         /**
           * The table caption.
-          * @default 'Team standings'
+          * @default m.caption
          */
         "caption": string;
         /**
@@ -106,9 +223,21 @@ export namespace Components {
         "state": LeaderboardState;
     }
     /**
-     * A card with a heading, a progress ring and two lines of text (specs/005-challenges-leaderboards-badges
-     * contracts/ui-components.md): a member's own progress in a challenge, or their team's standing.
-     * The value line is a polite live region, so an update after logging is announced once.
+     * A page's title block.
+     */
+    interface TpPageHeader {
+        /**
+          * The page's title, rendered as its `h1`.
+         */
+        "heading": string;
+        /**
+          * One sentence under the title; left out when empty.
+          * @default null
+         */
+        "lead": string | null;
+    }
+    /**
+     * One challenge's progress.
      */
     interface TpProgressCard {
         /**
@@ -141,8 +270,7 @@ export namespace Components {
         "valueText": string;
     }
     /**
-     * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
-     * the percentage is shown as text, and the host exposes progressbar semantics.
+     * A share of a goal, as a ring and a percentage.
      */
     interface TpProgressRing {
         /**
@@ -161,8 +289,46 @@ export namespace Components {
         "value": number;
     }
     /**
-     * A status pill for an activity day or a habit (specs/003-habits-activity-logging
-     * contracts/ui-components.md). Colours come from the --tp-color-status-* tokens.
+     * A headed area of a page in one of four states.
+     */
+    interface TpSection {
+        /**
+          * Shows the retry button when unavailable.
+          * @default false
+         */
+        "canRetry": boolean;
+        /**
+          * The section's heading.
+         */
+        "heading": string;
+        /**
+          * 2 for a page's section, 3 inside another section.
+          * @default 2
+         */
+        "level": SectionLevel;
+        /**
+          * Shown while loading.
+          * @default sectionMessages.loading
+         */
+        "loadingText": string;
+        /**
+          * The retry button's text.
+          * @default sectionMessages.retry
+         */
+        "retryLabel": string;
+        /**
+          * Which content shows.
+          * @default 'ready'
+         */
+        "state": SectionState;
+        /**
+          * Shown when the area could not load, such as the area's error message.
+          * @default sectionMessages.unavailable
+         */
+        "unavailableText": string;
+    }
+    /**
+     * A status label for an activity day or a habit. Colours come from the --tp-color-status-* tokens.
      */
     interface TpStatusBadge {
         /**
@@ -175,9 +341,7 @@ export namespace Components {
         "status": BadgeStatus;
     }
     /**
-     * A habit's current and longest streak in days (specs/004-event-pipeline-streaks
-     * contracts/ui-components.md). Every state has its own words, so colour is never the only signal,
-     * and the text sits in a polite live region so an update after logging is announced once.
+     * A habit's streak, with its best.
      */
     interface TpStreak {
         /**
@@ -197,11 +361,7 @@ export namespace Components {
         "state": StreakState;
     }
     /**
-     * One to five series over the same dates as a line chart or grouped columns (specs/006-insights-
-     * manager-view contracts/ui-components.md, research R14). It draws what it is given and never
-     * computes, suppresses or fills anything: a null value is a gap and a withheld point is a hatched
-     * band, because the service decides both (FR-026, FR-028). Series differ by colour and by marker
-     * shape, and a "Show values" table gives every figure as text (FR-027).
+     * A trend over dates.
      */
     interface TpTrendChart {
         /**
@@ -211,7 +371,7 @@ export namespace Components {
         "caption": string;
         /**
           * The `empty` state's text.
-          * @default 'Nothing to show yet.'
+          * @default m.empty
          */
         "emptyText": string;
         /**
@@ -240,16 +400,92 @@ export namespace Components {
         "unit": TrendUnit;
         /**
           * The legend entry and table text for withheld points.
-          * @default 'Not enough contributors'
+          * @default m.withheld
          */
         "withheldText": string;
     }
+    /**
+     * A habit's week, logged a day at a time.
+     */
+    interface TpWeekRibbon {
+        /**
+          * Shows the retry button with the message.
+          * @default false
+         */
+        "canRetry": boolean;
+        /**
+          * Seven days, oldest first, today last. Set as a property.
+          * @default []
+         */
+        "days": RibbonDay[];
+        /**
+          * The action row's buttons and the retry.
+          * @default messages.done
+         */
+        "doneLabel": string;
+        /**
+          * The group's name, for example the habit's name.
+         */
+        "label": string;
+        /**
+          * The outcome of the last log, shown in an alert.
+          * @default null
+         */
+        "message": string | null;
+        /**
+          * @default messages.missed
+         */
+        "missedLabel": string;
+        /**
+          * The day being logged: the action row is disabled until it settles.
+          * @default null
+         */
+        "pendingDay": string | null;
+        /**
+          * Every day shown and announced, none logged: an archived habit (FR-011).
+          * @default false
+         */
+        "readOnly": boolean;
+        /**
+          * @default messages.retry
+         */
+        "retryLabel": string;
+        /**
+          * The day Done and Missed log; null selects today.
+          * @default null
+         */
+        "selectedDay": string | null;
+        /**
+          * Each status's words in a day's announcement. Set as a property.
+          * @default messages.statuses
+         */
+        "statusLabels": RibbonStatusLabels;
+        /**
+          * Notes added to a day's announcement.
+          * @default messages.today
+         */
+        "todayLabel": string;
+        /**
+          * @default messages.unavailable
+         */
+        "unavailableLabel": string;
+    }
+}
+export interface TpConfirmDialogCustomEvent<T> extends CustomEvent<T> {
+    detail: T;
+    target: HTMLTpConfirmDialogElement;
+}
+export interface TpSectionCustomEvent<T> extends CustomEvent<T> {
+    detail: T;
+    target: HTMLTpSectionElement;
+}
+export interface TpWeekRibbonCustomEvent<T> extends CustomEvent<T> {
+    detail: T;
+    target: HTMLTpWeekRibbonElement;
 }
 declare global {
     /**
-     * One badge in a member's collection (specs/005-challenges-leaderboards-badges
-     * contracts/ui-components.md): earned with its date, or not earned yet. The two states differ in
-     * their words, not just their colours. Name and description are rendered as text.
+     * A badge and whether the member has earned it.
      */
     interface HTMLTpBadgeElement extends Components.TpBadge, HTMLStencilElement {
     }
@@ -258,10 +494,64 @@ declare global {
         new (): HTMLTpBadgeElement;
     };
     /**
-     * One habit: its name, activity type, visibility and status, with a slot for actions such as the
-     * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
-     * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
-     * description, takes a tp-streak and collapses when empty (specs/004-event-pipeline-streaks).
+     * One action, in one of four variants and two sizes.
+     */
+    interface HTMLTpButtonElement extends Components.TpButton, HTMLStencilElement {
+    }
+    var HTMLTpButtonElement: {
+        prototype: HTMLTpButtonElement;
+        new (): HTMLTpButtonElement;
+    };
+    interface HTMLTpConfirmDialogElementEventMap {
+        "tpConfirm": void;
+        "tpCancel": void;
+    }
+    /**
+     * A modal question with confirm and cancel.
+     */
+    interface HTMLTpConfirmDialogElement extends Components.TpConfirmDialog, HTMLStencilElement {
+        addEventListener<K extends keyof HTMLTpConfirmDialogElementEventMap>(type: K, listener: (this: HTMLTpConfirmDialogElement, ev: TpConfirmDialogCustomEvent<HTMLTpConfirmDialogElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLTpConfirmDialogElementEventMap>(type: K, listener: (this: HTMLTpConfirmDialogElement, ev: TpConfirmDialogCustomEvent<HTMLTpConfirmDialogElementEventMap[K]>) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
+    }
+    var HTMLTpConfirmDialogElement: {
+        prototype: HTMLTpConfirmDialogElement;
+        new (): HTMLTpConfirmDialogElement;
+    };
+    /**
+     * An empty area's message and next step.
+     */
+    interface HTMLTpEmptyStateElement extends Components.TpEmptyState, HTMLStencilElement {
+    }
+    var HTMLTpEmptyStateElement: {
+        prototype: HTMLTpEmptyStateElement;
+        new (): HTMLTpEmptyStateElement;
+    };
+    /**
+     * A labelled control with its hint and error.
+     */
+    interface HTMLTpFormFieldElement extends Components.TpFormField, HTMLStencilElement {
+    }
+    var HTMLTpFormFieldElement: {
+        prototype: HTMLTpFormFieldElement;
+        new (): HTMLTpFormFieldElement;
+    };
+    /**
+     * A form's fields, their summary of errors and the actions.
+     */
+    interface HTMLTpFormLayoutElement extends Components.TpFormLayout, HTMLStencilElement {
+    }
+    var HTMLTpFormLayoutElement: {
+        prototype: HTMLTpFormLayoutElement;
+        new (): HTMLTpFormLayoutElement;
+    };
+    /**
+     * One habit, without a box: hierarchy comes from type and spacing.
      */
     interface HTMLTpHabitCardElement extends Components.TpHabitCard, HTMLStencilElement {
     }
@@ -270,10 +560,7 @@ declare global {
         new (): HTMLTpHabitCardElement;
     };
     /**
-     * A challenge's team standings as a table (specs/005-challenges-leaderboards-badges
-     * contracts/ui-components.md). It renders the rows it is given, in their order: the service ranks
-     * and suppresses, never this component. The viewer's team is marked with words and aria-current,
-     * so colour is never the only signal, and tied teams repeat their rank number.
+     * A challenge's standings.
      */
     interface HTMLTpLeaderboardElement extends Components.TpLeaderboard, HTMLStencilElement {
     }
@@ -282,9 +569,16 @@ declare global {
         new (): HTMLTpLeaderboardElement;
     };
     /**
-     * A card with a heading, a progress ring and two lines of text (specs/005-challenges-leaderboards-badges
-     * contracts/ui-components.md): a member's own progress in a challenge, or their team's standing.
-     * The value line is a polite live region, so an update after logging is announced once.
+     * A page's title block.
+     */
+    interface HTMLTpPageHeaderElement extends Components.TpPageHeader, HTMLStencilElement {
+    }
+    var HTMLTpPageHeaderElement: {
+        prototype: HTMLTpPageHeaderElement;
+        new (): HTMLTpPageHeaderElement;
+    };
+    /**
+     * One challenge's progress.
      */
     interface HTMLTpProgressCardElement extends Components.TpProgressCard, HTMLStencilElement {
     }
@@ -293,8 +587,7 @@ declare global {
         new (): HTMLTpProgressCardElement;
     };
     /**
-     * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
-     * the percentage is shown as text, and the host exposes progressbar semantics.
+     * A share of a goal, as a ring and a percentage.
      */
     interface HTMLTpProgressRingElement extends Components.TpProgressRing, HTMLStencilElement {
     }
@@ -302,9 +595,28 @@ declare global {
         prototype: HTMLTpProgressRingElement;
         new (): HTMLTpProgressRingElement;
     };
+    interface HTMLTpSectionElementEventMap {
+        "tpRetry": void;
+    }
     /**
-     * A status pill for an activity day or a habit (specs/003-habits-activity-logging
-     * contracts/ui-components.md). Colours come from the --tp-color-status-* tokens.
+     * A headed area of a page in one of four states.
+     */
+    interface HTMLTpSectionElement extends Components.TpSection, HTMLStencilElement {
+        addEventListener<K extends keyof HTMLTpSectionElementEventMap>(type: K, listener: (this: HTMLTpSectionElement, ev: TpSectionCustomEvent<HTMLTpSectionElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLTpSectionElementEventMap>(type: K, listener: (this: HTMLTpSectionElement, ev: TpSectionCustomEvent<HTMLTpSectionElementEventMap[K]>) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
+    }
+    var HTMLTpSectionElement: {
+        prototype: HTMLTpSectionElement;
+        new (): HTMLTpSectionElement;
+    };
+    /**
+     * A status label for an activity day or a habit. Colours come from the --tp-color-status-* tokens.
      */
     interface HTMLTpStatusBadgeElement extends Components.TpStatusBadge, HTMLStencilElement {
     }
@@ -313,9 +625,7 @@ declare global {
         new (): HTMLTpStatusBadgeElement;
     };
     /**
-     * A habit's current and longest streak in days (specs/004-event-pipeline-streaks
-     * contracts/ui-components.md). Every state has its own words, so colour is never the only signal,
-     * and the text sits in a polite live region so an update after logging is announced once.
+     * A habit's streak, with its best.
      */
     interface HTMLTpStreakElement extends Components.TpStreak, HTMLStencilElement {
     }
@@ -324,11 +634,7 @@ declare global {
         new (): HTMLTpStreakElement;
     };
     /**
-     * One to five series over the same dates as a line chart or grouped columns (specs/006-insights-
-     * manager-view contracts/ui-components.md, research R14). It draws what it is given and never
-     * computes, suppresses or fills anything: a null value is a gap and a withheld point is a hatched
-     * band, because the service decides both (FR-026, FR-028). Series differ by colour and by marker
-     * shape, and a "Show values" table gives every figure as text (FR-027).
+     * A trend over dates.
      */
     interface HTMLTpTrendChartElement extends Components.TpTrendChart, HTMLStencilElement {
     }
@@ -336,24 +642,52 @@ declare global {
         prototype: HTMLTpTrendChartElement;
         new (): HTMLTpTrendChartElement;
     };
+    interface HTMLTpWeekRibbonElementEventMap {
+        "tpLog": RibbonLogDetail;
+        "tpRetry": void;
+        "tpSelectDay": RibbonSelectDetail;
+    }
+    /**
+     * A habit's week, logged a day at a time.
+     */
+    interface HTMLTpWeekRibbonElement extends Components.TpWeekRibbon, HTMLStencilElement {
+        addEventListener<K extends keyof HTMLTpWeekRibbonElementEventMap>(type: K, listener: (this: HTMLTpWeekRibbonElement, ev: TpWeekRibbonCustomEvent<HTMLTpWeekRibbonElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | AddEventListenerOptions): void;
+        addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLTpWeekRibbonElementEventMap>(type: K, listener: (this: HTMLTpWeekRibbonElement, ev: TpWeekRibbonCustomEvent<HTMLTpWeekRibbonElementEventMap[K]>) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof DocumentEventMap>(type: K, listener: (this: Document, ev: DocumentEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener<K extends keyof HTMLElementEventMap>(type: K, listener: (this: HTMLElement, ev: HTMLElementEventMap[K]) => any, options?: boolean | EventListenerOptions): void;
+        removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
+    }
+    var HTMLTpWeekRibbonElement: {
+        prototype: HTMLTpWeekRibbonElement;
+        new (): HTMLTpWeekRibbonElement;
+    };
     interface HTMLElementTagNameMap {
         "tp-badge": HTMLTpBadgeElement;
+        "tp-button": HTMLTpButtonElement;
+        "tp-confirm-dialog": HTMLTpConfirmDialogElement;
+        "tp-empty-state": HTMLTpEmptyStateElement;
+        "tp-form-field": HTMLTpFormFieldElement;
+        "tp-form-layout": HTMLTpFormLayoutElement;
         "tp-habit-card": HTMLTpHabitCardElement;
         "tp-leaderboard": HTMLTpLeaderboardElement;
+        "tp-page-header": HTMLTpPageHeaderElement;
         "tp-progress-card": HTMLTpProgressCardElement;
         "tp-progress-ring": HTMLTpProgressRingElement;
+        "tp-section": HTMLTpSectionElement;
         "tp-status-badge": HTMLTpStatusBadgeElement;
         "tp-streak": HTMLTpStreakElement;
         "tp-trend-chart": HTMLTpTrendChartElement;
+        "tp-week-ribbon": HTMLTpWeekRibbonElement;
     }
 }
 declare namespace LocalJSX {
     type OneOf<K extends string, PropT, AttrT = PropT> = { [P in K]: PropT } & { [P in `attr:${K}`]?: never } | { [P in `attr:${K}`]: AttrT } & { [P in K]?: never };
 
     /**
-     * One badge in a member's collection (specs/005-challenges-leaderboards-badges
-     * contracts/ui-components.md): earned with its date, or not earned yet. The two states differ in
-     * their words, not just their colours. Name and description are rendered as text.
+     * A badge and whether the member has earned it.
      */
     interface TpBadge {
         /**
@@ -370,10 +704,130 @@ declare namespace LocalJSX {
         "name": string;
     }
     /**
-     * One habit: its name, activity type, visibility and status, with a slot for actions such as the
-     * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
-     * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
-     * description, takes a tp-streak and collapses when empty (specs/004-event-pipeline-streaks).
+     * One action, in one of four variants and two sizes.
+     */
+    interface TpButton {
+        /**
+          * `sm` for actions inside a row.
+          * @default 'md'
+         */
+        "size"?: ButtonSize;
+        /**
+          * How much the action stands out.
+          * @default 'secondary'
+         */
+        "variant"?: ButtonVariant;
+    }
+    /**
+     * A modal question with confirm and cancel.
+     */
+    interface TpConfirmDialog {
+        /**
+          * The cancel button's text.
+          * @default confirmDialogMessages.cancel
+         */
+        "cancelLabel"?: string;
+        /**
+          * The confirm button's text, naming the action.
+          * @default confirmDialogMessages.confirm
+         */
+        "confirmLabel"?: string;
+        /**
+          * The question, rendered as the dialog's `h2`.
+         */
+        "heading": string;
+        /**
+          * What happens on confirm.
+         */
+        "message": string;
+        /**
+          * The member cancelled, by the button, Escape or the backdrop.
+         */
+        "onTpCancel"?: (event: TpConfirmDialogCustomEvent<void>) => void;
+        /**
+          * The member confirmed.
+         */
+        "onTpConfirm"?: (event: TpConfirmDialogCustomEvent<void>) => void;
+        /**
+          * Whether the dialog shows. The dialog sets it back to false when it closes.
+          * @default false
+         */
+        "open"?: boolean;
+        /**
+          * `danger` styles the confirm button as destructive.
+          * @default 'default'
+         */
+        "tone"?: DialogTone;
+    }
+    /**
+     * An empty area's message and next step.
+     */
+    interface TpEmptyState {
+        /**
+          * Why the area is empty, in one or two sentences.
+         */
+        "message": string;
+    }
+    /**
+     * A labelled control with its hint and error.
+     */
+    interface TpFormField {
+        /**
+          * The slotted control's `id`.
+         */
+        "controlId": string;
+        /**
+          * The field's error; linked to the control, which is then marked invalid.
+          * @default null
+         */
+        "error"?: string | null;
+        /**
+          * Help shown under the label; linked to the control.
+          * @default null
+         */
+        "hint"?: string | null;
+        /**
+          * The visible label, rendered as `<label for={controlId}>`.
+         */
+        "label": string;
+        /**
+          * Adds the visible "required" text.
+          * @default false
+         */
+        "required"?: boolean;
+        /**
+          * The text shown for a required field.
+          * @default formFieldMessages.required
+         */
+        "requiredText"?: string;
+    }
+    /**
+     * A form's fields, their summary of errors and the actions.
+     */
+    interface TpFormLayout {
+        /**
+          * One or two columns of fields.
+          * @default 1
+         */
+        "columns"?: FormColumns;
+        /**
+          * The fields' errors, each linked to its field. Set as a property.
+          * @default []
+         */
+        "errors"?: readonly FormError[];
+        /**
+          * A form-level message, such as a failed sign-in.
+          * @default null
+         */
+        "message"?: string | null;
+        /**
+          * The summary's heading before the list of field errors.
+          * @default formLayoutMessages.summaryTitle
+         */
+        "summaryTitle"?: string;
+    }
+    /**
+     * One habit, without a box: hierarchy comes from type and spacing.
      */
     interface TpHabitCard {
         /**
@@ -400,15 +854,12 @@ declare namespace LocalJSX {
         "visibility"?: HabitCardVisibility;
     }
     /**
-     * A challenge's team standings as a table (specs/005-challenges-leaderboards-badges
-     * contracts/ui-components.md). It renders the rows it is given, in their order: the service ranks
-     * and suppresses, never this component. The viewer's team is marked with words and aria-current,
-     * so colour is never the only signal, and tied teams repeat their rank number.
+     * A challenge's standings.
      */
     interface TpLeaderboard {
         /**
           * The table caption.
-          * @default 'Team standings'
+          * @default m.caption
          */
         "caption"?: string;
         /**
@@ -436,9 +887,21 @@ declare namespace LocalJSX {
         "state"?: LeaderboardState;
     }
     /**
-     * A card with a heading, a progress ring and two lines of text (specs/005-challenges-leaderboards-badges
-     * contracts/ui-components.md): a member's own progress in a challenge, or their team's standing.
-     * The value line is a polite live region, so an update after logging is announced once.
+     * A page's title block.
+     */
+    interface TpPageHeader {
+        /**
+          * The page's title, rendered as its `h1`.
+         */
+        "heading": string;
+        /**
+          * One sentence under the title; left out when empty.
+          * @default null
+         */
+        "lead"?: string | null;
+    }
+    /**
+     * One challenge's progress.
      */
     interface TpProgressCard {
         /**
@@ -471,8 +934,7 @@ declare namespace LocalJSX {
         "valueText"?: string;
     }
     /**
-     * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
-     * the percentage is shown as text, and the host exposes progressbar semantics.
+     * A share of a goal, as a ring and a percentage.
      */
     interface TpProgressRing {
         /**
@@ -491,8 +953,50 @@ declare namespace LocalJSX {
         "value"?: number;
     }
     /**
-     * A status pill for an activity day or a habit (specs/003-habits-activity-logging
-     * contracts/ui-components.md). Colours come from the --tp-color-status-* tokens.
+     * A headed area of a page in one of four states.
+     */
+    interface TpSection {
+        /**
+          * Shows the retry button when unavailable.
+          * @default false
+         */
+        "canRetry"?: boolean;
+        /**
+          * The section's heading.
+         */
+        "heading": string;
+        /**
+          * 2 for a page's section, 3 inside another section.
+          * @default 2
+         */
+        "level"?: SectionLevel;
+        /**
+          * Shown while loading.
+          * @default sectionMessages.loading
+         */
+        "loadingText"?: string;
+        /**
+          * The member asked to load the area again.
+         */
+        "onTpRetry"?: (event: TpSectionCustomEvent<void>) => void;
+        /**
+          * The retry button's text.
+          * @default sectionMessages.retry
+         */
+        "retryLabel"?: string;
+        /**
+          * Which content shows.
+          * @default 'ready'
+         */
+        "state"?: SectionState;
+        /**
+          * Shown when the area could not load, such as the area's error message.
+          * @default sectionMessages.unavailable
+         */
+        "unavailableText"?: string;
+    }
+    /**
+     * A status label for an activity day or a habit. Colours come from the --tp-color-status-* tokens.
      */
     interface TpStatusBadge {
         /**
@@ -505,9 +1009,7 @@ declare namespace LocalJSX {
         "status": BadgeStatus;
     }
     /**
-     * A habit's current and longest streak in days (specs/004-event-pipeline-streaks
-     * contracts/ui-components.md). Every state has its own words, so colour is never the only signal,
-     * and the text sits in a polite live region so an update after logging is announced once.
+     * A habit's streak, with its best.
      */
     interface TpStreak {
         /**
@@ -527,11 +1029,7 @@ declare namespace LocalJSX {
         "state"?: StreakState;
     }
     /**
-     * One to five series over the same dates as a line chart or grouped columns (specs/006-insights-
-     * manager-view contracts/ui-components.md, research R14). It draws what it is given and never
-     * computes, suppresses or fills anything: a null value is a gap and a withheld point is a hatched
-     * band, because the service decides both (FR-026, FR-028). Series differ by colour and by marker
-     * shape, and a "Show values" table gives every figure as text (FR-027).
+     * A trend over dates.
      */
     interface TpTrendChart {
         /**
@@ -541,7 +1039,7 @@ declare namespace LocalJSX {
         "caption"?: string;
         /**
           * The `empty` state's text.
-          * @default 'Nothing to show yet.'
+          * @default m.empty
          */
         "emptyText"?: string;
         /**
@@ -570,15 +1068,121 @@ declare namespace LocalJSX {
         "unit"?: TrendUnit;
         /**
           * The legend entry and table text for withheld points.
-          * @default 'Not enough contributors'
+          * @default m.withheld
          */
         "withheldText"?: string;
+    }
+    /**
+     * A habit's week, logged a day at a time.
+     */
+    interface TpWeekRibbon {
+        /**
+          * Shows the retry button with the message.
+          * @default false
+         */
+        "canRetry"?: boolean;
+        /**
+          * Seven days, oldest first, today last. Set as a property.
+          * @default []
+         */
+        "days"?: RibbonDay[];
+        /**
+          * The action row's buttons and the retry.
+          * @default messages.done
+         */
+        "doneLabel"?: string;
+        /**
+          * The group's name, for example the habit's name.
+         */
+        "label": string;
+        /**
+          * The outcome of the last log, shown in an alert.
+          * @default null
+         */
+        "message"?: string | null;
+        /**
+          * @default messages.missed
+         */
+        "missedLabel"?: string;
+        /**
+          * The member logged the selected day.
+         */
+        "onTpLog"?: (event: TpWeekRibbonCustomEvent<RibbonLogDetail>) => void;
+        /**
+          * The member asked to repeat the last log.
+         */
+        "onTpRetry"?: (event: TpWeekRibbonCustomEvent<void>) => void;
+        /**
+          * The member selected a day.
+         */
+        "onTpSelectDay"?: (event: TpWeekRibbonCustomEvent<RibbonSelectDetail>) => void;
+        /**
+          * The day being logged: the action row is disabled until it settles.
+          * @default null
+         */
+        "pendingDay"?: string | null;
+        /**
+          * Every day shown and announced, none logged: an archived habit (FR-011).
+          * @default false
+         */
+        "readOnly"?: boolean;
+        /**
+          * @default messages.retry
+         */
+        "retryLabel"?: string;
+        /**
+          * The day Done and Missed log; null selects today.
+          * @default null
+         */
+        "selectedDay"?: string | null;
+        /**
+          * Each status's words in a day's announcement. Set as a property.
+          * @default messages.statuses
+         */
+        "statusLabels"?: RibbonStatusLabels;
+        /**
+          * Notes added to a day's announcement.
+          * @default messages.today
+         */
+        "todayLabel"?: string;
+        /**
+          * @default messages.unavailable
+         */
+        "unavailableLabel"?: string;
     }
 
     interface TpBadgeAttributes {
         "name": string;
         "description": string;
         "earnedOn": string;
+    }
+    interface TpButtonAttributes {
+        "variant": ButtonVariant;
+        "size": ButtonSize;
+    }
+    interface TpConfirmDialogAttributes {
+        "open": boolean;
+        "heading": string;
+        "message": string;
+        "confirmLabel": string;
+        "cancelLabel": string;
+        "tone": DialogTone;
+    }
+    interface TpEmptyStateAttributes {
+        "message": string;
+    }
+    interface TpFormFieldAttributes {
+        "label": string;
+        "controlId": string;
+        "hint": string | null;
+        "error": string | null;
+        "required": boolean;
+        "requiredText": string;
+    }
+    interface TpFormLayoutAttributes {
+        "columns": FormColumns;
+        "message": string | null;
+        "summaryTitle": string;
     }
     interface TpHabitCardAttributes {
         "heading": string;
@@ -594,6 +1198,10 @@ declare namespace LocalJSX {
         "state": LeaderboardState;
         "caption": string;
     }
+    interface TpPageHeaderAttributes {
+        "heading": string;
+        "lead": string | null;
+    }
     interface TpProgressCardAttributes {
         "heading": string;
         "value": number;
@@ -606,6 +1214,15 @@ declare namespace LocalJSX {
         "value": number;
         "label": string;
         "size": ProgressRingSize;
+    }
+    interface TpSectionAttributes {
+        "heading": string;
+        "level": SectionLevel;
+        "state": SectionState;
+        "loadingText": string;
+        "unavailableText": string;
+        "canRetry": boolean;
+        "retryLabel": string;
     }
     interface TpStatusBadgeAttributes {
         "status": BadgeStatus;
@@ -625,16 +1242,37 @@ declare namespace LocalJSX {
         "emptyText": string;
         "withheldText": string;
     }
+    interface TpWeekRibbonAttributes {
+        "selectedDay": string | null;
+        "pendingDay": string | null;
+        "message": string | null;
+        "canRetry": boolean;
+        "readOnly": boolean;
+        "label": string;
+        "doneLabel": string;
+        "missedLabel": string;
+        "retryLabel": string;
+        "todayLabel": string;
+        "unavailableLabel": string;
+    }
 
     interface IntrinsicElements {
         "tp-badge": Omit<TpBadge, keyof TpBadgeAttributes> & { [K in keyof TpBadge & keyof TpBadgeAttributes]?: TpBadge[K] } & { [K in keyof TpBadge & keyof TpBadgeAttributes as `attr:${K}`]?: TpBadgeAttributes[K] } & { [K in keyof TpBadge & keyof TpBadgeAttributes as `prop:${K}`]?: TpBadge[K] } & OneOf<"name", TpBadge["name"], TpBadgeAttributes["name"]> & OneOf<"description", TpBadge["description"], TpBadgeAttributes["description"]>;
+        "tp-button": Omit<TpButton, keyof TpButtonAttributes> & { [K in keyof TpButton & keyof TpButtonAttributes]?: TpButton[K] } & { [K in keyof TpButton & keyof TpButtonAttributes as `attr:${K}`]?: TpButtonAttributes[K] } & { [K in keyof TpButton & keyof TpButtonAttributes as `prop:${K}`]?: TpButton[K] };
+        "tp-confirm-dialog": Omit<TpConfirmDialog, keyof TpConfirmDialogAttributes> & { [K in keyof TpConfirmDialog & keyof TpConfirmDialogAttributes]?: TpConfirmDialog[K] } & { [K in keyof TpConfirmDialog & keyof TpConfirmDialogAttributes as `attr:${K}`]?: TpConfirmDialogAttributes[K] } & { [K in keyof TpConfirmDialog & keyof TpConfirmDialogAttributes as `prop:${K}`]?: TpConfirmDialog[K] } & OneOf<"heading", TpConfirmDialog["heading"], TpConfirmDialogAttributes["heading"]> & OneOf<"message", TpConfirmDialog["message"], TpConfirmDialogAttributes["message"]>;
+        "tp-empty-state": Omit<TpEmptyState, keyof TpEmptyStateAttributes> & { [K in keyof TpEmptyState & keyof TpEmptyStateAttributes]?: TpEmptyState[K] } & { [K in keyof TpEmptyState & keyof TpEmptyStateAttributes as `attr:${K}`]?: TpEmptyStateAttributes[K] } & { [K in keyof TpEmptyState & keyof TpEmptyStateAttributes as `prop:${K}`]?: TpEmptyState[K] } & OneOf<"message", TpEmptyState["message"], TpEmptyStateAttributes["message"]>;
+        "tp-form-field": Omit<TpFormField, keyof TpFormFieldAttributes> & { [K in keyof TpFormField & keyof TpFormFieldAttributes]?: TpFormField[K] } & { [K in keyof TpFormField & keyof TpFormFieldAttributes as `attr:${K}`]?: TpFormFieldAttributes[K] } & { [K in keyof TpFormField & keyof TpFormFieldAttributes as `prop:${K}`]?: TpFormField[K] } & OneOf<"label", TpFormField["label"], TpFormFieldAttributes["label"]> & OneOf<"controlId", TpFormField["controlId"], TpFormFieldAttributes["controlId"]>;
+        "tp-form-layout": Omit<TpFormLayout, keyof TpFormLayoutAttributes> & { [K in keyof TpFormLayout & keyof TpFormLayoutAttributes]?: TpFormLayout[K] } & { [K in keyof TpFormLayout & keyof TpFormLayoutAttributes as `attr:${K}`]?: TpFormLayoutAttributes[K] } & { [K in keyof TpFormLayout & keyof TpFormLayoutAttributes as `prop:${K}`]?: TpFormLayout[K] };
         "tp-habit-card": Omit<TpHabitCard, keyof TpHabitCardAttributes> & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes]?: TpHabitCard[K] } & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes as `attr:${K}`]?: TpHabitCardAttributes[K] } & { [K in keyof TpHabitCard & keyof TpHabitCardAttributes as `prop:${K}`]?: TpHabitCard[K] } & OneOf<"heading", TpHabitCard["heading"], TpHabitCardAttributes["heading"]> & OneOf<"activityType", TpHabitCard["activityType"], TpHabitCardAttributes["activityType"]>;
         "tp-leaderboard": Omit<TpLeaderboard, keyof TpLeaderboardAttributes> & { [K in keyof TpLeaderboard & keyof TpLeaderboardAttributes]?: TpLeaderboard[K] } & { [K in keyof TpLeaderboard & keyof TpLeaderboardAttributes as `attr:${K}`]?: TpLeaderboardAttributes[K] } & { [K in keyof TpLeaderboard & keyof TpLeaderboardAttributes as `prop:${K}`]?: TpLeaderboard[K] };
+        "tp-page-header": Omit<TpPageHeader, keyof TpPageHeaderAttributes> & { [K in keyof TpPageHeader & keyof TpPageHeaderAttributes]?: TpPageHeader[K] } & { [K in keyof TpPageHeader & keyof TpPageHeaderAttributes as `attr:${K}`]?: TpPageHeaderAttributes[K] } & { [K in keyof TpPageHeader & keyof TpPageHeaderAttributes as `prop:${K}`]?: TpPageHeader[K] } & OneOf<"heading", TpPageHeader["heading"], TpPageHeaderAttributes["heading"]>;
         "tp-progress-card": Omit<TpProgressCard, keyof TpProgressCardAttributes> & { [K in keyof TpProgressCard & keyof TpProgressCardAttributes]?: TpProgressCard[K] } & { [K in keyof TpProgressCard & keyof TpProgressCardAttributes as `attr:${K}`]?: TpProgressCardAttributes[K] } & { [K in keyof TpProgressCard & keyof TpProgressCardAttributes as `prop:${K}`]?: TpProgressCard[K] } & OneOf<"heading", TpProgressCard["heading"], TpProgressCardAttributes["heading"]>;
         "tp-progress-ring": Omit<TpProgressRing, keyof TpProgressRingAttributes> & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes]?: TpProgressRing[K] } & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes as `attr:${K}`]?: TpProgressRingAttributes[K] } & { [K in keyof TpProgressRing & keyof TpProgressRingAttributes as `prop:${K}`]?: TpProgressRing[K] } & OneOf<"label", TpProgressRing["label"], TpProgressRingAttributes["label"]>;
+        "tp-section": Omit<TpSection, keyof TpSectionAttributes> & { [K in keyof TpSection & keyof TpSectionAttributes]?: TpSection[K] } & { [K in keyof TpSection & keyof TpSectionAttributes as `attr:${K}`]?: TpSectionAttributes[K] } & { [K in keyof TpSection & keyof TpSectionAttributes as `prop:${K}`]?: TpSection[K] } & OneOf<"heading", TpSection["heading"], TpSectionAttributes["heading"]>;
         "tp-status-badge": Omit<TpStatusBadge, keyof TpStatusBadgeAttributes> & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes]?: TpStatusBadge[K] } & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes as `attr:${K}`]?: TpStatusBadgeAttributes[K] } & { [K in keyof TpStatusBadge & keyof TpStatusBadgeAttributes as `prop:${K}`]?: TpStatusBadge[K] } & OneOf<"status", TpStatusBadge["status"], TpStatusBadgeAttributes["status"]>;
         "tp-streak": Omit<TpStreak, keyof TpStreakAttributes> & { [K in keyof TpStreak & keyof TpStreakAttributes]?: TpStreak[K] } & { [K in keyof TpStreak & keyof TpStreakAttributes as `attr:${K}`]?: TpStreakAttributes[K] } & { [K in keyof TpStreak & keyof TpStreakAttributes as `prop:${K}`]?: TpStreak[K] };
         "tp-trend-chart": Omit<TpTrendChart, keyof TpTrendChartAttributes> & { [K in keyof TpTrendChart & keyof TpTrendChartAttributes]?: TpTrendChart[K] } & { [K in keyof TpTrendChart & keyof TpTrendChartAttributes as `attr:${K}`]?: TpTrendChartAttributes[K] } & { [K in keyof TpTrendChart & keyof TpTrendChartAttributes as `prop:${K}`]?: TpTrendChart[K] };
+        "tp-week-ribbon": Omit<TpWeekRibbon, keyof TpWeekRibbonAttributes> & { [K in keyof TpWeekRibbon & keyof TpWeekRibbonAttributes]?: TpWeekRibbon[K] } & { [K in keyof TpWeekRibbon & keyof TpWeekRibbonAttributes as `attr:${K}`]?: TpWeekRibbonAttributes[K] } & { [K in keyof TpWeekRibbon & keyof TpWeekRibbonAttributes as `prop:${K}`]?: TpWeekRibbon[K] } & OneOf<"label", TpWeekRibbon["label"], TpWeekRibbonAttributes["label"]>;
     }
 }
 export { LocalJSX as JSX };
@@ -642,55 +1280,69 @@ declare module "@stencil/core" {
     export namespace JSX {
         interface IntrinsicElements {
             /**
-             * One badge in a member's collection (specs/005-challenges-leaderboards-badges
-             * contracts/ui-components.md): earned with its date, or not earned yet. The two states differ in
-             * their words, not just their colours. Name and description are rendered as text.
+             * A badge and whether the member has earned it.
              */
             "tp-badge": LocalJSX.IntrinsicElements["tp-badge"] & JSXBase.HTMLAttributes<HTMLTpBadgeElement>;
             /**
-             * One habit: its name, activity type, visibility and status, with a slot for actions such as the
-             * dashboard's Done and Missed buttons (specs/003-habits-activity-logging contracts/ui-components.md).
-             * The name is rendered as text, never as HTML. The `streak` slot, between the meta line and the
-             * description, takes a tp-streak and collapses when empty (specs/004-event-pipeline-streaks).
+             * One action, in one of four variants and two sizes.
+             */
+            "tp-button": LocalJSX.IntrinsicElements["tp-button"] & JSXBase.HTMLAttributes<HTMLTpButtonElement>;
+            /**
+             * A modal question with confirm and cancel.
+             */
+            "tp-confirm-dialog": LocalJSX.IntrinsicElements["tp-confirm-dialog"] & JSXBase.HTMLAttributes<HTMLTpConfirmDialogElement>;
+            /**
+             * An empty area's message and next step.
+             */
+            "tp-empty-state": LocalJSX.IntrinsicElements["tp-empty-state"] & JSXBase.HTMLAttributes<HTMLTpEmptyStateElement>;
+            /**
+             * A labelled control with its hint and error.
+             */
+            "tp-form-field": LocalJSX.IntrinsicElements["tp-form-field"] & JSXBase.HTMLAttributes<HTMLTpFormFieldElement>;
+            /**
+             * A form's fields, their summary of errors and the actions.
+             */
+            "tp-form-layout": LocalJSX.IntrinsicElements["tp-form-layout"] & JSXBase.HTMLAttributes<HTMLTpFormLayoutElement>;
+            /**
+             * One habit, without a box: hierarchy comes from type and spacing.
              */
             "tp-habit-card": LocalJSX.IntrinsicElements["tp-habit-card"] & JSXBase.HTMLAttributes<HTMLTpHabitCardElement>;
             /**
-             * A challenge's team standings as a table (specs/005-challenges-leaderboards-badges
-             * contracts/ui-components.md). It renders the rows it is given, in their order: the service ranks
-             * and suppresses, never this component. The viewer's team is marked with words and aria-current,
-             * so colour is never the only signal, and tied teams repeat their rank number.
+             * A challenge's standings.
              */
             "tp-leaderboard": LocalJSX.IntrinsicElements["tp-leaderboard"] & JSXBase.HTMLAttributes<HTMLTpLeaderboardElement>;
             /**
-             * A card with a heading, a progress ring and two lines of text (specs/005-challenges-leaderboards-badges
-             * contracts/ui-components.md): a member's own progress in a challenge, or their team's standing.
-             * The value line is a polite live region, so an update after logging is announced once.
+             * A page's title block.
+             */
+            "tp-page-header": LocalJSX.IntrinsicElements["tp-page-header"] & JSXBase.HTMLAttributes<HTMLTpPageHeaderElement>;
+            /**
+             * One challenge's progress.
              */
             "tp-progress-card": LocalJSX.IntrinsicElements["tp-progress-card"] & JSXBase.HTMLAttributes<HTMLTpProgressCardElement>;
             /**
-             * A circular progress indicator (contracts/ui-components.md). The value is clamped to 0–100,
-             * the percentage is shown as text, and the host exposes progressbar semantics.
+             * A share of a goal, as a ring and a percentage.
              */
             "tp-progress-ring": LocalJSX.IntrinsicElements["tp-progress-ring"] & JSXBase.HTMLAttributes<HTMLTpProgressRingElement>;
             /**
-             * A status pill for an activity day or a habit (specs/003-habits-activity-logging
-             * contracts/ui-components.md). Colours come from the --tp-color-status-* tokens.
+             * A headed area of a page in one of four states.
+             */
+            "tp-section": LocalJSX.IntrinsicElements["tp-section"] & JSXBase.HTMLAttributes<HTMLTpSectionElement>;
+            /**
+             * A status label for an activity day or a habit. Colours come from the --tp-color-status-* tokens.
              */
             "tp-status-badge": LocalJSX.IntrinsicElements["tp-status-badge"] & JSXBase.HTMLAttributes<HTMLTpStatusBadgeElement>;
             /**
-             * A habit's current and longest streak in days (specs/004-event-pipeline-streaks
-             * contracts/ui-components.md). Every state has its own words, so colour is never the only signal,
-             * and the text sits in a polite live region so an update after logging is announced once.
+             * A habit's streak, with its best.
              */
             "tp-streak": LocalJSX.IntrinsicElements["tp-streak"] & JSXBase.HTMLAttributes<HTMLTpStreakElement>;
             /**
-             * One to five series over the same dates as a line chart or grouped columns (specs/006-insights-
-             * manager-view contracts/ui-components.md, research R14). It draws what it is given and never
-             * computes, suppresses or fills anything: a null value is a gap and a withheld point is a hatched
-             * band, because the service decides both (FR-026, FR-028). Series differ by colour and by marker
-             * shape, and a "Show values" table gives every figure as text (FR-027).
+             * A trend over dates.
              */
             "tp-trend-chart": LocalJSX.IntrinsicElements["tp-trend-chart"] & JSXBase.HTMLAttributes<HTMLTpTrendChartElement>;
+            /**
+             * A habit's week, logged a day at a time.
+             */
+            "tp-week-ribbon": LocalJSX.IntrinsicElements["tp-week-ribbon"] & JSXBase.HTMLAttributes<HTMLTpWeekRibbonElement>;
         }
     }
 }

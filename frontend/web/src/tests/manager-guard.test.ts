@@ -2,7 +2,7 @@
 // convenience only: the Insight service refuses every team a caller may not read.
 import { isRedirect } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { session } from '#lib/session.svelte.ts';
+import { session } from '#lib/session/session.svelte.ts';
 import { load as managerGuard } from '../routes/(app)/manager/+layout';
 import { sessionResponse } from './support';
 

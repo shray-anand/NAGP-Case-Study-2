@@ -1,41 +1,13 @@
-import { Component, Host, Prop, h } from '@stencil/core';
+// tp-leaderboard (FR-013, specs/005 contracts/ui-components.md): a challenge's team standings as a
+// table, rendered in the order given: the service ranks and suppresses, never this component. The
+// viewer's team is marked with words and aria-current, and tied teams repeat their rank number.
+import { Component, Host, Prop, h, type VNode } from '@stencil/core';
 import { formatDate } from '../../utils/dates';
+import { BOARD_STATES, DEFAULT_RESULTS, FIGURE_COLUMNS } from './constants';
+import { leaderboardMessages as m } from './messages';
+import type { LeaderboardResults, LeaderboardRow, LeaderboardState } from './types';
 
-export type LeaderboardState = 'ready' | 'loading' | 'unavailable';
-export type LeaderboardResults = 'notStarted' | 'live' | 'provisional' | 'final';
-
-/**
- * One team's standing as the service returns it, plus the team's display name. When `ranked` is
- * false the team has fewer than 3 participants and every figure is null (FR-016).
- */
-export interface LeaderboardRow {
-  teamId: string;
-  teamName: string;
-  ranked: boolean;
-  rank: number | null;
-  percentComplete: number | null;
-  score: number | null;
-  participants: number | null;
-}
-
-const STATES: readonly LeaderboardState[] = ['ready', 'loading', 'unavailable'];
-
-/** "1 day", "4 days". */
-function dayCount(count: number): string {
-  return count === 1 ? '1 day' : `${count} days`;
-}
-
-/** "1 participant", "3 participants". */
-function participantCount(count: number): string {
-  return count === 1 ? '1 participant' : `${count} participants`;
-}
-
-/**
- * A challenge's team standings as a table (specs/005-challenges-leaderboards-badges
- * contracts/ui-components.md). It renders the rows it is given, in their order: the service ranks
- * and suppresses, never this component. The viewer's team is marked with words and aria-current,
- * so colour is never the only signal, and tied teams repeat their rank number.
- */
+/** A challenge's standings. */
 @Component({
   tag: 'tp-leaderboard',
   styleUrl: 'tp-leaderboard.css',
@@ -49,7 +21,7 @@ export class TpLeaderboard {
   @Prop() ownTeamId?: string;
 
   /** Whether the standings can still change; shown under the caption. */
-  @Prop() results: LeaderboardResults = 'live';
+  @Prop() results: LeaderboardResults = DEFAULT_RESULTS;
 
   /** `YYYY-MM-DD`: the day results become final, shown while they are provisional. */
   @Prop() finalOn?: string;
@@ -58,30 +30,73 @@ export class TpLeaderboard {
   @Prop() state: LeaderboardState = 'ready';
 
   /** The table caption. */
-  @Prop() caption: string = 'Team standings';
+  @Prop() caption: string = m.caption;
 
+  /** Renders the caption, the headers and either the rows or the state's message. */
+  render(): VNode {
+    const rows = Array.isArray(this.rows) ? this.rows : [];
+    const message = this.message(rows);
+    const line = this.resultsLine();
+    return (
+      <Host>
+        <table part="table">
+          <caption>
+            <span class="title">{this.caption}</span>
+            {line ? <span class="results">{line}</span> : null}
+          </caption>
+          <thead>
+            <tr>
+              {m.columns.map((column) => (
+                <th scope="col">{column}</th>
+              ))}
+            </tr>
+          </thead>
+          {message === null ? <tbody>{rows.map((row) => this.row(row))}</tbody> : null}
+        </table>
+        {message === null ? null : <p class={`message ${this.known()}`}>{message}</p>}
+      </Host>
+    );
+  }
+
+  /** The state, or ready when it isn't one of the three. */
+  private known(): LeaderboardState {
+    return BOARD_STATES.includes(this.state) ? this.state : 'ready';
+  }
+
+  /** The text shown in place of the rows, or null when the rows show. */
+  private message(rows: readonly LeaderboardRow[]): string | null {
+    const state = this.known();
+    if (state === 'loading') {
+      return m.loading;
+    }
+    if (state === 'unavailable') {
+      return m.unavailable;
+    }
+    return rows.length === 0 ? m.empty : null;
+  }
+
+  /** The line under the caption, or null while results are live. */
   private resultsLine(): string | null {
     switch (this.results) {
       case 'notStarted':
-        return 'Starts soon';
+        return m.startsSoon;
       case 'provisional':
-        return this.finalOn
-          ? `Provisional until ${formatDate(this.finalOn)}: late days can still be logged`
-          : 'Provisional: late days can still be logged';
+        return this.finalOn ? m.provisionalUntil(formatDate(this.finalOn)) : m.provisional;
       case 'final':
-        return 'Final results';
+        return m.final;
       default:
         return null;
     }
   }
 
-  private row(row: LeaderboardRow) {
+  /** One team's row: its figures, or one cell saying it has too few participants. */
+  private row(row: LeaderboardRow): VNode {
     const own = this.ownTeamId !== undefined && row.teamId === this.ownTeamId;
     const parts = ['row', ...(own ? ['own-team'] : []), ...(row.ranked ? [] : ['unranked'])].join(' ');
     const team = (
       <th scope="row" class="team">
         <span class="name">{row.teamName}</span>
-        {own ? <span class="own">Your team</span> : null}
+        {own ? <span class="own">{m.yourTeam}</span> : null}
       </th>
     );
     if (!row.ranked) {
@@ -89,8 +104,8 @@ export class TpLeaderboard {
         <tr part={parts} class={{ own, unranked: true }} aria-current={own ? 'true' : undefined}>
           <td class="rank"></td>
           {team}
-          <td class="suppressed" colSpan={3}>
-            Not enough participants yet
+          <td class="suppressed" colSpan={FIGURE_COLUMNS}>
+            {m.notEnough}
           </td>
         </tr>
       );
@@ -99,50 +114,10 @@ export class TpLeaderboard {
       <tr part={parts} class={{ own }} aria-current={own ? 'true' : undefined}>
         <td class="rank">{String(row.rank ?? '')}</td>
         {team}
-        <td class="figure">{`${row.percentComplete ?? 0}%`}</td>
-        <td class="figure">{dayCount(row.score ?? 0)}</td>
-        <td class="figure">{participantCount(row.participants ?? 0)}</td>
+        <td class="figure">{m.percent(row.percentComplete ?? 0)}</td>
+        <td class="figure">{m.days(row.score ?? 0)}</td>
+        <td class="figure">{m.participants(row.participants ?? 0)}</td>
       </tr>
-    );
-  }
-
-  render() {
-    const state = STATES.includes(this.state) ? this.state : 'ready';
-    const rows = Array.isArray(this.rows) ? this.rows : [];
-    const line = this.resultsLine();
-    const caption = (
-      <caption>
-        <span class="title">{this.caption}</span>
-        {line ? <span class="results">{line}</span> : null}
-      </caption>
-    );
-
-    let message: string | null = null;
-    if (state === 'loading') {
-      message = 'Loading standings…';
-    } else if (state === 'unavailable') {
-      message = 'Standings temporarily unavailable';
-    } else if (rows.length === 0) {
-      message = 'No team has joined yet. Be the first.';
-    }
-
-    return (
-      <Host>
-        <table part="table">
-          {caption}
-          <thead>
-            <tr>
-              <th scope="col">Rank</th>
-              <th scope="col">Team</th>
-              <th scope="col">Complete</th>
-              <th scope="col">Days</th>
-              <th scope="col">Participants</th>
-            </tr>
-          </thead>
-          {message === null ? <tbody>{rows.map((row) => this.row(row))}</tbody> : null}
-        </table>
-        {message === null ? null : <p class={`message ${state}`}>{message}</p>}
-      </Host>
     );
   }
 }

@@ -6,7 +6,8 @@
   "type": "module",
   "files": [
     "dist/",
-    "src/svelte-elements.d.ts"
+    "src/svelte-elements.d.ts",
+    "src/svelte-elements-page.d.ts"
   ],
   "exports": {
     ".": {
@@ -17,7 +18,12 @@
       "types": "./dist/components/*.d.ts",
       "import": "./dist/components/*.js"
     },
+    "./types/*": {
+      "types": "./dist/types/components/*.d.ts"
+    },
     "./tokens.css": "./dist/tokens.css",
+    "./foundation.css": "./dist/foundation.css",
+    "./fonts/*": "./dist/fonts/*",
     "./svelte": {
       "types": "./src/svelte-elements.d.ts"
     }
@@ -26,10 +32,12 @@
     "build": "stencil build",
     "start": "stencil build --dev --watch --serve",
     "test": "stencil-test --prod",
-    "lint": "tsc -p tsconfig.lint.json"
+    "lint": "eslint . && prettier --check --ignore-path ../.prettierignore . && tsc -p tsconfig.lint.json"
   },
   "devDependencies": {
+    "@fontsource-variable/schibsted-grotesk": "5.3.0",
     "@stencil/core": "4.45.2",
-    "@stencil/vitest": "1.16.1"
+    "@stencil/vitest": "1.16.1",
+    "jsdom": "31.0.0"
   }
 }

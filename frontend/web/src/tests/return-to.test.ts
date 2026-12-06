@@ -1,6 +1,6 @@
 // The open-redirect guard for ?returnTo= (contracts/web-routes.md).
 import { describe, expect, it } from 'vitest';
-import { safeReturnTo, signInUrl } from '#lib/return-to.ts';
+import { safeReturnTo, signInUrl } from '#lib/core/return-to.ts';
 
 describe('safeReturnTo', () => {
   it.each(['/', '/x?y=1', '/admin/users?role=manager&page=2', '/a/b#c'])('accepts the same-origin path %s', (path) => {

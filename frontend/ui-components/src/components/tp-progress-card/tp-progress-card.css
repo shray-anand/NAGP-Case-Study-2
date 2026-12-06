@@ -1,4 +1,5 @@
-/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+/* tp-progress-card: like tp-habit-card, no box (FR-013): a hairline above, the name, then the ring
+   beside its two lines. Tokens only. */
 :host {
   display: block;
 }
@@ -6,11 +7,8 @@
 .card {
   display: grid;
   gap: var(--tp-space-3);
-  padding: var(--tp-space-4);
-  background: var(--tp-color-surface);
-  border: 1px solid var(--tp-color-border);
-  border-radius: var(--tp-radius-md);
-  box-shadow: var(--tp-elevation-1);
+  padding-block: var(--tp-space-4);
+  border-block-start: var(--tp-size-hairline) solid var(--tp-color-border);
   color: var(--tp-color-text);
   font-family: var(--tp-font-family-base);
   font-size: var(--tp-font-size-md);
@@ -21,17 +19,22 @@
   margin: 0;
   font-size: var(--tp-font-size-lg);
   font-weight: var(--tp-font-weight-bold);
+  line-height: var(--tp-font-line-height-tight);
   overflow-wrap: anywhere;
 }
 
 .heading a {
-  color: var(--tp-color-primary);
+  color: var(--tp-color-text);
+  text-decoration: none;
+}
+
+.heading a:hover {
   text-decoration: underline;
   text-underline-offset: var(--tp-space-1);
 }
 
 .heading a:focus-visible {
-  outline: 2px solid var(--tp-color-primary);
+  outline: var(--tp-size-focus-ring) solid var(--tp-color-focus);
   outline-offset: var(--tp-space-1);
   border-radius: var(--tp-radius-sm);
 }
@@ -53,7 +56,8 @@
 }
 
 .value {
-  font-weight: var(--tp-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--tp-font-weight-medium);
 }
 
 .detail,

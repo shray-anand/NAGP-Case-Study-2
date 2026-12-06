@@ -16,5 +16,18 @@ describe('component registration', () => {
     expect(customElements.get('tp-badge')).toBeDefined();
     // specs/006-insights-manager-view contracts/ui-components.md.
     expect(customElements.get('tp-trend-chart')).toBeDefined();
+    // specs/009-ui-makeover-standards contracts/ui-components.md.
+    for (const tag of [
+      'tp-button',
+      'tp-form-field',
+      'tp-form-layout',
+      'tp-section',
+      'tp-page-header',
+      'tp-empty-state',
+      'tp-confirm-dialog',
+      'tp-week-ribbon',
+    ]) {
+      expect(customElements.get(tag)).toBeDefined();
+    }
   });
 });

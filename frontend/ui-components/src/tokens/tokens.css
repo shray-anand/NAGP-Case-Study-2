@@ -1,90 +1,111 @@
 /*
- * TeamPulse design tokens: the single definition (data-model.md section 8 DesignToken).
- * The app and every component read these through CSS custom properties, which inherit through
- * shadow DOM. Change a value here and both the app and the component preview follow (SC-005).
+ * TeamPulse design tokens: the single definition (FR-001, specs/009-ui-makeover-standards
+ * contracts/design-tokens.md). The app and every component read these through CSS custom
+ * properties, which inherit through shadow DOM. Only this file holds literal values (rule 7).
  *
- * Colour roles (each colour token has exactly one):
+ * Palette: Pine (primary), Glacier (the one page ground), Ink (text), Marigold (streaks only) and
+ * Plum (missed). Each colour token has exactly one role:
  *   text        --tp-color-text, --tp-color-text-muted, --tp-color-on-primary, --tp-color-danger
- *   graphic     --tp-color-primary, --tp-color-success  (fills, strokes, accents; never text)
- *   background  --tp-color-surface, --tp-color-surface-raised
- *   decorative  --tp-color-border
- *   status      --tp-color-status-<status> (background) and --tp-color-status-<status>-text (text),
- *               for done, missed, unlogged, active, completed and archived (specs/003 R14)
+ *   graphic     --tp-color-primary, --tp-color-success, --tp-color-focus, --tp-color-streak-band-edge
+ *   background  --tp-color-surface, --tp-color-surface-raised (dialogs, inputs and menus only)
+ *   decorative  --tp-color-border, --tp-color-streak-band (never the only cue, R9)
+ *   status      --tp-color-status-<status> (background) and --tp-color-status-<status>-text (text)
  *   streak      --tp-color-streak-active and --tp-color-streak-muted: text, on --tp-color-surface
- *               (tp-streak, specs/004-event-pipeline-streaks contracts/ui-components.md)
- *   leaderboard --tp-color-leaderboard-own-team: background of the viewer's team row, under
- *               --tp-color-text and --tp-color-text-muted (tp-leaderboard)
+ *   leaderboard --tp-color-leaderboard-own-team: background under --tp-color-text and -text-muted
  *   badge       --tp-color-badge-earned and --tp-color-badge-locked: text, on --tp-color-surface
- *               (tp-badge, specs/005-challenges-leaderboards-badges contracts/ui-components.md)
- *   trend       --tp-color-trend-1 to -5 (graphic: series lines, markers and columns, one per activity
- *               type in the canonical order), --tp-color-trend-grid (decorative: gridlines, lighter
- *               than every series), --tp-color-trend-axis-text (text: axis labels) and
- *               --tp-color-trend-withheld (graphic: the withheld band's hatching), all on
- *               --tp-color-surface (tp-trend-chart, specs/006-insights-manager-view
- *               contracts/ui-components.md)
- * Contrast pairs are checked by contrast.test.ts.
+ *   trend       --tp-color-trend-1 to -5 (graphic, one per activity type), --tp-color-trend-grid
+ *               (decorative), --tp-color-trend-axis-text (text), --tp-color-trend-withheld (graphic)
+ * Contrast pairs and the trend colours' colour-vision separation are checked by contrast.test.ts.
  */
+
+/* The one typeface, served from the library's own files (FR-003, SC-007). */
+@font-face {
+  font-family: 'Schibsted Grotesk';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('./fonts/schibsted-grotesk-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+/* A local fallback sized to the same metrics, so the swap doesn't move the layout (R5). */
+@font-face {
+  font-family: 'Schibsted Grotesk Fallback';
+  src: local('Arial'), local('Helvetica'), local('Liberation Sans');
+  size-adjust: 97%;
+  ascent-override: 102%;
+  descent-override: 27%;
+  line-gap-override: 0%;
+}
+
 :root {
   /* Colour */
-  --tp-color-surface: #ffffff;
-  --tp-color-surface-raised: #f5f7fa;
-  --tp-color-text: #17202e;
-  --tp-color-text-muted: #4f5b6b;
-  --tp-color-primary: #2f5bd3;
+  --tp-color-surface: #eef3f6;
+  --tp-color-surface-raised: #ffffff;
+  --tp-color-text: #1e2a4a;
+  --tp-color-text-muted: #4b5671;
+  --tp-color-primary: #1f5e4e;
   --tp-color-on-primary: #ffffff;
-  --tp-color-success: #1d7a4c;
-  --tp-color-danger: #b42318;
-  --tp-color-border: #d5dbe3;
+  --tp-color-success: #1f5e4e;
+  --tp-color-danger: #7a2e4f;
+  --tp-color-border: #c9d3dc;
+  --tp-color-focus: #1f5e4e;
 
   /* Status: a pale background with its own dark text, never colour alone (tp-status-badge) */
-  --tp-color-status-done: #e2f3e9;
-  --tp-color-status-done-text: #145c38;
-  --tp-color-status-missed: #fde7e4;
-  --tp-color-status-missed-text: #8f1d14;
-  --tp-color-status-unlogged: #eef1f5;
-  --tp-color-status-unlogged-text: #3f4a59;
-  --tp-color-status-active: #e5ecfb;
-  --tp-color-status-active-text: #1f3f99;
-  --tp-color-status-completed: #efe8fb;
+  --tp-color-status-done: #dcebe5;
+  --tp-color-status-done-text: #174a3d;
+  --tp-color-status-missed: #f3e3ea;
+  --tp-color-status-missed-text: #7a2e4f;
+  --tp-color-status-unlogged: #e3e9ee;
+  --tp-color-status-unlogged-text: #3f4a5e;
+  --tp-color-status-active: #e0e8f5;
+  --tp-color-status-active-text: #1f3f80;
+  --tp-color-status-completed: #ece6f7;
   --tp-color-status-completed-text: #4b2a91;
-  --tp-color-status-archived: #ececec;
-  --tp-color-status-archived-text: #474747;
+  --tp-color-status-archived: #e6e8eb;
+  --tp-color-status-archived-text: #474b52;
 
-  /* Streak: text on the card's surface. Every state also has its own words (tp-streak) */
-  --tp-color-streak-active: #a8430a;
-  --tp-color-streak-muted: #596474;
+  /* Streak: Marigold is for streaks only. The band is decorative; its edge and the marks carry meaning */
+  --tp-color-streak-band: #e8a33d;
+  --tp-color-streak-band-edge: #b06f0a;
+  --tp-color-streak-active: #8a5300;
+  --tp-color-streak-muted: #4b5671;
 
   /* Leaderboard: the viewer's own team row. "Your team" is also written out (tp-leaderboard) */
-  --tp-color-leaderboard-own-team: #fff3cd;
+  --tp-color-leaderboard-own-team: #dcebe5;
 
-  /* Badge: earned and locked text on the card. Each state also has its own words (tp-badge) */
-  --tp-color-badge-earned: #8a5a00;
-  --tp-color-badge-locked: #5f6b7a;
+  /* Badge: earned and locked text. Each state also has its own words (tp-badge) */
+  --tp-color-badge-earned: #1f5e4e;
+  --tp-color-badge-locked: #4b5671;
 
   /*
    * Trend: one series colour per activity type (exercise, hydration, sleep, mindfulness,
-   * nutrition). Each is at least 3:1 on the surface, and every pair stays apart under protanopia
-   * and deuteranopia (OKLab delta E x100 at least 12.9) and with full colour vision (at least 23).
-   * Marker shapes and legend labels tell series apart as well (tp-trend-chart).
+   * nutrition), each at least 3:1 on Glacier. Pairs stay apart in OKLab (delta E x100) by at least
+   * 22 with full colour vision and 12 under protanopia and deuteranopia (R9). Marker shapes and
+   * legend labels tell series apart as well (tp-trend-chart).
    */
   --tp-color-trend-1: #d56f2c;
   --tp-color-trend-2: #2856dc;
-  --tp-color-trend-3: #289f9d;
+  --tp-color-trend-3: #4498a0;
   --tp-color-trend-4: #ae047c;
   --tp-color-trend-5: #495b0d;
-  --tp-color-trend-grid: #e3e7ed;
-  --tp-color-trend-axis-text: #4f5b6b;
+  --tp-color-trend-grid: #d9e1e8;
+  --tp-color-trend-axis-text: #4b5671;
   --tp-color-trend-withheld: #6b7480;
 
-  /* Font */
-  --tp-font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Type: one family and the classic scale (R5) */
+  --tp-font-family-base: 'Schibsted Grotesk', 'Schibsted Grotesk Fallback', system-ui, sans-serif;
   --tp-font-size-sm: 0.875rem;
   --tp-font-size-md: 1rem;
-  --tp-font-size-lg: 1.25rem;
-  --tp-font-size-xl: 1.75rem;
+  --tp-font-size-lg: 1.125rem;
+  --tp-font-size-lead: 1.3125rem;
+  --tp-font-size-xl: 1.5rem;
+  --tp-font-size-display: 2.25rem;
   --tp-font-weight-regular: 400;
+  --tp-font-weight-medium: 560;
   --tp-font-weight-bold: 700;
   --tp-font-line-height-base: 1.5;
+  --tp-font-line-height-tight: 1.2;
+  --tp-measure: 68ch;
 
   /* Space: a 4 px scale */
   --tp-space-1: 4px;
@@ -95,19 +116,47 @@
   --tp-space-6: 24px;
   --tp-space-7: 28px;
   --tp-space-8: 32px;
+  --tp-space-10: 40px;
+  --tp-space-12: 48px;
+  --tp-space-16: 64px;
 
-  /* Size: progress ring diameters and arc width */
+  /* Size: progress ring, the week ribbon's touch target and mark, the page, the nav breakpoint and strokes */
   --tp-size-ring-sm: 48px;
   --tp-size-ring-md: 80px;
   --tp-size-ring-lg: 120px;
   --tp-size-ring-stroke: 8px;
+  --tp-size-ribbon-day: 44px;
+  --tp-size-ribbon-mark: 20px;
+  --tp-size-page-max: 72rem;
+  --tp-size-nav-collapse: 40rem;
+  --tp-size-focus-ring: 2px;
+  --tp-size-hairline: 1px;
+  --tp-size-trend-line: 2px;
+  --tp-size-trend-marker-outline: 1.5px;
 
   /* Radius */
-  --tp-radius-sm: 4px;
-  --tp-radius-md: 8px;
+  --tp-radius-sm: 2px;
+  --tp-radius-md: 6px;
   --tp-radius-full: 9999px;
 
-  /* Elevation */
-  --tp-elevation-1: 0 1px 2px rgb(23 32 46 / 0.08), 0 1px 3px rgb(23 32 46 / 0.06);
-  --tp-elevation-2: 0 4px 8px rgb(23 32 46 / 0.08), 0 2px 4px rgb(23 32 46 / 0.06);
+  /* Elevation: dialogs and menus only, Ink-tinted */
+  --tp-elevation-1: 0 1px 2px rgb(30 42 74 / 0.1), 0 2px 6px rgb(30 42 74 / 0.08);
+  --tp-elevation-2: 0 8px 24px rgb(30 42 74 / 0.16), 0 2px 6px rgb(30 42 74 / 0.08);
+
+  /* Motion: only in response to an action (FR-006) */
+  --tp-motion-duration-short: 120ms;
+  --tp-motion-duration-medium: 200ms;
+  --tp-motion-easing: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layers */
+  --tp-z-menu: 50;
+  --tp-z-dialog: 100;
+}
+
+/* No motion for members who prefer reduced motion (FR-006). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --tp-motion-duration-short: 0ms;
+    --tp-motion-duration-medium: 0ms;
+  }
 }

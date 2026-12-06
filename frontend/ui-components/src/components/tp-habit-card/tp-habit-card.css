@@ -1,4 +1,5 @@
-/* Tokens only: no literal colours, sizes or radii (contracts/ui-components.md). */
+/* tp-habit-card: no box (FR-013). A hairline above each card separates it in a list; the name, the
+   quiet meta line and the spacing give the hierarchy. Tokens only. */
 :host {
   display: block;
 }
@@ -6,11 +7,8 @@
 .card {
   display: grid;
   gap: var(--tp-space-2);
-  padding: var(--tp-space-4);
-  background: var(--tp-color-surface);
-  border: 1px solid var(--tp-color-border);
-  border-radius: var(--tp-radius-md);
-  box-shadow: var(--tp-elevation-1);
+  padding-block: var(--tp-space-4);
+  border-block-start: var(--tp-size-hairline) solid var(--tp-color-border);
   color: var(--tp-color-text);
   font-family: var(--tp-font-family-base);
   font-size: var(--tp-font-size-md);
@@ -19,7 +17,7 @@
 
 .top {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--tp-space-3);
 }
@@ -28,17 +26,22 @@
   margin: 0;
   font-size: var(--tp-font-size-lg);
   font-weight: var(--tp-font-weight-bold);
+  line-height: var(--tp-font-line-height-tight);
   overflow-wrap: anywhere;
 }
 
 .heading a {
-  color: var(--tp-color-primary);
+  color: var(--tp-color-text);
+  text-decoration: none;
+}
+
+.heading a:hover {
   text-decoration: underline;
   text-underline-offset: var(--tp-space-1);
 }
 
 .heading a:focus-visible {
-  outline: 2px solid var(--tp-color-primary);
+  outline: var(--tp-size-focus-ring) solid var(--tp-color-focus);
   outline-offset: var(--tp-space-1);
   border-radius: var(--tp-radius-sm);
 }
@@ -53,6 +56,7 @@
 }
 
 .description {
+  max-inline-size: var(--tp-measure);
   color: var(--tp-color-text-muted);
 }
 
@@ -70,4 +74,5 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--tp-space-2);
+  margin-block-start: var(--tp-space-2);
 }

@@ -1,14 +1,19 @@
 // Shared test helpers: unsigned tokens with TeamPulse claims, and fetch responses.
 import { vi } from 'vitest';
-import type { Account } from '#lib/api/client.ts';
+import type { Account } from '#lib/api/types.ts';
+import {
+  DEFAULT_PAGE_SIZE,
+  HABIT_AGE_DAYS,
+  MS_PER_DAY,
+  MS_PER_MINUTE,
+  OK_STATUS,
+  SESSION_MINUTES,
+} from './constants.ts';
+import type { Deferred, EntryBody, FetchMock, HabitBody, Route, SessionBody, TokenClaims } from './types.ts';
 
-export interface TokenClaims {
-  sub?: string;
-  role?: string;
-  team_id?: string;
-  managed_team_id?: string;
-}
+export type { Route, TokenClaims } from './types.ts';
 
+/** `text` in base64url, as a JWT segment. */
 function base64Url(text: string): string {
   const bytes = new TextEncoder().encode(text);
   let binary = '';
@@ -24,14 +29,17 @@ export function makeToken(claims: TokenClaims = {}): string {
   return `${base64Url('{"alg":"RS256","typ":"JWT"}')}.${base64Url(JSON.stringify(payload))}.signature`;
 }
 
+/** The time `minutes` from now, as an ISO timestamp. */
 export function inMinutes(minutes: number): string {
-  return new Date(Date.now() + minutes * 60_000).toISOString();
+  return new Date(Date.now() + minutes * MS_PER_MINUTE).toISOString();
 }
 
-export function sessionResponse(claims: TokenClaims = {}, expiresAt = inMinutes(60)) {
+/** A session response whose token carries `claims`. */
+export function sessionResponse(claims: TokenClaims = {}, expiresAt = inMinutes(SESSION_MINUTES)): SessionBody {
   return { accessToken: makeToken(claims), tokenType: 'Bearer' as const, expiresAt };
 }
 
+/** An Account body. */
 export function account(overrides: Partial<Account> = {}): Account {
   return {
     id: 'user-1',
@@ -44,13 +52,15 @@ export function account(overrides: Partial<Account> = {}): Account {
   };
 }
 
-export function json(body: unknown, status = 200): Response {
+/** A JSON response. */
+export function json(body: unknown, status = OK_STATUS): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json', 'x-correlation-id': 'corr-123' },
   });
 }
 
+/** An RFC 9457 problem response. */
 export function problem(status: number, extra: Record<string, unknown> = {}): Response {
   return new Response(
     JSON.stringify({ type: 'about:blank', title: 'Problem', status, correlationId: 'corr-123', ...extra }),
@@ -59,9 +69,9 @@ export function problem(status: number, extra: Record<string, unknown> = {}): Re
 }
 
 /** Stubs global fetch with responses returned in order, and records each call. */
-export function stubFetch(...responses: Array<Response | (() => Response)>) {
+export function stubFetch(...responses: Array<Response | (() => Response)>): FetchMock {
   const queue = [...responses];
-  const mock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
+  const mock: FetchMock = vi.fn(async () => {
     const next = queue.shift();
     if (!next) {
       throw new Error('No more stubbed responses');
@@ -73,20 +83,17 @@ export function stubFetch(...responses: Array<Response | (() => Response)>) {
 }
 
 /** The URL and options of the n-th fetch call. */
-export function call(mock: ReturnType<typeof stubFetch>, n: number): { url: string; init: RequestInit } {
+export function call(mock: FetchMock, n: number): { url: string; init: RequestInit } {
   const [input, init] = mock.mock.calls[n]!;
   return { url: String(input), init: init ?? {} };
 }
-
-/** A route for `stubRoutes`: a URL prefix (or a predicate) and the response to give. */
-export type Route = [match: string | ((url: string, init: RequestInit) => boolean), respond: (url: string, init: RequestInit) => Response];
 
 /**
  * Stubs global fetch by URL instead of by order, for pages that make several requests at once.
  * An unexpected request fails the test with its method and URL.
  */
-export function stubRoutes(...routes: Route[]) {
-  const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+export function stubRoutes(...routes: Route[]): FetchMock {
+  const mock: FetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const options = init ?? {};
     const route = routes.find(([match]) => (typeof match === 'string' ? url.startsWith(match) : match(url, options)));
@@ -100,24 +107,24 @@ export function stubRoutes(...routes: Route[]) {
 }
 
 /** A request predicate: this method, and a URL starting with this prefix. */
-export function method(name: string, prefix: string) {
+export function method(name: string, prefix: string): (url: string, init: RequestInit) => boolean {
   return (url: string, init: RequestInit) => (init.method ?? 'GET') === name && url.startsWith(prefix);
 }
 
 /** A page of items, as the list operations return it. */
-export function pageOf<T>(items: T[], total = items.length, page = 1, pageSize = 20) {
+export function pageOf<T>(items: T[], total = items.length, page = 1, pageSize = DEFAULT_PAGE_SIZE): Response {
   return json({ items, page, pageSize, total });
 }
 
 /** A promise the test resolves itself, for example to hold a response back. */
-export function deferred<T>() {
+export function deferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => (resolve = r));
   return { promise, resolve };
 }
 
 /** A Habit body. */
-export function habit(overrides: Record<string, unknown> = {}) {
+export function habit(overrides: Record<string, unknown> = {}): HabitBody {
   return {
     id: 'habit-1',
     name: 'Drink water',
@@ -125,7 +132,7 @@ export function habit(overrides: Record<string, unknown> = {}) {
     activityType: 'hydration',
     visibility: 'private',
     status: 'active',
-    createdAt: new Date(Date.now() - 30 * 86_400_000).toISOString(),
+    createdAt: new Date(Date.now() - HABIT_AGE_DAYS * MS_PER_DAY).toISOString(),
     completedOn: null as string | null,
     archivedAt: null as string | null,
     ownedByCaller: true,
@@ -134,7 +141,7 @@ export function habit(overrides: Record<string, unknown> = {}) {
 }
 
 /** An ActivityEntry body. */
-export function entry(overrides: Record<string, unknown> = {}) {
+export function entry(overrides: Record<string, unknown> = {}): EntryBody {
   return {
     id: 'entry-1',
     habitId: 'habit-1',

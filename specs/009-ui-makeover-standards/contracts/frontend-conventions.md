@@ -16,7 +16,7 @@ automatic rule is an error (clarification 4).
 | 7 | Colours, sizes, spacing, radii, shadows, durations, easings and z-index come from tokens (literals allowed in `tokens.css` and `@media` conditions), in stylesheets, inline `style` attributes and the library's SVG attributes alike; no `text-transform: uppercase` and no gradients (FR-005) | `token-usage.test.ts`, extended to the library |
 | 8 | API paths, limits, polling intervals, role and status names are named constants | review (`api/constants.ts`, feature `constants.ts`) |
 | 9 | Fetching, polling and watching live in `lib/` modules or state classes, never in a `.svelte` file | `no-restricted-syntax` (`fetch`, `setTimeout`, `setInterval` in `.svelte`) |
-| 10 | Errors become text only through `toMessage(error)`; loading state only through `AsyncArea` / `AreaState` | review; a test greps for `GENERIC_ERROR` outside `core/` |
+| 10 | Errors become text only through `toMessage(error)`; loading state only through `AsyncArea` / `AreaState` | review; a test greps for `GENERIC_ERROR` outside `core/` and `api/http.ts`, which builds the problems |
 | 11 | Reusable UI is a library component; the app keeps only route-specific components | review |
 | 12 | Page `<style>` holds only page-specific layout; shared layout is in `foundation.css` | review |
 | 13 | Every module starts with a one- or two-line comment saying what it is for; exported members have explicit types | `file-headers.test.ts`; `@typescript-eslint/explicit-module-boundary-types` |

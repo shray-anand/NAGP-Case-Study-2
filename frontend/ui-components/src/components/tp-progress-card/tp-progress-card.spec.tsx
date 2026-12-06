@@ -1,17 +1,9 @@
 // tp-progress-card behaviour (specs/005-challenges-leaderboards-badges contracts/ui-components.md).
 import { describe, expect, h, it, render } from '@stencil/vitest';
-import type { ProgressCardState } from './tp-progress-card';
+import type { ProgressCardSpecProps } from '../../tests/types';
+import type { ProgressCardState } from './types';
 
-interface Props {
-  heading?: string;
-  value?: number;
-  valueText?: string;
-  detail?: string;
-  state?: string;
-  href?: string;
-}
-
-async function card(props: Props) {
+async function card(props: ProgressCardSpecProps): Promise<ShadowRoot> {
   // Unknown states are passed on purpose, to check the fallback.
   const { root } = await render(
     <tp-progress-card
@@ -26,15 +18,17 @@ async function card(props: Props) {
   return (root as HTMLElement).shadowRoot!;
 }
 
-const ring = (shadow: ShadowRoot) => shadow.querySelector('tp-progress-ring') as HTMLElement & { value: number; label: string };
+const ring = (shadow: ShadowRoot) =>
+  shadow.querySelector('tp-progress-ring') as HTMLElement & { value: number; label: string };
 
 describe('tp-progress-card', () => {
   it('shows the heading, the ring, the value line and the detail', async () => {
-    const shadow = await card({ value: 26, valueText: '4 of 15 days', detail: 'Rank 2 of 5' });
+    const value = 26;
+    const shadow = await card({ value, valueText: '4 of 15 days', detail: 'Rank 2 of 5' });
     expect(shadow.querySelector('[part="heading"]')?.textContent).toBe('January Move');
     expect(shadow.querySelector('[part="value"]')?.textContent).toBe('4 of 15 days');
     expect(shadow.querySelector('[part="detail"]')?.textContent).toBe('Rank 2 of 5');
-    expect(ring(shadow).value).toBe(26);
+    expect(ring(shadow).value).toBe(value);
   });
 
   it('labels the ring with the heading and the value text', async () => {
@@ -43,10 +37,10 @@ describe('tp-progress-card', () => {
   });
 
   it.each([
-    [-5, 0],
-    [140, 100],
-    [Number.NaN, 0],
-  ])('clamps %d to %d', async (value, shown) => {
+    { value: -5, shown: 0 },
+    { value: 140, shown: 100 },
+    { value: Number.NaN, shown: 0 },
+  ])('clamps $value to $shown', async ({ value, shown }) => {
     const shadow = await card({ value, valueText: 'x' });
     expect(ring(shadow).value).toBe(shown);
   });

@@ -1,0 +1,38 @@
+/* tp-confirm-dialog: a raised panel over a dimmed page (FR-014). Tokens only. */
+dialog {
+  inline-size: min(100% - var(--tp-space-8), var(--tp-measure));
+  padding: 0;
+  border: none;
+  border-radius: var(--tp-radius-md);
+  background: var(--tp-color-surface-raised);
+  color: var(--tp-color-text);
+  box-shadow: var(--tp-elevation-2);
+  z-index: var(--tp-z-dialog);
+}
+
+dialog::backdrop {
+  background: var(--tp-color-text);
+  opacity: 0.4;
+}
+
+.body {
+  display: grid;
+  gap: var(--tp-space-4);
+  padding: var(--tp-space-6);
+}
+
+h2 {
+  font-size: var(--tp-font-size-xl);
+}
+
+.message {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--tp-space-3);
+  margin-block-start: var(--tp-space-2);
+}

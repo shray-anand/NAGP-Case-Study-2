@@ -1,0 +1,35 @@
+/* tp-section: a heading row and the state's content under it (FR-024). Tokens only. */
+:host {
+  display: block;
+}
+
+section {
+  display: grid;
+  gap: var(--tp-space-4);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--tp-space-3);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tp-space-3);
+}
+
+.note {
+  margin: 0;
+  color: var(--tp-color-text-muted);
+}
+
+.unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tp-space-4);
+}
