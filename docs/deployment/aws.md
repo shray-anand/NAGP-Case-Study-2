@@ -38,7 +38,15 @@ Every command runs from the repository root unless it says otherwise.
    - Fargate On-Demand vCPU: at least 4. Six tasks use 1.5 vCPU, and up to 3 while they scale or
      deploy.
    - Lambda concurrency: the default 10 of a new account is enough.
-3. **CloudFront on a new account.** AWS can refuse `CreateDistribution` on a new account until it
+3. **ECS on a new account.** If the account has never used ECS, create its service-linked role
+   first. Otherwise the cluster can fail with "ECS Service Linked Role is not ready":
+
+   ```sh
+   aws iam create-service-linked-role --aws-service-name ecs.amazonaws.com
+   ```
+
+   An error saying the role already exists means there is nothing to do.
+4. **CloudFront on a new account.** AWS can refuse `CreateDistribution` on a new account until it
    has verified the account. The `TeamPulse-Frontend` stack then fails with an error saying the
    account must be verified. Open a support case ("Account and billing", CloudFront), wait for the
    answer, and run `deploy` again.
@@ -263,7 +271,8 @@ The shared infrastructure is in `src/platform/<area>/`, and the service-agnostic
 | `frontendBuildPath … must hold the app's static build` | Run `npm run build` first, or use `npm run deploy`, which builds it |
 | `TeamPulse-Services` fails at `DatabaseBootstrap` | The bootstrap task couldn't create the databases. Its output is in the log group `/teampulse/db-bootstrap`. CloudFormation's events for the stack show the task's stop reason |
 | A service never becomes healthy, and the deployment rolls back | The circuit breaker rolled it back. Read the service's log group `/teampulse/services/<service>` and the stopped task's reason in the ECS console |
-| `CreateDistribution` refused on a new account | See [One-time preparation](#one-time-preparation), step 3 |
+| `CreateDistribution` refused on a new account | See [One-time preparation](#one-time-preparation), step 4 |
+| `ECS Service Linked Role is not ready` at `AWS::ECS::Cluster` | The account's first ECS use. Wait a minute, delete the rolled-back `TeamPulse-Services` stack and deploy again (step 3 of [One-time preparation](#one-time-preparation) avoids it) |
 | `nodejs26.x` not available in the region | Deploy with `-- -c lambdaRuntime=nodejs24.x` |
 
 **Two Identity tasks starting at once.** Each service applies its migrations at startup. Identity

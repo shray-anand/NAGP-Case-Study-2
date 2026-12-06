@@ -224,7 +224,9 @@ add an entry to the system design's decision log (section 12) in this phase.
     database-wide lock around `Migrate()`, so a second copy waits and then finds nothing to apply.
     The initial administrator seeder already ignores a duplicate created by another copy
     (`EnsureInitialAdministratorHandler` catches `DuplicateKeyException`). A quickstart step starts
-    two Identity tasks together against the fresh database to confirm.
+    two Identity tasks together against the fresh database to confirm. **Outcome (B8, 2026-12-06):**
+    both tasks became healthy, the migration set was applied once and one administrator created;
+    the service's own task had migrated first, so the empty-schema race is still to be shown (B18).
   - **The OTLP exporter stays off in AWS** (no `OTEL_EXPORTER_OTLP_ENDPOINT`), as D8 decided. Logs go
     to stdout and CloudWatch.
 - **Rationale:** these are section 9.2's numbers. Only the two services that use the one synchronous
