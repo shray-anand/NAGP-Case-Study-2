@@ -42,4 +42,5 @@ Fargate On-Demand vCPU quota is 8, and `CDKToolkit` is bootstrapped (version 34)
 | # | Result | Notes |
 |---|---|---|
 | B1 | pass | 2026-12-06: `leftovers` exits 0 with only `CDKToolkit`. The first run listed another project's manual MySQL snapshot and exited 1, so `leftovers` now counts only TeamPulse's RDS snapshots (tagged `project=teampulse` or taken from a `teampulse-*` instance; covered in `test/scripts.test.ts`) |
-| B2–B19 | – | – |
+| B2 | fail, fixed | First attempt (commit `b5a0b4b`): `TeamPulse-Data` failed at `Custom::SigningKeyPair` with `client.send is not a function` and rolled back. The custom-resource handlers took their SDK client as a defaulted second parameter, and Lambda passes its context object there, so the default never applied. `DatabaseBootstrap` had the same defect. Both entry points now take only the event, and `test/handlers.test.ts` covers them with stand-in clients. Rerun pending |
+| B3–B19 | – | – |

@@ -31,8 +31,32 @@ export interface BootstrapEvent {
 /** The resource's physical ID, the same on every run, so an Update never replaces it. */
 export const PHYSICAL_ID = 'teampulse-db-bootstrap';
 
+/** The part of the ECS client the handlers use, so tests can pass a stand-in. */
+export type EcsClient = Pick<ECSClient, 'send'>;
+
+/** What `onEvent` returns: the stable physical ID and, on Create and Update, the started task. */
+export interface StartResult {
+  /** Always `PHYSICAL_ID`. */
+  readonly PhysicalResourceId: string;
+  /** The task `isComplete` waits for; absent on Delete. */
+  readonly Data?: { readonly TaskArn: string };
+}
+
+/**
+ * The Provider's `onEvent` entry point. It takes only the event: Lambda passes its context object as
+ * the second argument, so a client parameter here would receive the context instead of a client.
+ */
+export async function onEvent(event: BootstrapEvent): Promise<StartResult> {
+  return startBootstrap(event, new ECSClient({}));
+}
+
+/** The Provider's `isComplete` entry point; takes only the event, for the same reason as `onEvent`. */
+export async function isComplete(event: BootstrapEvent): Promise<{ IsComplete: boolean }> {
+  return checkBootstrap(event, new ECSClient({}));
+}
+
 /** Starts the task on Create and Update; Delete does nothing (the databases go with the instance). */
-export async function onEvent(event: BootstrapEvent, client = new ECSClient({})): Promise<{ PhysicalResourceId: string; Data?: { TaskArn: string } }> {
+export async function startBootstrap(event: BootstrapEvent, client: EcsClient): Promise<StartResult> {
   if (event.RequestType === 'Delete') {
     return { PhysicalResourceId: event.PhysicalResourceId ?? PHYSICAL_ID };
   }
@@ -58,7 +82,7 @@ export async function onEvent(event: BootstrapEvent, client = new ECSClient({}))
 }
 
 /** Complete when the task has stopped with exit code 0; fails with the stop reason otherwise. */
-export async function isComplete(event: BootstrapEvent, client = new ECSClient({})): Promise<{ IsComplete: boolean }> {
+export async function checkBootstrap(event: BootstrapEvent, client: EcsClient): Promise<{ IsComplete: boolean }> {
   if (event.RequestType === 'Delete') {
     return { IsComplete: true };
   }

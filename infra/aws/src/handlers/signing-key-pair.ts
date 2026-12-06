@@ -21,11 +21,22 @@ export interface SigningKeyPairResult {
   readonly Data?: { readonly PublicKeyPem: string };
 }
 
+/** The part of the Secrets Manager client the handler uses, so tests can pass a stand-in. */
+export type SecretsClient = Pick<SecretsManagerClient, 'send'>;
+
+/**
+ * The Lambda entry point. It takes only the event: Lambda passes its context object as the second
+ * argument, so a client parameter here would receive the context instead of a client.
+ */
+export async function handler(event: SigningKeyPairEvent): Promise<SigningKeyPairResult> {
+  return provisionSigningKey(event, new SecretsManagerClient({}));
+}
+
 /**
  * Create: generates the pair and stores the PKCS#8 private key, unless the secret already holds one
  * (a retried Create). Update: derives the public key from the stored key. Delete: nothing. Never logs a key.
  */
-export async function handler(event: SigningKeyPairEvent, client = new SecretsManagerClient({})): Promise<SigningKeyPairResult> {
+export async function provisionSigningKey(event: SigningKeyPairEvent, client: SecretsClient): Promise<SigningKeyPairResult> {
   const secretArn = event.ResourceProperties.SecretArn;
   if (event.RequestType === 'Delete') {
     return { PhysicalResourceId: event.PhysicalResourceId ?? secretArn };
