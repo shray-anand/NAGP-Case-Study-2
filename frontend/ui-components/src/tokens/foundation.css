@@ -10,6 +10,14 @@
   box-sizing: border-box;
 }
 
+/*
+ * Hidden means hidden, whatever a component's host sets as its display. Scoped components park
+ * slotted content their current state doesn't render (tp-section's empty slot) with `hidden`.
+ */
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;

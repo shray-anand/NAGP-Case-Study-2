@@ -22,3 +22,17 @@ describe('tp-empty-state', () => {
     expect(root.querySelector('img')).toBeNull();
   });
 });
+
+describe('tp-empty-state in a section that is not empty', () => {
+  it('stays out of sight when the section parks it with hidden', async () => {
+    const { root } = await render(
+      <tp-section heading={T.today} state="ready">
+        <p>{T.twoHabits}</p>
+        <tp-empty-state slot="empty" message={T.noHabits} />
+      </tp-section>,
+    );
+    const empty = root.querySelector<HTMLElement>('tp-empty-state')!;
+    expect(empty.hidden).toBe(true);
+    expect(getComputedStyle(empty).display).toBe('none');
+  });
+});
