@@ -10,12 +10,17 @@ What runs in AWS, one component at a time, with a console screenshot of each. Re
 ## Request path
 
 ```
-Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
-                             └─ /api/*  -> ALB (public subnets) -> ECS Fargate tasks (app subnets)
-                                                                    ├─ RDS PostgreSQL (data subnets)
-                                                                    ├─ DynamoDB (gateway endpoint)
-                                                                    └─ EventBridge -> Lambda / SQS
+Browser ─HTTP─> ALB (public subnets) ─┬─ /api/*  -> ECS Fargate services (app subnets)
+                                      │              ├─ RDS PostgreSQL (data subnets)
+                                      │              ├─ DynamoDB (gateway endpoint)
+                                      │              └─ EventBridge -> Lambda / SQS
+                                      └─ /*      -> site-proxy (nginx, app subnets)
+                                                     └─ S3 gateway endpoint -> private bucket (static SvelteKit build)
 ```
+
+The ALB is the edge (`-c edge=alb`, system design D36), because the account's CloudFront access was
+held for verification. CloudFront in front of S3 and the ALB, over HTTPS, stays the production
+target (`-c edge=cloudfront`, D3).
 
 ## Network
 
@@ -43,7 +48,7 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 
 | Group | Inbound |
 |---|---|
-| `alb-sg` | 80 from the CloudFront origin-facing prefix list only |
+| `alb-sg` | 80 from anywhere: the ALB is the edge (D36) |
 | `svc-sg` | 8080 from `alb-sg` and from itself |
 | `db-sg` | 5432 from `svc-sg` only |
 
@@ -69,8 +74,8 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 ![ALB rules](screenshots/06-alb-rules.png)
 
 - One HTTP:80 listener; five path rules (`/api/identity/*` … `/api/insights/*`), priorities 10–50.
-- Each rule also requires the secret `X-Origin-Verify` header that CloudFront adds (value hidden
-  in the screenshot).
+- A catch-all rule, `/*` at priority 1000, forwards every other path to `site-proxy`.
+- No header condition: there is no CloudFront to add `X-Origin-Verify` (D36).
 - Default action: fixed `403`.
 
 ### Target groups
@@ -78,7 +83,7 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 ![Target groups](screenshots/07-target-groups.png)
 ![Target health](screenshots/07a-target-health-identity.png)
 
-- One target group per public service, health check `GET /health`.
+- One target group per public service and one for `site-proxy`, health check `GET /health`.
 
 ## Compute (ECS Fargate)
 
@@ -86,7 +91,7 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 
 ![ECS services](screenshots/09-ecs-services.png)
 
-- Cluster `teampulse`, six services, 1 task each, Fargate on ARM64, 0.25 vCPU / 512 MB.
+- Cluster `teampulse`, six services plus `site-proxy`, 1 task each, Fargate on ARM64, 0.25 vCPU / 512 MB.
 - Deployment circuit breaker with rollback.
 - Images `teampulse/<service>:<commit>`; config by environment variables, secrets by ARN.
 
@@ -196,5 +201,19 @@ Browser ─HTTPS─> CloudFront ─┬─ /*      -> S3 (static SvelteKit build)
 
 ## Edge and the running app
 
-CloudFront (`08-cloudfront.png`) and the app (`22-app.png`) are added once AWS verifies the account
-for CloudFront.
+### Site proxy and the bucket
+
+![The site bucket's permissions](screenshots/08-site-proxy.png)
+
+- `site-proxy`: one nginx task (ARM64, 0.25 vCPU), behind the ALB's catch-all rule, scaling 1–2.
+- It reads the static build from the private bucket through the S3 gateway endpoint, answers app
+  routes with `200.html`, and adds the security headers.
+- The bucket keeps Block Public Access on. Its policy allows unsigned `s3:GetObject` only with
+  `aws:SourceVpce` set to the gateway endpoint.
+
+### The app
+
+![The app](screenshots/22-app.png)
+
+- Served at `http://<LoadBalancerDnsName>`. Plain HTTP: there is no custom domain for a
+  certificate. The production target adds CloudFront and HTTPS.

@@ -11,6 +11,7 @@ import type { IdentityDependencies } from './dependencies.ts';
 import { IdentityPermissions } from './permissions.ts';
 import { identityRoute } from './routing.ts';
 import { identityScaling } from './scaling.ts';
+import { serviceImage } from '../service-runtime.ts';
 
 /** Identity: sign-in, registration, teams and roles. */
 export class IdentityService extends Construct implements TeamPulseService {
@@ -30,6 +31,7 @@ export class IdentityService extends Construct implements TeamPulseService {
     const deployment = new FargateService(this, 'Deployment', {
       name: this.name,
       runtime: deps.runtime,
+      image: serviceImage(deps.runtime),
       environment: identityEnvironment(this, deps),
       secrets: identitySecrets(deps),
       executionRole: permissions.roles.executionRole,

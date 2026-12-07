@@ -70,6 +70,16 @@ const EXPECTED: Record<string, { stack: StackKey; grants: Grant[] }> = {
     grants: [[LOGS, /DatabaseBootstrapOnEventLogs/], [['ecs:RunTask'], /DatabaseBootstrapTaskDefinition/], [['iam:PassRole'], /DatabaseBootstrap(Execution|Task)Role/]],
   },
   DatabaseBootstrapIsCompleteRole: { stack: 'services', grants: [[LOGS, /DatabaseBootstrapIsCompleteLogs/], [['ecs:DescribeTasks'], /:task\/".*Cluster.*\/\*/]] },
+  // D36: the CDK builds the proxy's image into its asset repository; the reads of the bucket are unsigned.
+  SiteProxyRolesExecutionRole: {
+    stack: 'frontend',
+    grants: [
+      [['ecr:BatchCheckLayerAvailability', 'ecr:BatchGetImage', 'ecr:GetDownloadUrlForLayer'], /container-assets/],
+      [['ecr:GetAuthorizationToken'], /^"\*"$/],
+      [LOGS, /SiteProxyDeploymentLogs/],
+    ],
+  },
+  SiteProxyRolesTaskRole: { stack: 'frontend', grants: [] },
   SigningKeyPairHandlerRole: {
     stack: 'data',
     grants: [[LOGS, /SigningKeyPairHandlerLogs/], [['secretsmanager:GetSecretValue', 'secretsmanager:PutSecretValue'], /SigningKeyPairPrivateKey/]],
@@ -107,9 +117,11 @@ const actionsOf = (s: Statement) => [s.Action].flat().sort();
 const resourcesOfStatement = (s: Statement) => [s.Resource].flat().map((r) => JSON.stringify(r));
 
 let templates: Record<StackKey, Template>;
+let behindCloudFront: Record<StackKey, Template>;
 
 before(() => {
   templates = synthApp().templates;
+  behindCloudFront = synthApp({ edge: 'cloudfront' }).templates;
 });
 
 describe('roles', () => {
@@ -142,9 +154,9 @@ describe('roles', () => {
   });
 
   it('gives the prefix-list lookup (the AwsCustomResource singleton) only its describe call', () => {
-    const [roleId] = resourcesOf(templates.network, 'AWS::IAM::Role').find(([id]) => id.startsWith('AWS679f53fac002430cb0da5b7982bd2287'))!;
+    const [roleId] = resourcesOf(behindCloudFront.network, 'AWS::IAM::Role').find(([id]) => id.startsWith('AWS679f53fac002430cb0da5b7982bd2287'))!;
     assert.deepEqual(
-      statementsOf(templates.network, roleId).map((s) => `${actionsOf(s).join(',')} ${resourcesOfStatement(s).join(',')}`),
+      statementsOf(behindCloudFront.network, roleId).map((s) => `${actionsOf(s).join(',')} ${resourcesOfStatement(s).join(',')}`),
       ['ec2:DescribeManagedPrefixLists "*"'],
     );
   });

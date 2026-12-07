@@ -1,8 +1,7 @@
-// The CloudFront distribution in front of everything (D3, R5, FR-014, FR-015, FR-017): the bucket through OAC
-// with the SPA rewrite, `/api/*` to the ALB uncached with the secret origin header, and the upload.
+// The CloudFront distribution in front of everything, the `cloudfront` edge (D3, D36, R5, FR-014, FR-015,
+// FR-017): the bucket through OAC with the SPA rewrite, and `/api/*` to the ALB uncached with the secret origin header.
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RemovalPolicy } from 'aws-cdk-lib';
 import {
   AllowedMethods,
   CachePolicy,
@@ -19,9 +18,7 @@ import {
   ViewerProtocolPolicy,
 } from 'aws-cdk-lib/aws-cloudfront';
 import { HttpOrigin, S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
-import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import type { IBucket } from 'aws-cdk-lib/aws-s3';
-import { BucketDeployment, Source } from 'aws-cdk-lib/aws-s3-deployment';
 import type { ISecret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { ORIGIN_HEADER } from '../../config/names.ts';
@@ -40,16 +37,14 @@ export interface WebDistributionProps {
   readonly loadBalancerDnsName: string;
   /** The `X-Origin-Verify` secret. */
   readonly originSecret: ISecret;
-  /** The static build to upload. */
-  readonly frontendBuildPath: string;
 }
 
-/** The distribution and the upload of the static build. */
+/** The distribution and its SPA function. */
 export class WebDistribution extends Construct {
   /** The distribution; its `*.cloudfront.net` name is the app's HTTPS address. */
   readonly distribution: Distribution;
 
-  /** Creates the function, the distribution and the upload. */
+  /** Creates the function and the distribution. */
   constructor(scope: Construct, id: string, props: WebDistributionProps) {
     super(scope, id);
     const spaRewrite = new CloudFrontFunction(this, 'SpaRewrite', {
@@ -85,17 +80,6 @@ export class WebDistribution extends Construct {
           originRequestPolicy: OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
         },
       },
-    });
-
-    new BucketDeployment(this, 'Upload', {
-      sources: [Source.asset(props.frontendBuildPath)],
-      destinationBucket: props.bucket,
-      prune: true,
-      memoryLimit: 512,
-      // FR-017: every deployment invalidates, so visitors get the new entry page at once.
-      distribution: this.distribution,
-      distributionPaths: ['/*'],
-      logGroup: new LogGroup(this, 'UploadLogs', { retention: RetentionDays.ONE_WEEK, removalPolicy: RemovalPolicy.DESTROY }),
     });
   }
 }

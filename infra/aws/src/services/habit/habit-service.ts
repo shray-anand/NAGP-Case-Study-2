@@ -11,6 +11,7 @@ import type { HabitDependencies } from './dependencies.ts';
 import { HabitPermissions } from './permissions.ts';
 import { habitRoute } from './routing.ts';
 import { habitScaling } from './scaling.ts';
+import { serviceImage } from '../service-runtime.ts';
 
 /** Habit: private and team-shared habits. */
 export class HabitService extends Construct implements TeamPulseService {
@@ -30,6 +31,7 @@ export class HabitService extends Construct implements TeamPulseService {
     const deployment = new FargateService(this, 'Deployment', {
       name: this.name,
       runtime: deps.runtime,
+      image: serviceImage(deps.runtime),
       environment: habitEnvironment(this, deps),
       secrets: habitSecrets(deps),
       executionRole: permissions.roles.executionRole,

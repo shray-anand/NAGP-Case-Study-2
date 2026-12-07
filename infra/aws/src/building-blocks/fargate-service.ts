@@ -3,7 +3,6 @@
 import { Duration, RemovalPolicy } from 'aws-cdk-lib';
 import {
   AppProtocol,
-  ContainerImage,
   CpuArchitecture,
   FargatePlatformVersion,
   FargateService as EcsFargateService,
@@ -12,6 +11,7 @@ import {
   OperatingSystemFamily,
   Protocol,
   type ContainerDefinition,
+  type ContainerImage,
   type Secret as EcsSecret,
   type ServiceConnectProps,
 } from 'aws-cdk-lib/aws-ecs';
@@ -19,7 +19,7 @@ import type { IRole } from 'aws-cdk-lib/aws-iam';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { Construct } from 'constructs';
 import { SERVICE_PORT, serviceLogGroupName } from '../config/names.ts';
-import type { ServiceRuntime } from '../services/service-runtime.ts';
+import type { TaskPlacement } from '../services/service-runtime.ts';
 
 /** The container port mapping's name, which Service Connect refers to. */
 export const PORT_MAPPING_NAME = 'http';
@@ -28,8 +28,10 @@ export const PORT_MAPPING_NAME = 'http';
 export interface FargateServiceProps {
   /** The service's name: the ECS service, the container and the log group are named after it. */
   readonly name: string;
-  /** The cluster, subnets, security group, image and public-address flag. */
-  readonly runtime: ServiceRuntime;
+  /** The cluster, subnets, security group and public-address flag. */
+  readonly runtime: TaskPlacement;
+  /** The container image: a service's own repository, or the site proxy's CDK-built image (D36). */
+  readonly image: ContainerImage;
   /** Plain configuration (data-model.md section 6.1). */
   readonly environment: Readonly<Record<string, string>>;
   /** ECS secrets, by setting name (data-model.md section 6.2). */
@@ -44,7 +46,7 @@ export interface FargateServiceProps {
   readonly serviceConnect?: ServiceConnectProps;
 }
 
-/** The task definition, container, log group and ECS service of one microservice. */
+/** The task definition, container, log group and ECS service of one microservice or the site proxy. */
 export class FargateService extends Construct {
   /** The ECS service. */
   readonly service: EcsFargateService;
@@ -76,7 +78,7 @@ export class FargateService extends Construct {
     });
 
     this.container = this.taskDefinition.addContainer(name, {
-      image: ContainerImage.fromEcrRepository(runtime.repository, runtime.imageTag),
+      image: props.image,
       essential: true,
       portMappings: [
         { name: PORT_MAPPING_NAME, containerPort: SERVICE_PORT, protocol: Protocol.TCP, appProtocol: AppProtocol.http },

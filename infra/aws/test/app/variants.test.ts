@@ -36,20 +36,24 @@ describe('the two network variants', () => {
     assert.deepEqual(naclAssociations(production.templates.network), { 'nacl-data': ['data', 'data'] });
   });
 
-  it('only the assignment variant gives tasks public addresses, the bootstrap task included', () => {
+  it('only the assignment variant gives tasks public addresses, the bootstrap task and the site proxy included', () => {
     assert.deepEqual([...new Set(assignPublicIp(assignment.templates.services))], ['ENABLED']);
     assert.deepEqual([...new Set(assignPublicIp(production.templates.services))], ['DISABLED']);
+    assert.deepEqual(assignPublicIp(assignment.templates.frontend), ['ENABLED']);
+    assert.deepEqual(assignPublicIp(production.templates.frontend), ['DISABLED']);
     const flag = (t: Template) => resourcesOf(t, 'Custom::DatabaseBootstrap')[0]![1].Properties!.AssignPublicIp;
     assert.equal(flag(assignment.templates.services), 'ENABLED');
     assert.equal(flag(production.templates.services), 'DISABLED');
   });
 
   it('differs only in the network stack and the public-address flag (section 9.2 comparison)', () => {
-    for (const key of ['registry', 'data', 'eventing', 'frontend', 'monitoring'] as const) {
+    for (const key of ['registry', 'data', 'eventing', 'monitoring'] as const) {
       assert.deepEqual(production.templates[key].toJSON(), assignment.templates[key].toJSON(), key);
     }
+    // The site proxy's task (D36) carries the flag too.
     const strip = (t: Template) => JSON.stringify(t.toJSON()).replaceAll('"DISABLED"', '"ENABLED"');
     assert.equal(strip(production.templates.services), strip(assignment.templates.services));
+    assert.equal(strip(production.templates.frontend), strip(assignment.templates.frontend));
 
     const count = (t: Template) => {
       const counts = new Map<string, number>();

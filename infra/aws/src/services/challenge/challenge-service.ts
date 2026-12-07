@@ -11,6 +11,7 @@ import type { ChallengeDependencies } from './dependencies.ts';
 import { ChallengePermissions } from './permissions.ts';
 import { challengeRoute } from './routing.ts';
 import { challengeScaling } from './scaling.ts';
+import { serviceImage } from '../service-runtime.ts';
 
 /** Challenge: challenges, enrollments, leaderboards and badges. */
 export class ChallengeService extends Construct implements TeamPulseService {
@@ -30,6 +31,7 @@ export class ChallengeService extends Construct implements TeamPulseService {
     const deployment = new FargateService(this, 'Deployment', {
       name: this.name,
       runtime: deps.runtime,
+      image: serviceImage(deps.runtime),
       environment: challengeEnvironment(this, deps),
       secrets: challengeSecrets(deps),
       executionRole: permissions.roles.executionRole,

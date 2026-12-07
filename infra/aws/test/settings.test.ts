@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { compose } from '../bin/teampulse.ts';
-import { EGRESS_MESSAGE, LAMBDA_RUNTIME_MESSAGE, readSettings, SettingsError } from '../src/config/settings.ts';
+import { EDGE_MESSAGE, EGRESS_MESSAGE, LAMBDA_RUNTIME_MESSAGE, readSettings, SettingsError } from '../src/config/settings.ts';
 import { readSchedules, REPOSITORY_ROOT } from '../src/config/shared-files.ts';
 import { FIXTURE_BUILD, testApp } from './helpers.ts';
 
@@ -18,6 +18,16 @@ describe('settings', () => {
   it('rejects any other egress, naming both variants', () => {
     assert.throws(() => readSettings({ ...base, egress: 'private' }, schedules), (e: Error) => e instanceof SettingsError && e.message === EGRESS_MESSAGE);
     assert.match(EGRESS_MESSAGE, /"public".*"nat-gateway"/);
+  });
+
+  it('defaults edge to alb and accepts cloudfront (D36)', () => {
+    assert.equal(readSettings(base, schedules).edge, 'alb');
+    assert.equal(readSettings({ ...base, edge: 'cloudfront' }, schedules).edge, 'cloudfront');
+  });
+
+  it('rejects any other edge, naming both variants', () => {
+    assert.throws(() => readSettings({ ...base, edge: 's3' }, schedules), (e: Error) => e instanceof SettingsError && e.message === EDGE_MESSAGE);
+    assert.match(EDGE_MESSAGE, /"alb".*"cloudfront"/);
   });
 
   it('leaves imageTag undefined when missing; only the Services stack fails', () => {

@@ -1,5 +1,5 @@
-// A service's route on the ALB (R5, D3): an IP target group on 8080 health-checked on /health, and a
-// listener rule that forwards its paths only when CloudFront's secret origin header is present.
+// A service's route on the ALB (R5, D3, D36): an IP target group on 8080 health-checked on /health, and
+// a listener rule that forwards its paths, only with CloudFront's secret origin header when it is the edge.
 import { Duration } from 'aws-cdk-lib';
 import type { IVpc } from 'aws-cdk-lib/aws-ec2';
 import type { FargateService } from 'aws-cdk-lib/aws-ecs';
@@ -17,7 +17,7 @@ import type { PublicApiRoute } from '../services/service-runtime.ts';
 
 /** What one route needs. */
 export interface LoadBalancerRouteProps {
-  /** The listener and the origin secret. */
+  /** The listener and, behind CloudFront, the origin secret. */
   readonly route: PublicApiRoute;
   /** The VPC the targets are in. */
   readonly vpc: IVpc;
@@ -51,8 +51,10 @@ export class LoadBalancerRoute extends Construct {
       listener: props.route.listener,
       priority: props.priority,
       conditions: [
-        // R5: a dynamic reference, so no template holds the value.
-        ListenerCondition.httpHeader(ORIGIN_HEADER, [props.route.originSecret.secretValue.unsafeUnwrap()]),
+        // R5: a dynamic reference, so no template holds the value. D36: no header when the ALB is the edge.
+        ...(props.route.originSecret === undefined
+          ? []
+          : [ListenerCondition.httpHeader(ORIGIN_HEADER, [props.route.originSecret.secretValue.unsafeUnwrap()])]),
         ListenerCondition.pathPatterns([...props.pathPatterns]),
       ],
       action: ListenerAction.forward([this.targetGroup]),

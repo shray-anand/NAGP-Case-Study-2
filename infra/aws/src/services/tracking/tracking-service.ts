@@ -11,6 +11,7 @@ import type { TrackingDependencies } from './dependencies.ts';
 import { TrackingPermissions } from './permissions.ts';
 import { trackingRoute } from './routing.ts';
 import { trackingScaling } from './scaling.ts';
+import { serviceImage } from '../service-runtime.ts';
 
 /** Event Tracking: activity entries, the history and the streak reads. */
 export class TrackingService extends Construct implements TeamPulseService {
@@ -30,6 +31,7 @@ export class TrackingService extends Construct implements TeamPulseService {
     const deployment = new FargateService(this, 'Deployment', {
       name: this.name,
       runtime: deps.runtime,
+      image: serviceImage(deps.runtime),
       environment: trackingEnvironment(this, deps),
       secrets: trackingSecrets(deps),
       executionRole: permissions.roles.executionRole,

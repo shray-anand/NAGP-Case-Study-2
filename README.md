@@ -533,7 +533,10 @@ empties the queue. In AWS both are durable.
 ## Cloud deployment
 
 The same code runs in AWS, deployed by the CDK app in [`infra/aws/`](infra/aws/) as seven stacks:
-Registry, Network, Data, Eventing, Services, Frontend and Monitoring.
+Registry, Network, Data, Eventing, Services, Frontend and Monitoring. The deployed app is served by
+the ALB over HTTP: its API rules reach the services, and a small nginx task serves the static build
+from a private S3 bucket. CloudFront over HTTPS stays the production target, one switch away
+(`-c edge=cloudfront`, system design D36).
 - [Deployment guide](docs/deployment/aws.md): prerequisites, deploy, verify, the alarms, teardown and
   troubleshooting.
 - [Network diagram](docs/architecture/aws-architecture.drawio): the three subnet tiers, routing,
@@ -552,7 +555,7 @@ Every piece of the local stack stands in for an AWS service:
 
 | AWS | Local stand-in |
 |---|---|
-| CloudFront + S3 | `nginx` serves the static build at `/` |
+| S3, served by the ALB's site proxy (CloudFront in the production target) | `nginx` serves the static build at `/` |
 | ALB path routing | The same `nginx`, proxying `/api/<service>/*` |
 | ECS Fargate + Service Connect | Compose services with Compose DNS |
 | RDS PostgreSQL | `postgres`, with one database and login per service |

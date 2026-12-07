@@ -1,0 +1,89 @@
+# The site proxy (system design D36): when the ALB is the edge, it serves the app's static build from
+# the private S3 bucket, read through the VPC's S3 gateway endpoint. Included in nginx's http block.
+# ${SITE_BUCKET_HOST} and ${NGINX_LOCAL_RESOLVERS} are filled in at startup by the image's entrypoint.
+
+server_tokens off;
+# The VPC's DNS: the bucket's addresses change, so they are resolved per request.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=30s ipv6=off;
+resolver_timeout 5s;
+
+# One JSON line per request, like the services' logs. $uri is the path without the query string.
+log_format site_json escape=json
+  '{"timestamp":"$time_iso8601","level":"Information","service":"site-proxy","message":"request",'
+  '"method":"$request_method","path":"$uri","status":$status,"upstreamStatus":"$upstream_status",'
+  '"durationSeconds":$request_time}';
+
+# An app route, a path whose last segment has no ".", gets the SPA fallback page, as CloudFront's
+# viewer-request function does (R5, FR-017).
+map $uri $site_key {
+  "~/[^/.]*$" /200.html;
+  default     $uri;
+}
+
+# Hashed build output never changes; everything else is revalidated, so a deployment shows at once.
+map $site_key $site_cache_control {
+  "~^/_app/immutable/" "public, max-age=31536000, immutable";
+  default              "no-cache";
+}
+
+server {
+  listen 8080;
+  # The bucket's regional host name, <bucket>.s3.<region>.amazonaws.com.
+  set $site_host ${SITE_BUCKET_HOST};
+  access_log /dev/stdout site_json;
+
+  # A static site: reads only. The services' rules on the ALB take every other method's API paths.
+  if ($request_method !~ ^(GET|HEAD)$) {
+    return 405;
+  }
+
+  # The ALB's and ECS's health checks.
+  location = /health {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  # The services' rules on the ALB take their /api/* paths first; any other API path ends here.
+  location /api/ {
+    return 404;
+  }
+
+  location / {
+    proxy_pass https://$site_host$site_key;
+    proxy_http_version 1.1;
+    proxy_set_header Host $site_host;
+    # An unsigned read: the bucket policy admits it only through the gateway endpoint.
+    proxy_set_header Authorization "";
+    proxy_set_header Cookie "";
+    proxy_ssl_server_name on;
+    proxy_ssl_name $site_host;
+    proxy_ssl_verify on;
+    proxy_ssl_verify_depth 4;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_hide_header x-amz-id-2;
+    proxy_hide_header x-amz-request-id;
+    proxy_hide_header x-amz-server-side-encryption;
+    proxy_hide_header x-amz-version-id;
+    proxy_hide_header Set-Cookie;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Referrer-Policy;
+    proxy_hide_header X-XSS-Protection;
+    # A key the bucket doesn't hold answers 403 to an unsigned read; the visitor gets a 404.
+    proxy_intercept_errors on;
+    error_page 403 404 = @missing;
+
+    # The headers of CloudFront's managed SecurityHeadersPolicy, without HSTS: this edge is HTTP only.
+    add_header Cache-Control $site_cache_control always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+  }
+
+  location @missing {
+    return 404;
+  }
+}

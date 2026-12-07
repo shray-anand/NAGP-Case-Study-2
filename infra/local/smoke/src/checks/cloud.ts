@@ -41,9 +41,11 @@ register('cloud', async (ctx) => {
     }
   };
 
-  // --- Step 1: the app over HTTPS --------------------------------------------------------------------
-  await ctx.step('1 the app answers over HTTPS, a deep link included', async () => {
-    expect(GATEWAY_URL.startsWith('https://'), 'GATEWAY_URL is not an https URL');
+  // --- Step 1: the app over the edge ------------------------------------------------------------------
+  // D36: behind CloudFront the app is HTTPS; with the ALB as the edge it is plain HTTP.
+  const scheme = env.edge === 'cloudfront' ? 'https://' : 'http://';
+  await ctx.step(`1 the app answers over ${scheme.slice(0, -3).toUpperCase()}, a deep link included`, async () => {
+    expect(GATEWAY_URL.startsWith(scheme), `GATEWAY_URL is not an ${scheme} URL`);
     for (const path of ['/', '/habits/team']) {
       const response = await timed(() => fetch(`${GATEWAY_URL}${path}`, { redirect: 'manual', signal: AbortSignal.timeout(10_000) }));
       expectEqual(response.status, 200, `GET ${path} status`);
@@ -52,9 +54,9 @@ register('cloud', async (ctx) => {
     }
   });
 
-  // --- Step 2: the administrator through CloudFront --------------------------------------------------
+  // --- Step 2: the administrator through the edge ----------------------------------------------------
   let adminToken = '';
-  await ctx.step('2 the administrator signs in and reads /api/identity/me through CloudFront', async () => {
+  await ctx.step(`2 the administrator signs in and reads /api/identity/me through ${env.edge === 'cloudfront' ? 'CloudFront' : 'the ALB'}`, async () => {
     const password = await adminPassword();
     adminToken = await timed(() => signIn(ADMIN_EMAIL, password));
     const me = await timed(() => call('GET', '/me', { token: adminToken }));
@@ -252,14 +254,18 @@ register('cloud', async (ctx) => {
   });
 
   // --- Step 9: the front door only ---------------------------------------------------------------------
-  await ctx.step('9 the ALB and the task addresses refuse direct calls within 5 s (SC-005)', async () => {
-    let answered: number | undefined;
-    try {
-      answered = (await fetch(`${env.albUrl}/api/identity/me`, { signal: AbortSignal.timeout(5000), redirect: 'manual' })).status;
-    } catch {
-      answered = undefined;
+  // D36: with the ALB as the edge, it is the front door, so only the task addresses are checked.
+  const frontDoor = env.edge === 'cloudfront' ? 'the ALB and the task addresses refuse' : 'the task addresses refuse';
+  await ctx.step(`9 ${frontDoor} direct calls within 5 s (SC-005)`, async () => {
+    if (env.edge === 'cloudfront') {
+      let answered: number | undefined;
+      try {
+        answered = (await fetch(`${env.albUrl}/api/identity/me`, { signal: AbortSignal.timeout(5000), redirect: 'manual' })).status;
+      } catch {
+        answered = undefined;
+      }
+      expectEqual(answered, undefined, 'a direct call to the ALB answered with a status');
     }
-    expectEqual(answered, undefined, 'a direct call to the ALB answered with a status');
     for (const address of env.taskAddresses) {
       expectEqual(await tcpConnects(address, 8080, 5000), false, `a TCP connection to a task on 8080`);
     }
@@ -286,9 +292,12 @@ function cloudEnvironment() {
   required('GATEWAY_URL');
   required('INITIAL_ADMIN_PASSWORD');
   required('NOTIFICATION_LOG_GROUP');
+  const edge = process.env.CLOUD_EDGE ?? 'cloudfront';
+  expect(edge === 'alb' || edge === 'cloudfront', 'CLOUD_EDGE must be "alb" or "cloudfront"');
   const pipelineMembers = Number(process.env.CLOUD_PIPELINE_MEMBERS ?? '10');
   expect(Number.isInteger(pipelineMembers) && pipelineMembers >= 3, 'CLOUD_PIPELINE_MEMBERS must be an integer of at least 3');
   return {
+    edge,
     albUrl: required('CLOUD_ALB_URL'),
     taskAddresses: (process.env.CLOUD_TASK_ADDRESSES ?? '').split(',').filter((a) => a !== ''),
     databaseEndpoint: required('CLOUD_DATABASE_ENDPOINT'),

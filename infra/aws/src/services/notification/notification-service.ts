@@ -10,6 +10,7 @@ import type { NotificationDependencies } from './dependencies.ts';
 import { NotificationLog } from './notification-log.ts';
 import { NotificationPermissions } from './permissions.ts';
 import { notificationScaling } from './scaling.ts';
+import { serviceImage } from '../service-runtime.ts';
 
 /** Notification: reminders, challenge updates and milestones, delivered as log entries. */
 export class NotificationService extends Construct implements TeamPulseService {
@@ -37,6 +38,7 @@ export class NotificationService extends Construct implements TeamPulseService {
     const deployment = new FargateService(this, 'Deployment', {
       name: this.name,
       runtime: deps.runtime,
+      image: serviceImage(deps.runtime),
       environment: notificationEnvironment(this, deps, this.entries),
       secrets: {},
       executionRole: permissions.roles.executionRole,

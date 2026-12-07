@@ -40,7 +40,7 @@ export function compose(app: App): TeamPulseStacks {
   applyProjectHygiene(app);
 
   const registry = new RegistryStack(app, STACK_NAMES.registry);
-  const network = new NetworkStack(app, STACK_NAMES.network, { egress: settings.egress });
+  const network = new NetworkStack(app, STACK_NAMES.network, { egress: settings.egress, edge: settings.edge });
   const data = new DataStack(app, STACK_NAMES.data, {
     vpc: network.vpc,
     dataSubnets: network.dataSubnets,
@@ -57,6 +57,7 @@ export function compose(app: App): TeamPulseStacks {
   });
   const services = new ServicesStack(app, STACK_NAMES.services, {
     egress: settings.egress,
+    edge: settings.edge,
     imageTag: settings.imageTag,
     lambdaRuntime: settings.lambdaRuntime,
     repositories: registry.repositories,
@@ -65,8 +66,13 @@ export function compose(app: App): TeamPulseStacks {
     eventing,
   });
   const frontend = new FrontendStack(app, STACK_NAMES.frontend, {
+    edge: settings.edge,
     loadBalancerDnsName: services.loadBalancer.loadBalancer.loadBalancerDnsName,
+    listener: services.loadBalancer.listener,
     originSecret: data.originSecret,
+    vpc: network.vpc,
+    placement: services.placement,
+    s3EndpointId: network.s3EndpointId,
     frontendBuildPath: settings.frontendBuildPath,
   });
   const monitoring = new MonitoringStack(app, STACK_NAMES.monitoring, {
@@ -83,6 +89,7 @@ export function compose(app: App): TeamPulseStacks {
   eventing.addStackDependency(data);
   services.addStackDependency(registry);
   services.addStackDependency(eventing);
+  frontend.addStackDependency(network);
   frontend.addStackDependency(services);
   monitoring.addStackDependency(services);
   return { settings, registry, network, data, eventing, services, frontend, monitoring };

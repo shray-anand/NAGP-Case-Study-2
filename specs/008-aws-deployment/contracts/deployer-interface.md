@@ -16,8 +16,8 @@ piece:
 
 | Command | Does | Exit code |
 |---|---|---|
-| `npm run synth -w @teampulse/aws [-- -c egress=nat-gateway]` | `cdk synth --all -q -c imageTag=synth`: produces the templates without credentials | 0, or 1 on a synthesis or validation error |
-| `npm run deploy -w @teampulse/aws [-- --allow-dirty] [-- -c egress=… -c schedule:<name>=… -c lambdaRuntime=…]` | Research R2 steps 1–5: checks; deploys `Registry`; builds and pushes the six `linux/arm64` images tagged with the commit (skipping tags already present); builds the frontend with `TEAMPULSE_VERSION=<tag>`, so an unchanged commit builds identical files; deploys every stack with `-c imageTag=<tag>`; prints `AppUrl`, `DashboardUrl` and the command that prints the administrator password | 0 when every stack is deployed; 1 otherwise, with the failing step named |
+| `npm run synth -w @teampulse/aws [-- -c egress=nat-gateway] [-- -c edge=cloudfront]` | `cdk synth --all -q -c imageTag=synth`: produces the templates without credentials | 0, or 1 on a synthesis or validation error |
+| `npm run deploy -w @teampulse/aws [-- --allow-dirty] [-- -c egress=… -c edge=… -c schedule:<name>=… -c lambdaRuntime=…]` | Research R2 steps 1–5: checks; deploys `Registry`; builds and pushes the six `linux/arm64` images tagged with the commit (skipping tags already present); builds the frontend with `TEAMPULSE_VERSION=<tag>`, so an unchanged commit builds identical files; deploys every stack with `-c imageTag=<tag>`; prints `AppUrl`, `DashboardUrl` and the command that prints the administrator password | 0 when every stack is deployed; 1 otherwise, with the failing step named |
 | `npm run destroy -w @teampulse/aws` | `cdk destroy --all --force`; deletes the provider functions' `/aws/lambda/TeamPulse-*` log groups; runs `leftovers` | 0 when `leftovers` finds nothing; 1 otherwise |
 | `npm run leftovers -w @teampulse/aws` | Lists every resource tagged `project=teampulse`, and every load balancer, NAT gateway, public IPv4 address or RDS instance, every RDS snapshot tagged `project=teampulse` or taken from a `teampulse-*` instance, ECR repository `teampulse/*`, bucket `teampulse-*` and log group `/teampulse/*` or `/aws/lambda/TeamPulse-*` in the region. The `CDKToolkit` stack is reported on its own line as account preparation | 0 when nothing is listed (SC-008); 1 otherwise |
 | `npm run verify -w @teampulse/aws` | Reads the stack outputs, the administrator password and the tasks' public addresses, then runs the `cloud` smoke check ([cloud-verification.md](cloud-verification.md)) | the `cloud` check's exit code |
@@ -30,13 +30,14 @@ repositories are tag-immutable).
 ## CDK context values
 
 [data-model.md](../data-model.md) section 1: `egress`, `imageTag`, `schedule:<name>`,
-`frontendBuildPath`. Passed with `-c key=value` after `--`.
+`frontendBuildPath`, plus `edge` (`alb`, the default, or `cloudfront`; system design D36). Passed with `-c key=value` after `--`.
 
 ## Stack outputs relied on
 
 | Output | Stack | Used by |
 |---|---|---|
 | `AppUrl` | `TeamPulse-Frontend` | the guide, `deploy`'s summary, `verify` (`GATEWAY_URL`) |
+| `Edge` | `TeamPulse-Frontend` | `verify` (`CLOUD_EDGE`) |
 | `AdminPasswordSecretArn` | `TeamPulse-Data` | the guide (`aws secretsmanager get-secret-value --secret-id <arn> --query SecretString --output text`), `verify` |
 | `LoadBalancerDnsName` | `TeamPulse-Services` | `verify` (the direct-call probe) |
 | `ClusterName` | `TeamPulse-Services` | `verify` (task addresses) |

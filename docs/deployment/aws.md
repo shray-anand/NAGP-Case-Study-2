@@ -46,10 +46,11 @@ Every command runs from the repository root unless it says otherwise.
    ```
 
    An error saying the role already exists means there is nothing to do.
-4. **CloudFront on a new account.** AWS can refuse `CreateDistribution` on a new account until it
-   has verified the account. The `TeamPulse-Frontend` stack then fails with an error saying the
-   account must be verified. Open a support case ("Account and billing", CloudFront), wait for the
-   answer, and run `deploy` again.
+4. **CloudFront on a new account** (only with `-c edge=cloudfront`). AWS can refuse
+   `CreateDistribution` on a new account until it has verified the account. The
+   `TeamPulse-Frontend` stack then fails with an error saying the account must be verified. Open a
+   support case ("Account and billing", CloudFront), wait for the answer, and run `deploy` again.
+   The default edge, `alb`, needs no CloudFront (see [The edge](#the-edge)).
 
 ## Deploy
 
@@ -71,13 +72,15 @@ It runs these steps in order, and stops at the first failure with exit code 1, n
 At the end it prints the app's URL, the dashboard's URL and the command that prints the
 administrator's password.
 
-A first deployment takes about 30–40 minutes. RDS and CloudFront take the longest. Options go after
+A first deployment takes about 30–40 minutes. RDS takes the longest, and CloudFront too with
+`-c edge=cloudfront`. Options go after
 `--`:
 
 | Option | Effect |
 |---|---|
 | `--allow-dirty` | Deploy uncommitted changes under `<commit>-<yyyyMMddHHmmss>` |
 | `-c egress=nat-gateway` | The production network variant (see [below](#the-production-variant)) |
+| `-c edge=cloudfront` | The production edge: CloudFront in front of S3 and the ALB, over HTTPS (see [The edge](#the-edge)) |
 | `-c schedule:reminder-due-daily='cron(0 9 * * ? *)'` | Another daily time for the reminder schedule |
 | `-c lambdaRuntime=nodejs24.x` | The fallback runtime, if `nodejs26.x` isn't offered in the region |
 
@@ -107,8 +110,9 @@ It reads the stack outputs, the administrator's password and the tasks' public a
 runs the `cloud` smoke check (`infra/local/smoke`) against the deployment, through its public
 endpoints only. Each step prints `PASS` or `FAIL`:
 
-1. The app over HTTPS, a deep link included.
-2. The administrator signs in, and an authenticated `GET` passes through CloudFront.
+1. The app over the edge, a deep link included: HTTP with the ALB as the edge, HTTPS behind
+   CloudFront.
+2. The administrator signs in, and an authenticated `GET` passes through the edge.
 3. Two new teams, `Cloud <run>` and `Cloud solo <run>`, with members and a manager.
 4. The walkthrough: create a habit, log it done, then missed, then done again, complete it, and
    read the history. The p95 of these requests must be under 2 s.
@@ -226,11 +230,34 @@ variants, so tasks accept traffic only from the ALB either way. The deployed var
 default) saves the NAT Gateway's cost. It is not deployed for the assignment. CI synthesizes it and
 the tests compare both variants.
 
+### The edge
+
+`-c edge` chooses what the browser talks to (system design D3 and D36):
+
+- **`alb` (the default, deployed for the assignment).** The ALB is the edge, over HTTP. Its five
+  API rules forward `/api/<service>/*`, and a catch-all rule sends every other path to
+  `site-proxy`, one nginx Fargate task (`infra/aws/site-proxy/`). The proxy reads the static build
+  from the private S3 bucket through the S3 gateway endpoint, answers app routes with `200.html`,
+  and adds the security headers. The bucket admits unsigned reads only from that endpoint, so it
+  keeps Block Public Access on. `AppUrl` is `http://<LoadBalancerDnsName>`. `cdk deploy` builds
+  the proxy's image into the CDK's asset repository, so Docker must be running, as for the
+  services' images.
+- **`cloudfront` (the production target).** CloudFront serves the bucket and forwards `/api/*` to
+  the ALB, over HTTPS with CloudFront's certificate. `AppUrl` is `https://<id>.cloudfront.net`.
+  A new account may first need AWS to verify it (one-time preparation step 4).
+
+Switching edges is a redeploy with the other value. The Registry, Data, Eventing and Monitoring
+stacks don't change.
+
+**Plain HTTP is a demonstration trade-off.** With the `alb` edge, passwords and tokens cross the
+internet unencrypted. Use generated accounts only, and destroy the deployment after the
+demonstration. The constitution allows this for the assignment deployment only (v1.4.0).
+
 ### The CloudFront-to-ALB hop
 
-Viewers reach CloudFront over HTTPS. CloudFront reaches the ALB over HTTP, because the deployment
-has no domain of its own and so no certificate the ALB could present. The hop is protected in two
-ways:
+With `-c edge=cloudfront`, viewers reach CloudFront over HTTPS. CloudFront reaches the ALB over
+HTTP, because the deployment has no domain of its own and so no certificate the ALB could present.
+The hop is protected in two ways:
 - The ALB's security group admits only CloudFront's address ranges.
 - Every listener rule requires the secret `X-Origin-Verify` header that CloudFront adds. Anything
   else gets 403.

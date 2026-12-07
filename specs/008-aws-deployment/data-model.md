@@ -29,7 +29,7 @@ environment-agnostic (research R2).
 | `TeamPulse-Data` | `DatabaseEndpoint`, the secrets' ARNs, `AdminPasswordSecretArn`, the public signing key, table names and ARNs | Network |
 | `TeamPulse-Eventing` | bus ARN, queue URLs and ARNs, function names | Data |
 | `TeamPulse-Services` | `LoadBalancerDnsName`, `ClusterName`, target group and service names | Registry, Network, Data, Eventing |
-| `TeamPulse-Frontend` | `AppUrl` (`https://<id>.cloudfront.net`), `DistributionId`, `BucketName` | Data, Services |
+| `TeamPulse-Frontend` | `AppUrl` (`http://<LoadBalancerDnsName>` with the ALB as the edge, `https://<id>.cloudfront.net` behind CloudFront), `Edge`, `BucketName`, and `DistributionId` behind CloudFront (system design D36) | Network, Data, Services |
 | `TeamPulse-Monitoring` | `DashboardUrl` | Services, Eventing |
 
 `AppUrl`, `AdminPasswordSecretArn`, `LoadBalancerDnsName`, `ClusterName` and `DashboardUrl` are

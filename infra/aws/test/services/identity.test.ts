@@ -20,6 +20,7 @@ before(() => {
       signingKeySecret: s.secret('signing-key'),
       initialAdminSecret: s.secret('initial-admin'),
       publicSigningKey: PUBLIC_KEY,
+      trustedProxyHops: 2,
     });
   });
 });
@@ -28,7 +29,12 @@ describe('Identity alone', () => {
   it('deploys one ARM64 task of the shared shape', () => assertDeployment(built, 'identity'));
 
   it('has the environment of section 6.1', () => {
-    assertEnvironment(built, { ...BASE_ENVIRONMENT, ...AUTH_ENVIRONMENT, ...databaseEnvironment('identity') });
+    assertEnvironment(built, {
+      ...BASE_ENVIRONMENT,
+      ...AUTH_ENVIRONMENT,
+      ...databaseEnvironment('identity'),
+      SignIn__TrustedProxyHops: '2',
+    });
   });
 
   it('gets its database password, the private signing key and the administrator password as secrets', () => {
@@ -54,7 +60,7 @@ describe('Identity alone', () => {
   it('takes only IdentityDependencies (section 13)', () => {
     assert.deepEqual(declaredDependencies('identity', 'identity-service.ts'), {
       interfaceName: 'IdentityDependencies',
-      keys: ['databaseEndpoint', 'databaseSecret', 'initialAdminSecret', 'publicSigningKey', 'route', 'runtime', 'signingKeySecret'],
+      keys: ['databaseEndpoint', 'databaseSecret', 'initialAdminSecret', 'publicSigningKey', 'route', 'runtime', 'signingKeySecret', 'trustedProxyHops'],
       constructorType: 'IdentityDependencies',
     });
   });

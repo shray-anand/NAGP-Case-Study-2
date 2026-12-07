@@ -46,6 +46,10 @@ flowchart LR
   tracking & challenge & insight & notification --> ddb
 ```
 
+The diagram shows the production target's edge, CloudFront (D3). The assignment deployment
+has no CloudFront (D36). The ALB is the edge, and its catch-all rule sends `/*` to a small nginx
+task, the site proxy, which reads the same private S3 bucket.
+
 The design rests on four ideas:
 
 1. **One synchronous internal call.** Event Tracking calls Habit to validate a habit. Every
@@ -159,6 +163,12 @@ policy and who may read which team) live in `Application/Privacy/` as plain clas
 
 - **Same origin:** the browser sees one origin (`https://<id>.cloudfront.net`), so CORS isn't
   needed.
+- **With the ALB as the edge (D36, the assignment deployment):** the ALB makes the same split
+  itself. The five services' rules take `/api/<service>/*` without the origin header, and a
+  catch-all rule (priority 1000, `/*`) forwards everything else to the site proxy. That's one
+  nginx Fargate task that reads the static build from the private bucket through the S3 gateway
+  endpoint and answers SPA routes with `200.html`. The browser sees one origin,
+  `http://<alb-dns-name>`.
 - **Path prefixes:** the ALB doesn't strip them. Each service declares its prefix once in
   code, and BuildingBlocks applies it. The prefix is the same in every environment, so it
   isn't configuration.
@@ -316,6 +326,9 @@ sequenceDiagram
 - AWS SDK calls use HTTPS.
 - CloudFront to ALB is plain HTTP, because there's no custom domain. See D3 for the
   mitigations.
+- With the ALB as the edge (D36), browser to ALB is plain HTTP too, for the same reason. This
+  is the assignment deployment's exception to the HTTPS rule (constitution v1.4.0). The
+  production target keeps CloudFront.
 
 ## 6. Observability
 
@@ -536,27 +549,30 @@ flowchart TB
   svc --> gwe
 ```
 
-**Assignment deployment (deployed):**
+**Assignment deployment (deployed, `egress=public` and `edge=alb`, D36):**
 
 ```mermaid
 flowchart TB
-  internet(("Internet")) -->|HTTPS| cf["CloudFront (*.cloudfront.net certificate)"]
-  cf --> s3[("S3 bucket: private, OAC")]
+  internet(("Internet")) -->|HTTP| alb
   subgraph vpc["VPC 10.0.0.0/16, 2 AZs"]
     igw["Internet Gateway"]
     subgraph pub["Public subnets"]
-      alb["ALB :80"]
+      alb["ALB :80 (the edge)"]
     end
     subgraph appnet["App subnets (IGW route, public IPv4 per task, inbound only from ALB)"]
       svc["ECS Fargate services + Service Connect"]
+      proxy["site-proxy (nginx)"]
     end
     subgraph datanet["Private data subnets (no internet route)"]
       rds[("RDS PostgreSQL")]
     end
     gwe["Gateway endpoints: S3, DynamoDB"]
   end
-  cf -->|"HTTP + X-Origin-Verify header"| alb
-  alb --> svc
+  s3[("S3 bucket: private, reads only via the S3 endpoint")]
+  alb -->|"/api/*"| svc
+  alb -->|"/* (catch-all)"| proxy
+  proxy --> gwe
+  gwe --> s3
   svc --> rds
   svc -->|"ECR, Secrets Manager, EventBridge, CloudWatch"| igw
   svc --> gwe
@@ -568,6 +584,7 @@ flowchart TB
 | Task addresses | Private only | Private, plus one public IPv4 per task |
 | Inbound to tasks | `svc-sg` only: 8080 from `alb-sg` and `svc-sg` | The same `svc-sg` rules |
 | App subnet NACL | Default | 8080 only from the public and app subnet CIDRs. Otherwise only ephemeral return traffic |
+| Edge (`edge`, D36, a separate switch) | CloudFront in front of S3 and the ALB, HTTPS | The ALB, HTTP, with the site proxy serving the bucket |
 | Data subnets | No internet route | No internet route |
 
 The security groups are identical in both variants, so the tasks accept no inbound traffic
@@ -594,7 +611,7 @@ The drawn version, with both variants, is
 
 | Security group | Inbound | Attached to |
 |---|---|---|
-| `alb-sg` | TCP 80 from the CloudFront origin-facing managed prefix list | ALB |
+| `alb-sg` | TCP 80 from the CloudFront origin-facing managed prefix list (`edge=cloudfront`, D3), or from `0.0.0.0/0` when the ALB is the edge (`edge=alb`, D36) | ALB |
 | `svc-sg` | TCP 8080 from `alb-sg`, and from `svc-sg` (Service Connect) | ECS tasks |
 | `db-sg` | TCP 5432 from `svc-sg` | RDS |
 
@@ -743,7 +760,7 @@ tsconfig.base.json            shared TypeScript settings
 |---|---|---|---|
 | D1 | **API gateway = ALB path-based routing.** nginx copies the rules locally | Accepted | Amazon API Gateway and YARP: an extra moving part or a seventh service, with no requirement driving it |
 | D2 | **Service discovery = ECS Service Connect** in AWS, Compose DNS locally, with identical names | Accepted | Cloud Map DNS: no traffic metrics or retries. Internal ALB: costs an extra ALB |
-| D3 | **HTTPS through CloudFront's default certificate**, with no custom domain. CloudFront fronts both S3 and the ALB. The ALB is reachable only from the CloudFront prefix list and must see a secret `X-Origin-Verify` header | Accepted | ACM on the ALB needs a domain. CloudFront VPC origins with an internal ALB would contradict the case study's "ALB in public subnets". **Trade-off:** the CloudFront-to-ALB hop is HTTP |
+| D3 | **HTTPS through CloudFront's default certificate**, with no custom domain. CloudFront fronts both S3 and the ALB. The ALB is reachable only from the CloudFront prefix list and must see a secret `X-Origin-Verify` header | Accepted: the production target (`edge=cloudfront`); the assignment deployment uses D36 | ACM on the ALB needs a domain. CloudFront VPC origins with an internal ALB would contradict the case study's "ALB in public subnets". **Trade-off:** the CloudFront-to-ALB hop is HTTP |
 | D4 | **Local event stand-ins = custom `event-dispatcher` (speaks the EventBridge `PutEvents` API) + DynamoDB Local + ElasticMQ (speaks the SQS API)**. Services and Lambdas run the same AWS SDK code locally and in AWS; only endpoints change | Accepted | **RabbitMQ:** a real broker with a good UI, but EventBridge and SQS are mandatory in AWS. Every publisher and consumer, in .NET and Node, would need a second transport adapter, and the AWS path would first run at deployment. **LocalStack:** since 2026.03 it requires an account auth token, so every grader would need a LocalStack account, and pinning an old community image is unsupported. **Floci / LocalEmu:** young third-party projects. **Real AWS for local dev:** breaks Principle V |
 | D5 | **JWT: RS256, public key distributed through config**, no JWKS fetch, no refresh tokens | Accepted | JWKS discovery: a runtime dependency on Identity. HS256 shared secret: every service could mint tokens |
 | D6 | **IaC = AWS CDK (TypeScript)**, split into stacks: network, data, eventing, services, frontend. Lets the stack be deployed for testing and the demo, then destroyed to save free-tier credits. Revised 2026-12-05 by slice 9: two more stacks, registry and monitoring (D30) | Accepted | Console only: slow and error-prone to rebuild about 50 resources after every teardown, and IAM least privilege is hard to get right by hand. Terraform: a new language with no extra benefit here |
@@ -776,12 +793,14 @@ tsconfig.base.json            shared TypeScript settings
 | D33 | **DynamoDB tables are on demand, created by the CDK from `infra/local/dynamodb/tables.json`**, the file the local dispatcher uses, so the local and cloud tables are identical by construction. Replaces section 9.2's "provisioned at low capacity". Added 2026-12-05 by slice 9 (research R9) | Accepted | Provisioned 5 read and 5 write units per table (the free tier's 25 shared by five tables): the consumers' transactional writes cost double, so a walkthrough burst throttles, delays events and dead-letters them. On demand costs under a cent a day at demo volumes |
 | D34 | **Fargate tasks and Lambdas run on ARM64 (Graviton).** Images are built with `docker buildx --platform linux/arm64`. Each service Dockerfile's SDK stage uses `FROM --platform=$BUILDPLATFORM`, so restore and publish run natively on any build machine; the output is framework-dependent and has no native dependencies, so it runs on either architecture. Compose builds are unchanged. Added 2026-12-05 by slice 9 (research R3) | Accepted | x86_64: about 20% more per vCPU-hour, and on Apple silicon the .NET SDK stage would run under QEMU, which is slow and unreliable. Multi-architecture images: there is one deployment target |
 | D35 | **Reusable UI lives in the Stencil library, and the components added from slice 10 render in light DOM (`scoped: true`); the eight earlier ones keep shadow DOM.** A scoped component styles native controls the app slots in, so labels, `aria-describedby`, form submission and password-manager autofill work, and role-based tests find its controls. Every string a component shows is a property with an English default in its `messages.ts`. Added 2026-12-05 by slice 10 (`specs/009-ui-makeover-standards/research.md`, R2 and R4) | Accepted | Shadow DOM with form-associated custom elements: IDREFs don't cross the shadow root and autofill is unreliable. Converting the earlier eight to scoped: no gain, and it puts their contracts at risk. Shared CSS classes instead of components: the constitution asks for reusable UI as library components |
+| D36 | **The assignment deployment's edge is the ALB itself (`-c edge=alb`, the default). CloudFront (D3) stays the production target (`-c edge=cloudfront`).** The new account's CloudFront access was held pending account verification (validation B2), so the deployed app is served without it. `alb-sg` admits TCP 80 from the internet, and the five API rules forward without the `X-Origin-Verify` condition. A catch-all rule (priority 1000, `/*`) sends everything else to `site-proxy`: one nginx Fargate task (ARM64, built by `cdk deploy` into the CDK asset repository) that reads the static build from the same private bucket through the S3 gateway endpoint. The bucket policy allows unsigned `s3:GetObject` only with `aws:SourceVpce` set to that endpoint, so Block Public Access stays on. The proxy applies the SPA fallback and the security headers that CloudFront's function and response policy applied. It is edge infrastructure, not a seventh backend service: no domain logic, no data, an empty task role. Identity's `SignIn__TrustedProxyHops` is 1 with the ALB alone and 2 behind CloudFront. Added 2026-12-07 | Accepted | **Trade-off:** the deployed app is plain HTTP (there is no custom domain for an ACM certificate), so the constitution's HTTPS rule has an assignment-deployment exception (v1.4.0). Passwords and tokens cross the internet unencrypted, which is acceptable only for a demonstration with generated accounts. **S3 static website plus CORS:** a public bucket, and CORS and a configurable API origin in the app and five services. **nginx with the build baked in:** the frontend would no longer be on S3. **Waiting for verification:** blocks the deliverable on AWS Support |
 
 The constitution was amended to v1.2.0 to match this design: event payload and notification
 log rules in Principle I, Lambda ownership in Principle II, and CDK in the platform
 constraints. It was amended to v1.3.0 for D13: Principle VI now allows Internet Gateway egress
 for the assignment deployment, as long as services accept inbound traffic only from the load
-balancer.
+balancer. It was amended to v1.4.0 for D36: in Principle VI, the assignment deployment may serve the
+ALB as an HTTP edge, while the production target keeps HTTPS through CloudFront.
 
 ## 13. Resolved questions
 

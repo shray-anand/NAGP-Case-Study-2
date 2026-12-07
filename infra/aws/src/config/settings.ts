@@ -7,6 +7,9 @@ import { DAILY_EXPRESSION, REPOSITORY_ROOT, type ScheduleEntry } from './shared-
 /** The application tier's egress (D13): straight to the Internet Gateway, or through a NAT Gateway. */
 export type Egress = 'public' | 'nat-gateway';
 
+/** The edge (D3, D36): the ALB serves the app itself, or CloudFront fronts the bucket and the ALB. */
+export type Edge = 'alb' | 'cloudfront';
+
 /** The Lambda runtimes allowed (R1): 26, or the recorded fallback 24. */
 export type LambdaRuntimeName = 'nodejs26.x' | 'nodejs24.x';
 
@@ -14,6 +17,8 @@ export type LambdaRuntimeName = 'nodejs26.x' | 'nodejs24.x';
 export interface Settings {
   /** The network variant (`egress`, default `public`). */
   readonly egress: Egress;
+  /** The edge variant (`edge`, default `alb`, D36). */
+  readonly edge: Edge;
   /** The image tag every repository holds (`imageTag`); undefined until `Services` needs it. */
   readonly imageTag: string | undefined;
   /** Expression overrides by schedule name (`schedule:<name>`). */
@@ -36,6 +41,9 @@ export class SettingsError extends Error {
 /** The message when `egress` is neither variant (data-model.md section 1). */
 export const EGRESS_MESSAGE = 'egress must be "public" or "nat-gateway"';
 
+/** The message when `edge` is neither variant (D36). */
+export const EDGE_MESSAGE = 'edge must be "alb" or "cloudfront"';
+
 /** The message when `lambdaRuntime` is neither runtime (data-model.md section 1). */
 export const LAMBDA_RUNTIME_MESSAGE = 'lambdaRuntime must be "nodejs26.x" or "nodejs24.x"';
 
@@ -46,6 +54,7 @@ export const DEFAULT_FRONTEND_BUILD_PATH = 'frontend/web/build';
 export function readSettings(context: Readonly<Record<string, unknown>>, schedules: readonly ScheduleEntry[]): Settings {
   return {
     egress: readEgress(context.egress),
+    edge: readEdge(context.edge),
     imageTag: readImageTag(context.imageTag),
     scheduleExpressions: readScheduleExpressions(context, schedules),
     frontendBuildPath: readFrontendBuildPath(context.frontendBuildPath),
@@ -61,6 +70,16 @@ function readEgress(value: unknown): Egress {
     return value;
   }
   throw new SettingsError(EGRESS_MESSAGE);
+}
+
+function readEdge(value: unknown): Edge {
+  if (value === undefined || value === '') {
+    return 'alb';
+  }
+  if (value === 'alb' || value === 'cloudfront') {
+    return value;
+  }
+  throw new SettingsError(EDGE_MESSAGE);
 }
 
 function readImageTag(value: unknown): string | undefined {

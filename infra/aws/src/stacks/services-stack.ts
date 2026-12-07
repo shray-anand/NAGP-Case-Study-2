@@ -8,16 +8,17 @@ import type { IQueue } from 'aws-cdk-lib/aws-sqs';
 import type { Construct } from 'constructs';
 import type { TeamPulseService } from '../building-blocks/teampulse-service.ts';
 import { TABLE_NAMES, type ServiceName } from '../config/names.ts';
-import type { Egress, LambdaRuntimeName } from '../config/settings.ts';
+import type { Edge, Egress, LambdaRuntimeName } from '../config/settings.ts';
 import { TeamPulseCluster } from '../platform/compute/cluster.ts';
 import { DatabaseBootstrap } from '../platform/data/database-bootstrap.ts';
 import { LoadBalancer } from '../platform/edge/load-balancer.ts';
 import { ChallengeService } from '../services/challenge/challenge-service.ts';
 import { HabitService } from '../services/habit/habit-service.ts';
+import { TRUSTED_PROXY_HOPS } from '../services/identity/container.ts';
 import { IdentityService } from '../services/identity/identity-service.ts';
 import { InsightService } from '../services/insight/insight-service.ts';
 import { NotificationService } from '../services/notification/notification-service.ts';
-import type { PublicApiRoute, ServiceRuntime } from '../services/service-runtime.ts';
+import type { PublicApiRoute, ServiceRuntime, TaskPlacement } from '../services/service-runtime.ts';
 import { TrackingService } from '../services/tracking/tracking-service.ts';
 import type { DataStack } from './data-stack.ts';
 
@@ -28,6 +29,8 @@ export const MISSING_IMAGE_TAG = 'missing-image-tag';
 export interface ServicesStackProps extends StackProps {
   /** The D13 variant: tasks get public addresses only with `public` (FR-006). */
   readonly egress: Egress;
+  /** The edge variant: the API rules require the origin header only behind CloudFront (D36). */
+  readonly edge: Edge;
   /** The image tag every repository holds (R2); required to deploy this stack. */
   readonly imageTag: string | undefined;
   /** The bootstrap handlers' runtime (R1). */
@@ -65,6 +68,8 @@ export class ServicesStack extends Stack {
   readonly cluster: TeamPulseCluster;
   /** The worker's entry log group, `/teampulse/notifications`. */
   readonly notificationEntries: NotificationService['entries'];
+  /** Where the tasks run, which the site proxy shares (D36). */
+  readonly placement: TaskPlacement;
 
   /** Composes the request path and the worker. */
   constructor(scope: Construct, id: string, props: ServicesStackProps) {
@@ -89,15 +94,21 @@ export class ServicesStack extends Stack {
       runtime: props.lambdaRuntime,
     });
 
-    const runtime = (service: ServiceName): ServiceRuntime => ({
+    this.placement = {
       cluster: this.cluster.cluster,
       subnets: network.appSubnets,
       securityGroup: network.servicesSecurityGroup,
       assignPublicIp,
+    };
+    const runtime = (service: ServiceName): ServiceRuntime => ({
+      ...this.placement,
       imageTag,
       repository: props.repositories[service],
     });
-    const route: PublicApiRoute = { listener: this.loadBalancer.listener, originSecret: data.originSecret };
+    const route: PublicApiRoute = {
+      listener: this.loadBalancer.listener,
+      originSecret: props.edge === 'cloudfront' ? data.originSecret : undefined,
+    };
 
     const identity = new IdentityService(this, 'Identity', {
       runtime: runtime('identity'),
@@ -107,6 +118,7 @@ export class ServicesStack extends Stack {
       signingKeySecret: data.signingKeySecret,
       initialAdminSecret: data.initialAdminSecret,
       publicSigningKey: data.publicSigningKey,
+      trustedProxyHops: TRUSTED_PROXY_HOPS[props.edge],
     });
     const habit = new HabitService(this, 'Habit', {
       runtime: runtime('habit'),

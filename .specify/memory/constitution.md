@@ -89,7 +89,14 @@ locally is what gets deployed.
   token and enforce role-based authorization on every non-public endpoint.
 - Each service and each Lambda function MUST run under its own least-privilege IAM role.
 - In AWS, only the Application Load Balancer and the S3-hosted frontend are publicly
-  reachable, and all public traffic uses HTTPS/TLS.
+  reachable.
+  - In the production target, all public traffic MUST use HTTPS/TLS: CloudFront fronts the
+    S3 bucket and the ALB (system design D3).
+  - The assignment deployment MAY instead make the ALB the edge and serve it over plain HTTP,
+    because there is no custom domain for a certificate (system design D36). The static build
+    MUST still live in a private S3 bucket, read only through the VPC's S3 gateway endpoint by
+    a site proxy behind the ALB. The site proxy is edge infrastructure, not a backend service,
+    so Principle II's six services are unchanged.
 - Services MUST accept inbound traffic only from the load balancer and, for
   service-to-service calls, from other services.
 - Data stores MUST run in private data subnets with no route to or from the internet.
@@ -103,7 +110,8 @@ locally is what gets deployed.
 Rationale: These are the case study's security requirements. Building them in from the
 first slice is cheaper than retrofitting them. Where services sit in the network is a cost
 trade-off. What keeps them private is that they accept inbound traffic only from the load
-balancer.
+balancer. The HTTP edge exists because the assignment account's CloudFront access was held
+pending account verification. The production target keeps HTTPS.
 
 ### VII. Observable Services
 
@@ -172,4 +180,4 @@ which only work if services emit the right signals.
 - Runtime development guidance (commands, stack and conventions) lives in `CLAUDE.md`. If it
   conflicts with this constitution, this constitution wins.
 
-**Version**: 1.3.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-11-25
+**Version**: 1.4.0 | **Ratified**: 2026-11-23 | **Last Amended**: 2026-12-07

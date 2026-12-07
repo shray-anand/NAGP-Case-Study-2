@@ -52,6 +52,8 @@ async function verify(): Promise<number> {
     GATEWAY_URL: requireOutput(outputs, 'AppUrl'),
     INITIAL_ADMIN_PASSWORD: secret.SecretString ?? '',
     CLOUD_ALB_URL: `http://${requireOutput(outputs, 'LoadBalancerDnsName')}`,
+    // D36: with the ALB as the edge, the app is plain HTTP and the ALB is the front door itself.
+    CLOUD_EDGE: requireOutput(outputs, 'Edge'),
     CLOUD_TASK_ADDRESSES: (await taskAddresses(requireOutput(outputs, 'ClusterName'))).join(','),
     CLOUD_DATABASE_ENDPOINT: requireOutput(outputs, 'DatabaseEndpoint'),
     NOTIFICATION_LOG_GROUP,

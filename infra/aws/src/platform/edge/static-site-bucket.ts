@@ -1,5 +1,6 @@
-// The private bucket the static build lives in (D3, R5): no public access, TLS only, read by
-// CloudFront through Origin Access Control, emptied and deleted with the stack (FR-004).
+// The private bucket the static build lives in (D3, D36, R5): no public access, TLS only, read by
+// CloudFront through Origin Access Control or by the site proxy through the S3 gateway endpoint,
+// emptied and deleted with the stack (FR-004).
 import { RemovalPolicy } from 'aws-cdk-lib';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';

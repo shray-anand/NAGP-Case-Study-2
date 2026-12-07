@@ -18,4 +18,6 @@ export interface IdentityDependencies {
   readonly initialAdminSecret: ISecret;
   /** The public signing key, plain configuration (D5). */
   readonly publicSigningKey: string;
+  /** The proxies that append to `X-Forwarded-For` in front of Identity: 1 (the ALB) or 2 (CloudFront too). */
+  readonly trustedProxyHops: number;
 }

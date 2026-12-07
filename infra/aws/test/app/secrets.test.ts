@@ -9,9 +9,11 @@ import { resourcesOf, synthApp, type StackKey } from '../helpers.ts';
 const SECRET_NAMES = /password|secret|privatekey|token/i;
 
 let templates: [StackKey, Template][];
+let behindCloudFront: [StackKey, Template][];
 
 before(() => {
   templates = Object.entries(synthApp().templates) as [StackKey, Template][];
+  behindCloudFront = Object.entries(synthApp({ edge: 'cloudfront' }).templates) as [StackKey, Template][];
 });
 
 /** Every place a dynamic reference to Secrets Manager appears, as JSON paths. */
@@ -61,15 +63,20 @@ describe('secrets', () => {
 
   it('resolves secret values only in the RDS master password, the CloudFront origin header and the ALB rules', () => {
     const allowed = /^(Resources\.DatabaseInstance[0-9A-F]{8}\.Properties\.MasterUserPassword|Resources\.WebDistribution[0-9A-F]{8}\.Properties\.DistributionConfig\.Origins\[\d\]\.OriginCustomHeaders\[0\]\.HeaderValue|Resources\.\w+RouteRule[0-9A-F]{8}\.Properties\.Conditions\[\d\]\.HttpHeaderConfig\.Values\[0\])/;
-    const found: string[] = [];
-    for (const [stack, template] of templates) {
-      for (const path of dynamicReferences(template.toJSON())) {
-        assert.match(path, allowed, `${stack}: ${path}`);
-        found.push(`${stack}:${path}`);
+    const found = (variant: [StackKey, Template][]) => {
+      const paths: string[] = [];
+      for (const [stack, template] of variant) {
+        for (const path of dynamicReferences(template.toJSON())) {
+          assert.match(path, allowed, `${stack}: ${path}`);
+          paths.push(`${stack}:${path}`);
+        }
       }
-    }
-    // The master password, the CloudFront header and the five public services' rules.
-    assert.equal(found.length, 7);
+      return paths;
+    };
+    // With the ALB as the edge (D36): the master password only.
+    assert.equal(found(templates).length, 1);
+    // Behind CloudFront: the master password, the CloudFront header and the five public services' rules.
+    assert.equal(found(behindCloudFront).length, 7);
   });
 
   it('outputs no secret value', () => {

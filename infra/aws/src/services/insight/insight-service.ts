@@ -11,6 +11,7 @@ import type { InsightDependencies } from './dependencies.ts';
 import { InsightPermissions } from './permissions.ts';
 import { insightRoute } from './routing.ts';
 import { insightScaling } from './scaling.ts';
+import { serviceImage } from '../service-runtime.ts';
 
 /** Insight: a member's own analytics and the team aggregates (D25). */
 export class InsightService extends Construct implements TeamPulseService {
@@ -30,6 +31,7 @@ export class InsightService extends Construct implements TeamPulseService {
     const deployment = new FargateService(this, 'Deployment', {
       name: this.name,
       runtime: deps.runtime,
+      image: serviceImage(deps.runtime),
       environment: insightEnvironment(this, deps),
       secrets: {},
       executionRole: permissions.roles.executionRole,

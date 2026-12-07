@@ -1,4 +1,5 @@
-// The network of the assignment variant (FR-008 to FR-013, data-model.md section 4, T012, T076).
+// The network of the assignment variant (FR-008 to FR-013, data-model.md section 4, T012, T076), with the
+// ALB as the edge (D36) and, last, behind CloudFront (D3).
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import { Match, type Template } from 'aws-cdk-lib/assertions';
@@ -6,10 +7,20 @@ import { resourcesOf, synthApp } from '../helpers.ts';
 import { defaultRoute, naclAssociations, naclEntries, subnets } from './network-support.ts';
 
 let network: Template;
+let behindCloudFront: Template;
 
 before(() => {
   network = synthApp().templates.network;
+  behindCloudFront = synthApp({ edge: 'cloudfront' }).templates.network;
 });
+
+/** The ingress rules of the security group whose description starts with `name`. */
+function ingressOf(template: Template, name: string): Record<string, unknown>[] {
+  const [groupId] = resourcesOf(template, 'AWS::EC2::SecurityGroup').find(([, g]) => String(g.Properties!.GroupDescription).startsWith(name))!;
+  return resourcesOf(template, 'AWS::EC2::SecurityGroupIngress')
+    .map(([, r]) => r.Properties!)
+    .filter((r) => JSON.stringify(r.GroupId) === JSON.stringify({ 'Fn::GetAtt': [groupId, 'GroupId'] }));
+}
 
 describe('network (assignment variant)', () => {
   it('has the subnet plan of section 9.2, without public addresses on the app subnets', () => {
@@ -48,12 +59,12 @@ describe('network (assignment variant)', () => {
     const ingress = resourcesOf(network, 'AWS::EC2::SecurityGroupIngress').map(([, r]) => r.Properties!);
     const egress = resourcesOf(network, 'AWS::EC2::SecurityGroupEgress').map(([, r]) => r.Properties!);
 
-    // alb-sg: TCP 80 from the prefix list looked up at deploy time (R4), TCP 8080 to svc-sg only.
-    const lookup = resourcesOf(network, 'Custom::AWS')[0]![0];
-    assert.deepEqual(
-      ingress.filter((r) => JSON.stringify(r.GroupId) === JSON.stringify(ref('alb-sg'))).map((r) => [r.FromPort, r.ToPort, r.SourcePrefixListId]),
-      [[80, 80, { 'Fn::GetAtt': [lookup, 'PrefixLists.0.PrefixListId'] }]],
-    );
+    // alb-sg: TCP 80 from anywhere, the ALB being the edge (D36); TCP 8080 to svc-sg only.
+    assert.equal(ingress.filter((r) => JSON.stringify(r.GroupId) === JSON.stringify(ref('alb-sg'))).length, 0);
+    network.hasResourceProperties('AWS::EC2::SecurityGroup', {
+      GroupDescription: Match.stringLikeRegexp('^alb-sg'),
+      SecurityGroupIngress: [Match.objectLike({ CidrIp: '0.0.0.0/0', FromPort: 80, ToPort: 80, IpProtocol: 'tcp' })],
+    });
     assert.deepEqual(egress.map((r) => [r.GroupId, r.FromPort, r.ToPort, r.DestinationSecurityGroupId]), [[ref('alb-sg'), 8080, 8080, ref('svc-sg')]]);
     network.hasResourceProperties('AWS::EC2::SecurityGroup', {
       GroupDescription: Match.stringLikeRegexp('^alb-sg'),
@@ -93,9 +104,27 @@ describe('network (assignment variant)', () => {
     ]);
   });
 
+  it('looks nothing up when the ALB is the edge (D36)', () => {
+    network.resourceCountIs('Custom::AWS', 0);
+  });
+});
+
+describe('network (behind CloudFront)', () => {
   it('looks the CloudFront prefix list up at deploy time, not at synthesis (R4)', () => {
-    network.hasResourceProperties('Custom::AWS', {
+    behindCloudFront.hasResourceProperties('Custom::AWS', {
       Create: Match.stringLikeRegexp('describeManagedPrefixLists.*com\\.amazonaws\\.global\\.cloudfront\\.origin-facing'),
+    });
+  });
+
+  it('admits TCP 80 to alb-sg from that prefix list only (D3)', () => {
+    const lookup = resourcesOf(behindCloudFront, 'Custom::AWS')[0]![0];
+    assert.deepEqual(
+      ingressOf(behindCloudFront, 'alb-sg').map((r) => [r.FromPort, r.ToPort, r.SourcePrefixListId, r.CidrIp]),
+      [[80, 80, { 'Fn::GetAtt': [lookup, 'PrefixLists.0.PrefixListId'] }, undefined]],
+    );
+    behindCloudFront.hasResourceProperties('AWS::EC2::SecurityGroup', {
+      GroupDescription: Match.stringLikeRegexp('^alb-sg'),
+      SecurityGroupIngress: Match.absent(),
     });
   });
 });
