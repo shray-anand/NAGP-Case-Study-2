@@ -7,7 +7,8 @@ the app's address (the ALB's DNS name).
 The screenshots are presented, with each component's key settings, in
 [cloud-deployment.md](../cloud-deployment.md). Files with a letter suffix (`03b`, `10b`, …) add a
 second view of the same component. The deployment uses the default edge, the ALB with the site
-proxy (system design D36). Retake `03`, `06`, `07` and `09` after redeploying with that edge.
+proxy (system design D36). `03`, `06` to `09` and `22` were taken from that deployment on 2026-12-07;
+the others come from the first deployment of the same stacks, on 2026-12-06, so their IDs differ.
 
 | File | Console page | What it must show |
 |---|---|---|
@@ -17,7 +18,8 @@ proxy (system design D36). Retake `03`, `06`, `07` and `09` after redeploying wi
 | `04-network-acls.png` | VPC → Network ACLs | `nacl-app` and `nacl-data`, their inbound and outbound entries and associated subnets |
 | `05-gateway-endpoints.png` | VPC → Endpoints | the S3 and DynamoDB gateway endpoints and their route tables |
 | `06-alb-rules.png` | EC2 → Load balancers → listener HTTP:80 → Rules | the five API rules (path and priority 10–50, no header condition), the `site-proxy` catch-all `/*` at priority 1000, and the default fixed 403 |
-| `07-target-health.png` | EC2 → Target groups | each of the six target groups (five services and `site-proxy`) with a healthy target |
+| `07-target-groups.png` | EC2 → Target groups, filtered on `TeamPu` | the six target groups (five services and `site-proxy`), IP targets on port 8080, all on the TeamPulse ALB |
+| `07a-target-health-identity.png`, `07b-target-health-site-proxy.png` | EC2 → Target groups → a group → Targets | one healthy target each |
 | `08-site-proxy.png` | S3 → the `teampulse-frontend-site…` bucket → Permissions | Block Public Access all on, and the bucket policy's `s3:GetObject` allowed only with `aws:SourceVpce` set to the S3 gateway endpoint |
 | `09-ecs-services.png` | ECS → cluster `teampulse` → Services | the six services and `site-proxy` running 1/1, launch type Fargate, ARM64 |
 | `10-ecs-scaling.png` | ECS → a service → Service auto scaling | minimum 1, maximum 2, the CPU and request-count policies |

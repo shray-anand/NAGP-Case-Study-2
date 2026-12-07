@@ -82,6 +82,7 @@ target (`-c edge=cloudfront`, D3).
 
 ![Target groups](screenshots/07-target-groups.png)
 ![Target health](screenshots/07a-target-health-identity.png)
+![Site proxy target health](screenshots/07b-target-health-site-proxy.png)
 
 - One target group per public service and one for `site-proxy`, health check `GET /health`.
 
