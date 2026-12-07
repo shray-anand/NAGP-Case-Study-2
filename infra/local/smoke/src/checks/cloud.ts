@@ -246,6 +246,12 @@ register('cloud', async (ctx) => {
         // The list is always the caller's own: the member's habit matches nothing.
         expectEqual(result.status, 200, `${path} status`);
         expectEqual((result.body as { items: unknown[] }).items.length, 0, `${path} items`);
+      } else if (path === '/api/tracking/habits/{id}/streak') {
+        // The streak is read under the caller's own ID (tracking.yaml): another person's habit gets
+        // zeros, like no data, while the member's own streak is at least 1 (step 5).
+        expectEqual(result.status, 200, `${path} status`);
+        const streak = result.body as { currentStreak: number; longestStreak: number };
+        expectEqual(`${streak.currentStreak},${streak.longestStreak}`, '0,0', `${path} values`);
       } else {
         expect(result.status === 403 || result.status === 404, `${path}: expected 403 or 404, got ${result.status}`);
       }

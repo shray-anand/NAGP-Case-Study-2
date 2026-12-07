@@ -65,13 +65,20 @@ export async function waitForCloudEntries(
   }
 }
 
-/** The service log groups (`/teampulse/services/*`) holding `notificationId`; the entries' own group is not one of them. */
+/** The service log groups (`/teampulse/services/*`) holding the entry `notificationId`; the entries' own group is not one of them. */
 export async function serviceGroupsHolding(notificationId: string, sinceMs: number): Promise<string[]> {
   const holding: string[] = [];
   for await (const page of paginateDescribeLogGroups({ client }, { logGroupNamePrefix: '/teampulse/services/' })) {
     for (const group of page.logGroups ?? []) {
       const found = await client.send(
-        new FilterLogEventsCommand({ logGroupName: group.logGroupName!, startTime: sinceMs, filterPattern: `"${notificationId}"`, limit: 1 }),
+        // The entry itself, not the ID: the worker's notification_delivered log carries the ID by design
+        // (specs/007-notifications-reminders data-model.md section 13), never schemaVersion or details.
+        new FilterLogEventsCommand({
+          logGroupName: group.logGroupName!,
+          startTime: sinceMs,
+          filterPattern: `"${notificationId}" "schemaVersion" "details"`,
+          limit: 1,
+        }),
       );
       if ((found.events ?? []).length > 0) {
         holding.push(group.logGroupName!);
