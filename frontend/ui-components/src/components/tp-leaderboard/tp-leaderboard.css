@@ -67,7 +67,8 @@ tr.own {
   background: var(--tp-color-leaderboard-own-team);
 }
 
-.own {
+/* The "Your team" label. Scoped to the team cell: the own row's tr also has the class own. */
+.team .own {
   display: block;
   color: var(--tp-color-text-muted);
   font-size: var(--tp-font-size-sm);
