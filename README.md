@@ -51,6 +51,14 @@ against the AWS deployment:
 - **Part 1 (about 10 minutes):** the app as an employee uses it.
 - **Part 2 (about 9 minutes):** the administrator's pages, then the AWS deployment in the console.
 
+[Walkthrough screenshots](docs/walkthrough/screenshots/README.md) show every page at 1440 px and
+360 px wide: signing in, the dashboard, habits and the week ribbon, the history, challenges and the
+leaderboard, badges, analytics, the manager's team view and the administration pages.
+
+| Dashboard | Analytics | Team view (manager) |
+|---|---|---|
+| ![Dashboard](docs/walkthrough/screenshots/04-dashboard-1440.png) | ![Analytics](docs/walkthrough/screenshots/14-analytics-1440.png) | ![Team view](docs/walkthrough/screenshots/15-manager-1440.png) |
+
 ## Repository layout
 
 | Folder | Contents |
