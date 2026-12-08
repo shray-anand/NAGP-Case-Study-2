@@ -35,3 +35,6 @@ frontend/web/src/lib/api/generated/
 # The CDK app's synthesized output (specs/008-aws-deployment). Its bin/ folder is source, not build output.
 infra/aws/cdk.out/
 !infra/aws/bin/
+
+# The demo recording's video files. They are shared on Google Drive (README, "Demo recording"), not committed.
+docs/walkthrough/recording/

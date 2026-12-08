@@ -1,5 +1,10 @@
 # Walkthrough screenshots
 
+**Demo recording:** the walkthrough is also recorded against the AWS deployment, in two parts, in
+[this Google Drive folder](https://drive.google.com/drive/folders/1QeiOpMDrS7UDgWXSfog9AczA3R8vySV7?usp=sharing). Part 1 (about 10 minutes) is the app as an employee uses it.
+Part 2 (about 9 minutes) shows the administrator's pages and the AWS deployment in the console.
+The video files are kept out of the repository.
+
 Screenshots of every page in the current design (slice 10, FR-008 and FR-029). Capture them by hand
 from the AWS deployment: deploy as `docs/deployment/aws.md` describes, and open the app at the
 `AppUrl` output that `npm run deploy -w @teampulse/aws` prints. Capture each page twice, at 1440 px

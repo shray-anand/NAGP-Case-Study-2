@@ -44,6 +44,13 @@ to `streak-processor`, `challenge-processor` and `analytics-aggregator`, `Challe
 The shared consumer module in [`backend/lambdas/shared`](backend/lambdas/shared) does all of this
 once, for every consumer.
 
+## Demo recording
+
+The demo recording is in two parts, in [this Google Drive folder](https://drive.google.com/drive/folders/1QeiOpMDrS7UDgWXSfog9AczA3R8vySV7?usp=sharing). Both were recorded
+against the AWS deployment:
+- **Part 1 (about 10 minutes):** the app as an employee uses it.
+- **Part 2 (about 9 minutes):** the administrator's pages, then the AWS deployment in the console.
+
 ## Repository layout
 
 | Folder | Contents |
@@ -544,6 +551,8 @@ from a private S3 bucket. CloudFront over HTTPS stays the production target, one
 - [Deployed configuration](docs/deployment/cloud-deployment.md): each AWS component with its console
   screenshot and key settings.
 - [Screenshots](docs/deployment/screenshots/README.md) of a deployment in the AWS console.
+- [Demo recording](https://drive.google.com/drive/folders/1QeiOpMDrS7UDgWXSfog9AczA3R8vySV7?usp=sharing): the running app and the AWS console, in two parts
+  ([details](#demo-recording)).
 
 ```sh
 npm run deploy -w @teampulse/aws    # build, push and deploy everything (about 30-40 minutes the first time)
